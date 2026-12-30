@@ -395,7 +395,7 @@ def names(k):
     check(f"names: the grid's toolbar has its own set ({len(bar)} buttons, T-514)",
           list(bar) == ["view_picture", "view_grid", "view_rows", "view_details", "toggle_tree", "grid_smaller", "grid_larger", "grid_names", "sort_next", "filter_bar", "burst_fold",
                         "mark_invert", "move_to", "undo", "trash", "toggle_slideshow", "toggle_info", "help"], list(bar))
-    check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "cells 160"], line())
+    check("names: the line says the place, the name, the order and the cells' size", line() == ["1 of 30", "00.png", "by name", "thumbnails 160"], line())
     # the line: 24 px of the panel's colour at the bottom, the grid's above it
     panel = [pixel(s, s.w // 2, s.h - y) for y in (3, 20)]
     grid = pixel(s, 3, s.h - 30)
@@ -429,7 +429,7 @@ def names(k):
     k.key("Right")
     k.key("m")
     size = (pics / files[0]).stat().st_size + (pics / files[1]).stat().st_size
-    want = f"2 marked, {size} B" if size < 1024 else f"2 marked, {size / 1024:.1f} KiB"
+    want = f"2 selected, {size} B" if size < 1024 else f"2 selected, {size / 1024:.1f} KiB"
     wait_for(lambda: line(n0) and want in line(n0), 3)
     check("names: the line counts the marked ones and their size", line(n0) and want in line(n0), (want, line(n0)))
 
@@ -463,7 +463,7 @@ def names(k):
     check("names: the minimal mode has no line", line() is None, line())
     n0 = len(b.out)
     k.key("m")
-    check("names: there it comes with the first mark", said("blik: grid line: 1 of 28 | 1 marked", n0), b.out[n0:][-3:])
+    check("names: there it comes with the first mark", said("blik: grid line: 1 of 28 | 1 selected", n0), b.out[n0:][-3:])
     n0 = len(b.out)
     k.key("m")
     check("names: and goes with the last one", said("blik: grid line hidden", n0), b.out[n0:][-3:])
@@ -1058,7 +1058,7 @@ def loupe(k):
             n0 = len(b.out)
             k.move(b, pointer, 660, 320)
             drawing_stopped(b, 0.2, 3)
-            check("loupe: off, it draws nothing under a moving pointer", not last(b, LOUPE, n0) and "blik: loupe off" in b.out, b.out[-2:])
+            check("loupe: off, it draws nothing under a moving pointer", not last(b, LOUPE, n0) and "blik: magnifying lens off" in b.out, b.out[-2:])
     finally:
         pointer.close()
         k.stop(b)
@@ -1428,7 +1428,7 @@ def crop(k):
         n0 = len(b.out)
         k.key("alt+c")
         check("crop: on a decoded picture it starts at once, its line says what to do",
-              has("crop line: crop; drag a frame", n0), b.out[n0:][-3:])
+              has("crop line: crop; drag to select", n0), b.out[n0:][-3:])
         s0 = Screen(k.drv)
         (w, h, x, y, sx, sy, sw, sh), words = drag(300, 150, 900, 480)
         check(f"crop: the line has the size, the shape and the place ({words})",
@@ -1510,7 +1510,7 @@ def lists(k):
     try:
         n0 = len(b.out)
         k.key("alt+x")
-        rows, below = listed(n0, "Copy in another format")
+        rows, below = listed(n0, "Convert to")
         check(f"lists: alt+x lists five formats, each with its key and a phrase ({[r[0] for r in rows]})",
               [r[0] for r in rows] == ["*j", "p", "w", "W", "a"] and all(len(r[1].split("; ")[1]) > 8 for r in rows), rows)
         check(f"lists: it says how many and where to, and no line at the bottom says it again ({below})",
@@ -1521,7 +1521,7 @@ def lists(k):
         drawing_stopped(b, 0.3, 5)
         n0 = len(b.out)
         k.key("alt+x")
-        rows, _ = listed(n0, "Copy in another format")
+        rows, _ = listed(n0, "Convert to")
         click(rows[2][2])
         check("lists: a click on the third writes a WebP", wait_for(lambda: exported() == ["a.png", "a.webp"], 5), exported())
         drawing_stopped(b, 0.3, 5)
@@ -1662,12 +1662,12 @@ def menus(k):
         n0 = len(b.out)
         right(300, 300)
         (x, y, w, h), at = rows(n0)
-        want = ["Next", "Previous", "Mark", "Move to", "Copy to", "Edit", "Copy the picture", "Open with...", "Information",
-                "Move to the trash"]
+        want = ["Next", "Previous", "Select", "Move to", "Copy to", "Edit", "Copy picture", "Open with...", "Show info",
+                "Move to trash"]
         check("menus: ctrl + right click opens the menu at the pointer, its ten rows in order, and steps nowhere",
               list(at) == want and abs(x - 300) <= 2 and abs(y - 300) <= 2 and not has("showing", n0, 0.1), (x, y, w, h, list(at)))
         s = k.shot()
-        rx, ry, rw, rh = at["Move to the trash"]
+        rx, ry, rw, rh = at["Move to trash"]
         amber = sum(near(pixel(s, i, j), ALERT, 40) for i in range(rx, rx + rw) for j in range(ry, ry + rh))
         check(f"menus: its trash row is in the alert colour ({amber} px)", amber >= 10)
         n0 = len(b.out)
@@ -1691,8 +1691,8 @@ def menus(k):
         mx, my, mw, mh = at.get("Move to", (0, 0, 0, 0))
         k.move(b, pointer, mx + mw / 2, my + mh / 2)
         _, at = rows(n0, want="1  _keep")
-        check("menus: Move to lists the set target by its folder's name, then Choose a folder...",
-              "1  _keep" in at and "Choose a folder..." in at and not any("no target" in t for t in at), list(at))
+        check("menus: Move to lists the set target by its folder's name, then Choose folder...",
+              "1  _keep" in at and "Choose folder..." in at and not any("no folder" in t for t in at), list(at))
         n0 = len(b.out)
         click(at.get("1  _keep", (0, 0, 0, 0)))
         check("menus: that row moves the picture there", wait_for(lambda: (keep / "a.png").exists(), 3) and has("b.png (1/5)", n0),
@@ -1706,7 +1706,7 @@ def menus(k):
         k.key("s")
         drawing_stopped(b, 0.3, 5)
 
-        # Choose a folder...
+        # Choose folder...
         n0 = len(b.out)
         name = shown()[0]
         right(300, 300)
@@ -1714,10 +1714,10 @@ def menus(k):
         mx, my, mw, mh = at.get("Move to", (0, 0, 0, 0))
         n0 = len(b.out)
         k.move(b, pointer, mx + mw / 2, my + mh / 2)
-        _, at = rows(n0, want="Choose a folder...")
+        _, at = rows(n0, want="Choose folder...")
         n0 = len(b.out)
-        click(at.get("Choose a folder...", (0, 0, 0, 0)))
-        ready = has("dialog 'Move to a folder'", n0) and has("dialog path line ready", n0)
+        click(at.get("Choose folder...", (0, 0, 0, 0)))
+        ready = has("dialog 'Move to folder'", n0) and has("dialog path line ready", n0)
         frames_after(b, len(b.out), 2, 1.2)
         k.key("ctrl+a")
         for ch in str(other):
@@ -1725,7 +1725,7 @@ def menus(k):
         k.key("Return")
         drawing_stopped(b, 0.3, 3)
         k.key("Return")
-        check(f"menus: Choose a folder... asks for one and moves {name}.png there", ready and
+        check(f"menus: Choose folder... asks for one and moves {name}.png there", ready and
               wait_for(lambda: (other / f"{name}.png").exists(), 3), [x for x in b.out[n0:] if "frame ms" not in x][-6:])
         k.key("u")
         check("menus: u brings it back", wait_for(lambda: (pics / f"{name}.png").exists(), 3), b.out[-3:])
@@ -1742,7 +1742,7 @@ def menus(k):
         right(*mid(3))
         _, at = rows(n0)
         check("menus: ctrl + right click on another cell: Open first, and the move says it takes the marked one",
-              list(at)[:2] == ["Open", "Mark"] and "Move the 1 marked to" in at and "Move the 1 marked to the trash" in at
+              list(at)[:2] == ["Open", "Select"] and "Move 1 selected to" in at and "Move 1 selected to trash" in at
               and not has("blik: marked ", n0, 0.1), list(at))
         n0 = len(b.out)
         click(at.get("Open", (0, 0, 0, 0)))
@@ -1761,12 +1761,12 @@ def menus(k):
             x, y, w, h = map(int, row.groups()[:4])
             right(x + w // 2, y + h // 2, ctrl=False)
             _, at = rows(n0, "tree menu")
-        want = ["Open", "Open with its folders", "1  now _keep", *"23456789", "New folder..."]
+        want = ["Open", "Open with subfolders", "1  now _keep", *"23456789", "New folder..."]
         check("menus: the tree's menu has the nine targets as rows of its own, each with the folder it holds; no Expand, nothing is below",
               list(at) == want, list(at))
         n0 = len(b.out)
         click(at.get("4", (0, 0, 0, 0)))
-        check("menus: a row sets that target", has("target 4 = ", n0), b.out[n0:][-4:])
+        check("menus: a row sets that target", has("folder 4 = ", n0), b.out[n0:][-4:])
         k.stop(b)
 
         b = k.start("menus-free", MINIMAL + "[mouse]\nclick_navigates = false\n", pics)
@@ -1775,11 +1775,11 @@ def menus(k):
         n0 = len(b.out)
         right(300, 300, ctrl=False)
         _, at = rows(n0)
-        check("menus: with click_navigates = false a plain right click opens it; no target set leaves only Choose a folder...",
+        check("menus: with click_navigates = false a plain right click opens it; no target set leaves only Choose folder...",
               "Next" in at, b.out[n0:][-3:])
         n0 = len(b.out)
-        click(at.get("Information", (0, 0, 0, 0)))
-        check("menus: Information shows the i panel", wait_for(lambda: last(b, INFO, n0), 3), b.out[n0:][-3:])
+        click(at.get("Show info", (0, 0, 0, 0)))
+        check("menus: Show info shows the i panel", wait_for(lambda: last(b, INFO, n0), 3), b.out[n0:][-3:])
     finally:
         pointer.close()
         for w in [x for x in k.started if x is b]:
@@ -1798,7 +1798,7 @@ def menu_of(b, n0, title):
     return out
 
 
-HEADING = re.compile(r"(Name|Type|Pixels|Size|Date|Rating)(?: (up|down))? (-?\d+),(-?\d+),(\d+),(\d+)$")
+HEADING = re.compile(r"(Name|Type|Dimensions|Size|Date|Rating)(?: (up|down))? (-?\d+),(-?\d+),(\d+),(\d+)$")
 
 
 def headings(b, n0=0):
@@ -1876,7 +1876,7 @@ def views(k):
         check("details: and its rating", wait_for(lambda: stars() == ["2", "", "5", ""], 5), stars())
         heads = headings(b, n0)
         places = grid_places(b.out[n0:])
-        check("details: six headings, the list by name from its first", list(heads) == ["Name", "Type", "Pixels", "Size", "Date", "Rating"]
+        check("details: six headings, the list by name from its first", list(heads) == ["Name", "Type", "Dimensions", "Size", "Date", "Rating"]
               and [h for h, x in heads.items() if x[0]] == ["Name"] and heads["Name"][0] == "up", heads)
         end = heads["Rating"][1] + heads["Rating"][3]
         line = places.get(0, (0, 0, 0, 0))
@@ -1885,12 +1885,12 @@ def views(k):
 
         def sort(name):
             return click(headings(b)[name][1:])
-        n0 = sort("Pixels")
+        n0 = sort("Dimensions")
         ok, got = order(n0, "a-10.png", "a-2.png", "clip.mp4", "b.jpg")
-        check("details: a click on Pixels: the most first", ok and wait_for(lambda: headings(b, n0).get("Pixels", (0,))[0] == "down"), (got, headings(b, n0)))
-        n0 = sort("Pixels")
+        check("details: a click on Dimensions: the most first", ok and wait_for(lambda: headings(b, n0).get("Dimensions", (0,))[0] == "down"), (got, headings(b, n0)))
+        n0 = sort("Dimensions")
         ok, got = order(n0, "b.jpg", "clip.mp4", "a-2.png", "a-10.png")
-        check("details: a second click turns it round", ok and wait_for(lambda: headings(b, n0).get("Pixels", (0,))[0] == "up"), (got, headings(b, n0)))
+        check("details: a second click turns it round", ok and wait_for(lambda: headings(b, n0).get("Dimensions", (0,))[0] == "up"), (got, headings(b, n0)))
         n0 = sort("Size")
         sizes = sorted(("a-2.png", "a-10.png", "b.jpg", "clip.mp4"), key=lambda f: -(d / f).stat().st_size)
         ok, got = order(n0, *sizes)
@@ -1932,7 +1932,7 @@ def views(k):
         pointer.click()
         check("details: a click on a line goes to its file", wait_for(lambda: "2 of 4" in (line_of(b, n0) or ())), line_of(b))
         k.key("m")
-        wait_for(lambda: "1 marked" in " ".join(line_of(b, n0) or ()))
+        wait_for(lambda: "1 selected" in " ".join(line_of(b, n0) or ()))
         drawing_stopped(b, 0.3, 5)
         s = k.shot()
         check("details: the marked line has the mark's strip, its neighbour none",
@@ -2245,22 +2245,22 @@ def menubar(k):
             check(f"menubar: {title} has its {len(rows)} rows whole in the window, none over another", rows and whole and apart, rows)
             k.key("Escape")
             drawing_stopped(b, 0.15, 3)
-        rows = opened("Tools", "Compare", "Compare on")
+        rows = opened("Tools", "Compare", "Compare")
         k.keep("menu-Tools-Compare")
         check("menubar: compare's rows are grey while it is off, only its switch acts",
-              "Compare on / off" in rows and "Swap the pictures off" in rows, list(rows))
+              "Compare" in rows and "Swap pictures off" in rows, list(rows))
         n0 = len(b.out)
-        at(rows.get("Swap the pictures off", (0, 0, 0, 0)))
+        at(rows.get("Swap pictures off", (0, 0, 0, 0)))
         frames_after(b, n0, 2, 0.45)
         k.keep("menu-reason")
         check("menubar: a click on a grey row runs nothing", not any("chrome picked" in x for x in b.out[n0:]), b.out[n0:][-3:])
-        at(rows["Compare on / off"])
+        at(rows["Compare"])
         check("menubar: that row opens compare", wait_for(lambda: "blik: chrome picked compare" in b.out[n0:]), b.out[n0:][-3:])
         drawing_stopped(b, 0.3, 5)
-        rows = opened("Tools", "Compare", "Compare on")
-        check("menubar: in compare its rows act", "Swap the pictures" in rows, list(rows))
+        rows = opened("Tools", "Compare", "Compare")
+        check("menubar: in compare its rows act", "Swap pictures" in rows, list(rows))
         n0 = len(b.out)
-        at(rows.get("Swap the pictures", (0, 0, 0, 0)))
+        at(rows.get("Swap pictures", (0, 0, 0, 0)))
         check("menubar: and a click runs one", wait_for(lambda: "blik: chrome picked compare_swap" in b.out[n0:]), b.out[n0:][-3:])
         k.key("d")
         drawing_stopped(b, 0.3, 5)
@@ -2269,7 +2269,7 @@ def menubar(k):
         pointer.close()
         pointer = k.pointer()  # it is told the screen's size when it is made
         rows = opened("View")
-        last_row = lambda m: next(((x, y, w, h) for t, (x, y, w, h) in m.items() if t == "Bars"), (0, 0, 0, 999))  # noqa: E731
+        last_row = lambda m: next(((x, y, w, h) for t, (x, y, w, h) in m.items() if t == "Toolbars"), (0, 0, 0, 999))  # noqa: E731
         under = last_row(rows)[1]
         n0 = len(b.out)
         at(rows.get("Zoom", (0, 0, 0, 0)), click=False)
@@ -2426,11 +2426,11 @@ def bar(k):
     k.key("m")
     k.key("ctrl+f")
     wait_for(lambda: parts() and offers(n0))
-    click(parts()["marked"], 16)
-    ok = says("marked:yes, 1 of 9", n0)
+    click(parts()["selected"], 16)
+    ok = says("selected:yes, 1 of 9", n0)
     k.key("Return")
     k.key("m")
-    check("bar: the tick shows the marked one, and unmarked it leaves", ok and says("marked:yes, 0 of 9", n0), filters(n0))
+    check("bar: the tick shows the marked one, and unmarked it leaves", ok and says("selected:yes, 0 of 9", n0), filters(n0))
     k.key("ctrl+f")
     k.key("ctrl+f")
     check("bar: ctrl+f twice shows all again", says("all, 9", n0), filters(n0))
@@ -2610,7 +2610,7 @@ def burst(k):
         k.key("Left")
         n0 = len(b.out)
         k.key("m")
-        ok = wait_for(lambda: bursts(b, n0)[1].get("12-23", ("", ""))[1] == "12, 1 marked")
+        ok = wait_for(lambda: bursts(b, n0)[1].get("12-23", ("", ""))[1] == "12, 1 selected")
         check("burst: a key acts on the picture in its cell alone, and the plate counts the marked", ok, bursts(b, n0)[1])
         n0 = len(b.out)
         k.key("ctrl+g")
@@ -2686,7 +2686,7 @@ def burst(k):
         b = k.start("burst-size", conf + '[view]\nsort = "size"\n', "--grid", pics)
         said(b, "blik: grid settled")
         k.key("alt+g")
-        check("burst: nor does an order by size", said(b, "blik: alert bursts: in the order by name or by time only") and not any(x.startswith("blik: grid bursts") for x in b.out), b.out[-3:])
+        check("burst: nor does an order by size", said(b, "blik: alert bursts: only when sorted by name or date taken") and not any(x.startswith("blik: grid bursts") for x in b.out), b.out[-3:])
         k.stop(b)
     finally:
         pointer.close()

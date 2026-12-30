@@ -170,7 +170,7 @@ impl App {
             .unwrap_or_default();
         if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
             self.alert(format!(
-                "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
+                "crop: only JPEG and PNG, without loss - .{ext} kept as is"
             ));
             return;
         }
@@ -215,7 +215,7 @@ impl App {
             return;
         }
         let Some(rect) = self.crop.as_ref().and_then(|c| c.rect) else {
-            self.alert("crop: drag to frame a region first".to_string());
+            self.alert("crop: drag to select an area first".to_string());
             return;
         };
         let Some(item) = self.playlist.current() else {
@@ -470,17 +470,17 @@ impl App {
                 words.push((shape_name(r.w, r.h, &self.crop_aspects), ink));
                 words.push((format!("at {}, {}", r.x, r.y), dim));
             }
-            None => words.push(("drag a frame".to_string(), ink)),
+            None => words.push(("drag to select".to_string(), ink)),
         }
         let said: Vec<&str> = words.iter().map(|w| w.0.as_str()).collect();
         if self.verbose {
             cs.say(1, format!("crop line: {}", said.join("; ")));
         }
         for keys in [
-            "shift keeps a shape",
-            "ctrl a square",
-            "Enter writes",
-            "Esc leaves",
+            "shift: aspect ratio",
+            "ctrl: square",
+            "Enter: crop",
+            "Esc: cancel",
         ] {
             words.push((keys.to_string(), dim));
         }

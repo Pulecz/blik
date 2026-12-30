@@ -86,9 +86,9 @@ impl App {
     pub(crate) fn loupe_step(&mut self) {
         self.loupe = next_form(self.loupe, self.loupe_allowed);
         let line = match self.loupe {
-            Some(LoupeForm::Panel) => "loupe: the panel",
-            Some(LoupeForm::Lens) => "loupe: the lens",
-            None => "loupe off",
+            Some(LoupeForm::Panel) => "magnifying lens: panel",
+            Some(LoupeForm::Lens) => "magnifying lens: lens",
+            None => "magnifying lens off",
         };
         if self.verbose {
             println!("blik: {line}");

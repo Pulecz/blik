@@ -14,7 +14,7 @@ Supported: Arch Linux on Wayland; there are packages for other systems too (Inst
 (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
 
 blik opens a picture, riffles through its folder, shows the folder as a grid, as rows or as a list
-beside a folder tree, and sorts files into target folders by single keys, with 100 steps of undo.
+beside a folder tree, and sorts files into folders by single keys, with 100 steps of undo.
 Everything it does is in its menus too, with the key beside it. It
 plays videos in the same window through libmpv, one or many side by side, compares pictures pane by
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is

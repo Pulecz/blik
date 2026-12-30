@@ -158,10 +158,10 @@ impl App {
         let line = if self.spreads.take().is_some() {
             self.spread_tex = None;
             self.spread_tex_key = None;
-            "spreads off".to_string()
+            "double pages off".to_string()
         } else {
             self.spreads = Some(Spreads::default());
-            "spreads on - shift+b shifts the pairing by a page".to_string()
+            "double pages on - shift+b shifts them by one page".to_string()
         };
         if self.verbose {
             println!("blik: {line}");
@@ -172,7 +172,7 @@ impl App {
     /// `shift+b`: a pair's first page shows alone from now on; a page alone by that shift pairs again.
     pub(crate) fn spread_shift(&mut self) {
         if !self.spreads_on_screen() {
-            self.alert("spread_shift: spreads are off (b turns them on)".to_string());
+            self.alert("double pages are off (b turns them on)".to_string());
             return;
         }
         let Some(id) = self.playlist.current_id() else {
@@ -222,9 +222,9 @@ impl App {
     pub(crate) fn reading_order(&mut self) {
         self.rtl = !self.rtl;
         let line = if self.rtl {
-            "reading order: right to left (Left goes on)"
+            "manga mode on: right to left (Left goes on)"
         } else {
-            "reading order: left to right"
+            "manga mode off: left to right"
         };
         if self.verbose {
             println!("blik: {line}");

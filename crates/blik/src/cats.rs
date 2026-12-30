@@ -59,13 +59,13 @@ impl App {
         let says = icon.says();
         Ok(match file? {
             Some(f) if cfg!(any(windows, target_os = "macos")) => {
-                format!("icon: {says} - written to {}", f.display())
+                format!("icon: {says} - saved in {}", f.display())
             }
             Some(f) => format!(
-                "icon: {says} - written to {}; some desktops show it after the next login",
+                "icon: {says} - saved in {}; some desktops show it after the next login",
                 f.display()
             ),
-            None => format!("icon: {says}, as the package has it"),
+            None => format!("icon: {says}, the default"),
         })
     }
 
@@ -118,7 +118,7 @@ impl App {
                 ui.painter().text(
                     egui::pos2(rect.center().x, rect.bottom() - 13.0),
                     egui::Align2::CENTER_CENTER,
-                    format!("{}  {}", i + 5, icon.says()),
+                    format!("{}  {}", i + 5, blik_core::names::capital(icon.says())),
                     style::prop(style::BODY),
                     style::text(&self.palette),
                 );

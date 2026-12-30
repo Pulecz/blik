@@ -1,10 +1,11 @@
 # 0596 - Names people know, and a list that stays where it is scrolled
 
 - **Date:** 2026-12-30
-- **Commits:** this commit (the list); the names follow in this entry; 0.8.7
+- **Commits:** d8a3faa3 (the list), a2f93911 (Windows), this commit (the names); 0.8.7
 - **Tier:** 2
 - **Decisions:** D-526, D-524
-- **Done when:** T-634: a wheel test in the list of programs and in a list of choices fails on 0.8.6 and passes
+- **Done when:** T-634: a wheel test in the list of programs and in a list of choices fails on 0.8.6 and passes.
+  T-633, T-635, T-636: a test fails for a thing without a line in the table or with another name; no word is cut
 
 ## What + why
 The owner opened the list of programs in the settings window, turned the wheel, and the list jumped back. It is one
@@ -24,6 +25,21 @@ zip it built is the one tested: 490 steps in 21 parts, 86 s, no fail. Two faults
 clicks the button for the file now. And it saved "backwards" into the config that the parts behind it read, so three of
 them met the folder in the wrong order; it has a file of its own.
 
+## The names
+blik said "take it out", "none of your own", "behind the picture". They were invented here, one by one, each to be plain
+English, and nobody had read them anywhere before. The owner had asked for the opposite in two other projects. So every
+name was looked up: in the texts of XnView MP, nomacs, Geeqie, gThumb, Loupe, qView and qimgv, in VLC, mpv and Haruna for
+videos, in KDE's own words for buttons. A script checks that each quoted word stands in the program it is quoted from;
+410 claims, and the wrong ones showed at once.
+
+The table has 672 lines. 464 have a program that says it so, 208 have none, most of them because the thing itself is
+blik's (keys 1 to 9 that move, tiles, clip screens). 373 things have a new name.
+
+**Two kinds of old names hid behind the table.** First the messages: "CULL ARMED", "3 marked", "order: by time", some 200
+texts in 42 files, which no table holds. They were read through once, all of them, and follow the names now. Then the
+files around the program: the comments of the config template, `--help`, the man page, the manual, and the test scripts
+that read a word off the screen.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps
@@ -37,10 +53,19 @@ who scrolled away and presses an arrow: the mark may stay where it is, at the en
 **A sizing pass draws without showing.** egui sometimes runs a window once only to learn its size. That pass is not
 counted, or the first real frame would think it was the second.
 
+**`include_str!` makes a document part of a test.** The table is compiled into the test program, so a changed table and an
+unchanged program cannot both pass. The price: whoever builds the tests needs the file.
+
 ## Trade-offs
+- "Picture" stays, where most programs say "image": it is blik's word in every sentence, and XnView, darktable and KDE have
+  it beside "image". The owner is asked.
+- The messages are not in the table. A line for each of some 900 texts would be read by nobody; the rule for them is that
+  they use the table's names.
 - A key that means nothing to the list brings the mark back into sight as well. It is what a text editor does.
 
 ## Key files walked
+- `docs/names.md`, `crates/blik-core/src/names.rs` - the table and the tests that hold it and the program together.
+- `crates/blik/src/settings/words.rs` - every button and field of the settings window in one list.
 - `crates/blik/src/list_box.rs` - `list`, `goes_to` - the one place that decides about scrolling to the mark.
 - `scripts/settings-test.py` - `lists` - sixty programs and sixty themes in a real window, a real wheel.
 
@@ -48,6 +73,10 @@ counted, or the first real frame would think it was the second.
 - **Assumed:** a list keeps the id of the part it is drawn in from frame to frame. **Would break if:** a caller draws it in
   a part whose id changes with each frame; the list would think it had just opened and be pinned again.
   **DESIGN bet:** D-524.
+- **Assumed:** a word two programs share is one people know. **Would break if:** users of a phone or a Mac come with other
+  words; the table has none of their programs. **DESIGN bet:** D-526.
+- **Assumed:** nobody reads the changed lines of `--verbose` (double pages, magnifying lens, tile toolbar, alerts) in a
+  script of their own. **Would break if:** the media library organizer does; its letter says which changed.
 
 ## How to verify
 `SET=lists python -I scripts/settings-test.py`: on 0.8.6 the first line stands at 190 before and after eight notches of

@@ -399,7 +399,8 @@ pub fn all() -> impl Iterator<Item = Place> {
     })
 }
 
-/// The rows that hold every word of `typed`: in the name, the sentence, the group, the choices or the name in the file.
+/// The rows that hold every word of `typed`: in the name, the one before it, the sentence, the group, the choices or the name in
+/// the file.
 pub fn find(typed: &str) -> impl Iterator<Item = Place> {
     let words: Vec<String> = typed.split_whitespace().map(str::to_lowercase).collect();
     all().filter(move |p| {
@@ -407,13 +408,14 @@ pub fn find(typed: &str) -> impl Iterator<Item = Place> {
         let said: Vec<&str> = choices.flat_map(|(word, said)| [*word, *said]).collect();
         let row = p.row;
         let hay = format!(
-            "{}\n{}\n{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}\n{}\n{}",
             row.name,
             row.says,
             p.group.name,
             row.key,
             row.in_file(),
-            said.join("\n")
+            said.join("\n"),
+            crate::names::before_setting(row.key)
         );
         let hay = hay.to_lowercase();
         words.iter().all(|w| hay.contains(w.as_str()))
@@ -421,350 +423,347 @@ pub fn find(typed: &str) -> impl Iterator<Item = Place> {
 }
 
 const WHEN: Words = &[
-    ("windowed", "in the window"),
-    ("fullscreen", "in full screen"),
-    ("always", "always"),
-    ("never", "never"),
+    ("windowed", "In a window"),
+    ("fullscreen", "In full screen"),
+    ("always", "Always"),
+    ("never", "Never"),
 ];
 
 /// The ways to draw that the reader takes on this system.
 const RENDERERS: Words = if cfg!(target_os = "macos") {
     &[
         ("glow", "OpenGL"),
-        ("vulkan", "Metal, least memory"),
-        ("vulkan-performance", "Metal, big blocks"),
+        ("vulkan", "Metal"),
+        ("vulkan-performance", "Metal (more memory)"),
     ]
 } else if cfg!(windows) {
     &[
         ("glow", "OpenGL"),
-        ("vulkan", "Vulkan, least memory"),
-        ("vulkan-performance", "Vulkan, big blocks"),
+        ("vulkan", "Vulkan"),
+        ("vulkan-performance", "Vulkan (more memory)"),
         ("dx12", "DirectX 12"),
-        ("gl", "OpenGL by wgpu"),
+        ("gl", "OpenGL (wgpu)"),
     ]
 } else {
     &[
         ("glow", "OpenGL"),
-        ("vulkan", "Vulkan, least memory"),
-        ("vulkan-performance", "Vulkan, big blocks"),
-        ("gl", "OpenGL by wgpu"),
+        ("vulkan", "Vulkan"),
+        ("vulkan-performance", "Vulkan (more memory)"),
+        ("gl", "OpenGL (wgpu)"),
     ]
 };
 
 /// The pages of the settings window. One setting a line, or two where its words are many; formatted it has 1,300 lines.
 #[rustfmt::skip]
 pub const PAGES: &[Page] = &[
-Page { id: "look", name: "Look", groups: &[
-    Group { name: "Colours", rows: &[
-        row("ui.theme", "Theme", "Yours from the folder themes are in the list too",
+Page { id: "look", name: "Appearance", groups: &[
+    Group { name: "Theme", rows: &[
+        row("ui.theme", "Theme", "Your own from the folder themes are listed too",
             Theme(&[("dark", "Dark"), ("black", "Black, for OLED screens"), ("grey", "Grey, for judging colour"),
                 ("high-contrast", "High contrast")])),
-        row("colors", "Single colours", "Fifteen of them, each laid over the theme", Behind(Door::Colors)),
-        row("view.transparency", "Behind see-through pictures", "A picture without a ground of its own",
-            Beside(&[("checker", "Checkerboard"), ("background", "Plain")])),
+        row("colors", "Custom colours", "Fifteen colours you can change on top of the theme", Behind(Door::Colors)),
+        row("view.transparency", "Transparency", "What is behind the transparent parts of a picture",
+            Beside(&[("checker", "Checkerboard"), ("background", "Background colour")])),
     ] },
-    Group { name: "Around the picture", rows: &[
-        row("ui.chrome", "Bars", "F10 shows and hides the menu bar at any time",
-            One(&[("minimal", "none"), ("menus", "a menu bar"), ("toolbar", "a toolbar"), ("full", "both")])),
-        row("icon", "blik's icon", "One of three cats, in the menu and the task list", Behind(Door::Icon)),
+    Group { name: "Window", rows: &[
+        row("ui.chrome", "Toolbars", "F10 shows and hides the menu bar at any time",
+            One(&[("minimal", "None"), ("menus", "Menu bar"), ("toolbar", "Toolbar"), ("full", "Menu bar and toolbar")])),
+        row("icon", "Application icon", "One of three cats, in the menu and the task list", Behind(Door::Icon)),
     ] },
-    Group { name: "Bar over a picture", rows: &[
-        row("view.picture_strip", "Show it when the pointer is near", "Previous, slideshow, next and the place in the folder",
+    Group { name: "Controls over the picture", rows: &[
+        row("view.picture_strip", "Show controls on hover", "Previous, slideshow, next and the position in the folder",
             SWITCH),
-        row("view.strip_height", "Its height", "On pictures and videos; words and icons grow with it",
+        row("view.strip_height", "Height of the controls", "On pictures and videos; text and icons grow with it",
             Number(slider(24.0, 64.0, 2.0, " px"))),
-        row("view.strip_neighbour_preview", "Small picture over < and >", "Shows what the button would go to", SWITCH),
+        row("view.strip_neighbour_preview", "Show preview thumbnail", "Over the buttons for previous and next", SWITCH),
     ] },
 ] },
 Page { id: "pictures", name: "Pictures", groups: &[
-    Group { name: "Order", rows: &[
-        row("view.sort", "Sort by", "Time and size read each file, slow on a network",
-            One(&[("natural", "name, 2 before 10"), ("name", "name, letter by letter"), ("mtime", "time of the file"),
-                ("size", "size")])),
-        row("view.sort_reverse", "Backwards", "The last one first", SWITCH),
-        row("view.recursive", "With all folders below", "For a folder given on the command line", SWITCH),
-        row("view.list_end", "After the last picture", "The same key a second time goes there",
-            One(&[("folder", "the next folder"), ("first", "the first one again"), ("stop", "nowhere")])),
+    Group { name: "Sorting", rows: &[
+        row("view.sort", "Sort by", "Date and size read each file, slow on a network",
+            One(&[("natural", "Natural order, 2 before 10"), ("name", "Name"), ("mtime", "Date modified"),
+                ("size", "File size")])),
+        row("view.sort_reverse", "Reverse order", "The last one first", SWITCH),
+        row("view.recursive", "Include subfolders", "For a folder given on the command line", SWITCH),
+        row("view.list_end", "After the last picture", "Press the same key again to go there",
+            One(&[("folder", "Go to the next folder"), ("first", "Loop folder"), ("stop", "Stop")])),
     ] },
-    Group { name: "Size in the window", rows: &[
-        row("view.fullscreen_fit", "In full screen", "F11 switches to it",
-            One(&[("fit", "all of it in sight"), ("actual", "its real size"), ("width", "as wide as the screen"),
-                ("height", "as high as the screen"), ("fill", "no edge left free")])),
-        row("view.strip_detect", "Long strips open at their top", "As wide as the window, and the wheel reads on", SWITCH),
-        row("view.remember", "Zoom of a picture you return to", "Kept until blik ends",
-            Beside(&[("session", "As you left it"), ("off", "Fitted")])),
-        row("view.loupe", "The loupe is", "What shift+z steps through",
-            Beside(&[("both", "Both"), ("panel", "A panel"), ("lens", "A lens")])),
-    ] },
-    Group { name: "Colour", rows: &[
-        row("view.colour_management", "Follow a picture's colour profile", "Adobe RGB or Display P3 look as they were meant",
+    Group { name: "Zoom", rows: &[
+        row("view.fullscreen_fit", "Zoom in full screen", "F11 switches full screen on and off",
+            One(&[("fit", "Fit to window"), ("actual", "Actual size"), ("width", "Fit width"), ("height", "Fit height"),
+                ("fill", "Fill window")])),
+        row("view.strip_detect", "Long strips: fit width, start at the top", "Such as web comics; the wheel scrolls on",
             SWITCH),
-        row("view.wide_colour", "Colours past sRGB", "On a screen that can show them",
-            Beside(&[("auto", "Automatic"), ("on", "Always"), ("off", "Never")])).next_start(),
-        row("view.hdr", "Real brightness of HDR", "While the screen is in HDR",
-            Beside(&[("auto", "Automatic"), ("off", "Never")])).next_start(),
+        row("view.remember", "Keep zoom of each picture", "When you return to it",
+            Beside(&[("session", "Until blik closes"), ("off", "Off")])),
+        row("view.loupe", "Magnifying lens", "What shift+z goes through",
+            Beside(&[("both", "Both"), ("panel", "Panel"), ("lens", "Lens")])),
+    ] },
+    Group { name: "Colour management", rows: &[
+        row("view.colour_management", "Use colour profiles", "Pictures in Adobe RGB or Display P3 look right", SWITCH),
+        row("view.wide_colour", "Wide colour gamut", "On screens that show more than sRGB",
+            Beside(&[("auto", "Automatic"), ("on", "On"), ("off", "Off")])).next_start(),
+        row("view.hdr", "HDR", "While the screen is in HDR mode",
+            Beside(&[("auto", "Automatic"), ("off", "Off")])).next_start(),
     ] },
 ] },
 Page { id: "slideshow", name: "Slideshow", groups: &[
-    Group { name: "Time and order", rows: &[
-        row("view.slideshow_secs", "Seconds for a picture", "[ and ] change it while it runs",
+    Group { name: "Playback", rows: &[
+        row("view.slideshow_secs", "Delay between pictures", "[ and ] change it while it runs",
             Number(slider(0.5, 60.0, 0.5, " s").typed(0.1, 86400.0).parts())),
-        row("view.slideshow_step", "[ and ] change it by", "In the slideshow and on its bar",
+        row("view.slideshow_step", "Delay step", "How much [ and ] change the delay",
             Number(slider(0.1, 10.0, 0.1, " s").typed(0.1, 60.0).parts())),
         row("view.slideshow_order", "Order", "Shift+s switches it",
-            Beside(&[("in-order", "As listed"), ("shuffle", "Shuffled")])),
-        row("view.slideshow_loop", "Begin again after the last one", "Else it ends there", SWITCH),
-        row("view.slideshow_hover_pause", "Wait while the pointer is over it", "And go on when it leaves", SWITCH),
+            Beside(&[("in-order", "As sorted"), ("shuffle", "Random")])),
+        row("view.slideshow_loop", "Loop slideshow", "Starts again after the last picture", SWITCH),
+        row("view.slideshow_hover_pause", "Pause on hover", "Goes on when the pointer leaves the picture", SWITCH),
     ] },
-    Group { name: "From one to the next", rows: &[
-        row("view.slideshow_transition", "Change", "Fade lays one picture over the other",
-            Beside(&[("none", "At once"), ("fade", "Fade")])),
-        row("view.slideshow_fade_ms", "A fade takes", "While the change is a fade",
+    Group { name: "Transition", rows: &[
+        row("view.slideshow_transition", "Transition effect", "Fade blends one picture into the next",
+            Beside(&[("none", "None"), ("fade", "Fade")])),
+        row("view.slideshow_fade_ms", "Transition duration", "For the fade",
             Number(slider(50.0, 3000.0, 50.0, " ms").typed(50.0, 10000.0))),
-        row("view.slideshow_scroll", "Long pictures are read", "A strip, or a comic's page as wide as the window",
-            Beside(&[("steps", "In steps"), ("smooth", "Evenly")])),
-        row("view.slideshow_scroll_secs", "One screen of them takes", "The last one waits as long as any picture",
+        row("view.slideshow_scroll", "Scroll long pictures", "Strips, and comic pages as wide as the window",
+            Beside(&[("steps", "In steps"), ("smooth", "Smoothly")])),
+        row("view.slideshow_scroll_secs", "Time per screen", "While a long picture scrolls",
             Number(slider(0.5, 30.0, 0.5, " s").typed(0.1, 86400.0).parts())),
     ] },
-    Group { name: "Line at the bottom edge", rows: &[
-        row("view.slideshow_progress", "Show it", "How much of a picture's time is gone", One(WHEN)),
-        row("view.slideshow_progress_px", "How thick", "On videos too", Number(slider(1.0, 20.0, 1.0, " px"))),
-        row("view.slideshow_progress_color", "Its colour", "As #rrggbb or R,G,B; on videos too", Text("white")),
+    Group { name: "Progress bar", rows: &[
+        row("view.slideshow_progress", "Show progress bar", "Fills until the next picture comes", One(WHEN)),
+        row("view.slideshow_progress_px", "Progress bar height", "On videos too", Number(slider(1.0, 20.0, 1.0, " px"))),
+        row("view.slideshow_progress_color", "Progress bar colour", "As #rrggbb or R,G,B; on videos too", Text("white")),
     ] },
     Group { name: "Collage", rows: &[
-        row("collage.count", "Pictures on a page", "+ and - change it", Number(slider(1.0, 24.0, 1.0, ""))),
-        row("collage.layouts", "Layouts, in this order", "v goes through them", Names("all four")),
-        row("collage.slideshow", "The slideshow there changes", "r switches it",
-            Beside(&[("pages", "The page"), ("rolling", "One picture")])),
+        row("collage.count", "Pictures per page", "+ and - change it", Number(slider(1.0, 24.0, 1.0, ""))),
+        row("collage.layouts", "Layouts", "The key v goes through them in this order", Names("All four")),
+        row("collage.slideshow", "Slideshow changes", "The key r switches it",
+            Beside(&[("pages", "Whole page"), ("rolling", "One picture")])),
     ] },
 ] },
 Page { id: "info", name: "Information", groups: &[
-    Group { name: "Panel on i", rows: &[
-        row("info.shows", "i shows", "And i again hides it",
-            Beside(&[("full", "Everything"), ("short", "The short one"), ("both", "Short, then all")])),
-        row("info.fields", "In the short one", "Names from the manual, a comma between them", Names("nothing")),
-        row("info.full_fields", "In the full one", "Camera, lens and time of a photo are among them", Names("nothing")),
-        row("info.video_fields", "On a video", "Shift+i shows mpv's own page", Names("nothing")),
+    Group { name: "Info panel", rows: &[
+        row("info.shows", "Info panel shows", "The key i shows and hides it",
+            Beside(&[("full", "All details"), ("short", "Short"), ("both", "Short, then all")])),
+        row("info.fields", "Fields of the short panel", "Field names from the manual, separated by commas", Names("None")),
+        row("info.full_fields", "Fields of the full panel", "Camera, lens and time of a photo are among them",
+            Names("None")),
+        row("info.video_fields", "Fields for videos", "Shift+i shows mpv's own statistics", Names("None")),
     ] },
-    Group { name: "What it adds to a picture", rows: &[
+    Group { name: "More about the picture", rows: &[
         row("plugins.histogram", "Histogram", "Of red, green and blue", SWITCH),
-        row("plugins.colours", "Five main colours", "As swatches under the histogram", SWITCH),
-        row("plugins.xmp", "Stars and label", "From the .xmp file beside a photo", SWITCH),
-        row("plugins.assess", "Sharpness, brightness and noise", "As plain numbers", SWITCH),
-        row("plugins.brisque", "Quality as one number", "BRISQUE: 0 is best, 100 is worst", SWITCH),
-        row("plugins.shake", "Risk of a shaken photo", "A slow shutter for the lens that was used", SWITCH),
-        row("plugins.tilt", "Tilted photos", "By how many degrees; nothing is turned", SWITCH),
-        row("plugins.phone", "What a phone did to its photo", "Such as HDR+ of several frames", SWITCH),
-        row("plugins.screenshot", "Screenshots are named", "Flat colours, sharp edges and no camera", SWITCH),
+        row("plugins.colours", "Dominant colours", "Five swatches under the histogram", SWITCH),
+        row("plugins.xmp", "Rating and colour label", "From the .xmp sidecar file of a photo", SWITCH),
+        row("plugins.assess", "Sharpness, brightness and noise", "Shown as numbers", SWITCH),
+        row("plugins.brisque", "Picture quality score", "BRISQUE: 0 is best, 100 is worst", SWITCH),
+        row("plugins.shake", "Camera shake warning", "When the shutter was slow for the lens", SWITCH),
+        row("plugins.tilt", "Tilted horizon", "By how many degrees; nothing is rotated", SWITCH),
+        row("plugins.phone", "Phone processing", "Such as HDR+ made of several frames", SWITCH),
+        row("plugins.screenshot", "Detect screenshots", "By flat colours, sharp edges and no camera data", SWITCH),
     ] },
-    Group { name: "At the bottom of the window", rows: &[
-        row("view.key_answers", "Each key says what it did", "Else only warnings and what was done to a file", SWITCH),
+    Group { name: "Messages", rows: &[
+        row("view.key_answers", "On-screen messages", "What each key did; warnings are always shown", SWITCH),
     ] },
 ] },
 Page { id: "grid", name: "Grid", groups: &[
-    Group { name: "Cells", rows: &[
-        row("grid.shape", "View at the start", "One shape, rows or a list",
-            One(&[("", "the one used last"), ("folder", "one shape for all"), ("rows", "rows, no gaps"),
-                ("details", "a list with sizes and dates")])),
-        row("grid.cell", "Size of a cell", "Its longer side; + and - change it", Number(slider(96.0, 512.0, 8.0, " px"))),
-        row("grid.names", "Names under the pictures", "Shift+n switches them", SWITCH),
-        row("grid.name_format", "What stands there", "{name} {ext} {size} {dims} {date} {time} {rating} {label}",
-            Text("the name")),
-        row("grid.stars", "Stars in the corner", "From the .xmp file beside a photo", SWITCH),
-        row("grid.line", "Line under the grid", "The place, the name, what is marked, the order", SWITCH),
+    Group { name: "Thumbnails", rows: &[
+        row("grid.shape", "View at start", "Grid, rows or details",
+            One(&[("", "Last used"), ("folder", "Grid"), ("rows", "Rows"), ("details", "Details")])),
+        row("grid.cell", "Thumbnail size", "Of the longer side; + and - change it",
+            Number(slider(96.0, 512.0, 8.0, " px"))),
+        row("grid.names", "Show file names", "Shift+n switches it", SWITCH),
+        row("grid.name_format", "Name template", "{name} {ext} {size} {dims} {date} {time} {rating} {label}",
+            Text("File name")),
+        row("grid.stars", "Show rating", "Stars in the corner, from the .xmp sidecar file", SWITCH),
+        row("grid.line", "Status bar", "Position, name, selection and sort order", SWITCH),
     ] },
-    Group { name: "Photos taken in a row", rows: &[
-        row("grid.bursts", "Three or more of them", "Alt+g folds and opens them",
-            Beside(&[("line", "Joined"), ("folded", "One cell"), ("off", "As any")])),
-        row("grid.burst_gap_s", "At most so far apart", "From one photo to the next", Number(slider(0.0, 10.0, 1.0, " s"))),
-        row("cull.group_gap_s", "A new group after a pause of", "Ordered by time; ctrl+right goes to the next group",
+    Group { name: "Burst photos", rows: &[
+        row("grid.bursts", "Group burst photos", "Three or more in a row; alt+g switches it",
+            Beside(&[("line", "Joined"), ("folded", "Collapsed"), ("off", "Off")])),
+        row("grid.burst_gap_s", "Longest gap in a burst", "From one photo to the next",
+            Number(slider(0.0, 10.0, 1.0, " s"))),
+        row("cull.group_gap_s", "Gap between time groups", "When sorted by date; ctrl+right goes to the next group",
             Number(slider(0.0, 120.0, 1.0, " s").typed(0.0, 86400.0))),
     ] },
-    Group { name: "Videos in the grid", rows: &[
-        row("grid.video_slideshow", "Flip through their pictures", "Six of each video, by turns",
-            One(&[("selected", "under the cursor"), ("hover", "under the pointer"), ("both", "under both"),
-                ("off", "never")])),
+    Group { name: "Video thumbnails", rows: &[
+        row("grid.video_slideshow", "Animated video thumbnails", "Six pictures of each video in turn",
+            One(&[("selected", "Current video"), ("hover", "On hover"), ("both", "Current and on hover"),
+                ("off", "Off")])),
     ] },
 ] },
 Page { id: "folders", name: "Folders", groups: &[
     Group { name: "Folder tree", rows: &[
-        row("tree.open_on_start", "Show it at the start", "t shows and hides it", SWITCH),
-        row("tree.start", "It begins with", "The first rows of the tree",
-            One(&[("places", "your places"), ("root", "the whole disk"), ("folder", "the open folder")])),
-        row("tree.width", "Its width", "At the start; its edge can be dragged",
+        row("tree.open_on_start", "Show folder tree at start", "The key t shows and hides it", SWITCH),
+        row("tree.start", "Root of the tree", "Where the tree begins",
+            One(&[("places", "Places"), ("root", "Root folder"), ("folder", "Current folder")])),
+        row("tree.width", "Tree width", "At start; drag its edge to change it",
             Number(slider(160.0, 800.0, 10.0, " px").typed(160.0, 2000.0))),
-        row("tree.show_hidden", "Show hidden folders", ". switches it", SWITCH),
-        row("tree.counts", "Count the files of each folder", "Only of those in sight", SWITCH),
-        row("tree.count_below", "Count below closed folders too", "Slow on a network", SWITCH),
+        row("tree.show_hidden", "Show hidden folders", "The key . switches it", SWITCH),
+        row("tree.counts", "Show file counts", "Only for the folders in sight", SWITCH),
+        row("tree.count_below", "Count subfolders of closed folders", "Slow on a network", SWITCH),
     ] },
-    Group { name: "Opening", rows: &[
-        row("session.resume", "Go on where you were", "The folder and the picture of last time", SWITCH).next_start(),
-        row("session.remember", "Folders it remembers", "The oldest is forgotten",
+    Group { name: "Startup and opening", rows: &[
+        row("session.resume", "Restore last session", "Opens the last folder and picture at start", SWITCH).next_start(),
+        row("session.remember", "Number of remembered folders", "The oldest is dropped first",
             Number(slider(1.0, 500.0, 1.0, "").typed(1.0, 1000.0))),
-        row("tree.recent", "Folders in the list of recent ones", "Ctrl+r opens it", Number(slider(0.0, 100.0, 1.0, ""))),
-        row("view.open_folder_recursive", "Open folder takes those below too", "Ctrl+shift+o", SWITCH),
-        row("advanced.open_folder_limit", "Refuse a folder with more than", "A slip on a whole disk would take minutes",
-            Number(slider(0.0, 200000.0, 1000.0, " files").zero("never refuse").typed(0.0, 100000000.0))),
-        row("ui.picker_path_line", "Type the path at once", "In the box for opening a file", SWITCH),
+        row("tree.recent", "Number of recent folders", "Ctrl+r lists them", Number(slider(0.0, 100.0, 1.0, ""))),
+        row("view.open_folder_recursive", "Open folders with their subfolders", "For ctrl+shift+o", SWITCH),
+        row("advanced.open_folder_limit", "Most files in a folder", "So a whole disk is not opened by mistake",
+            Number(slider(0.0, 200000.0, 1000.0, " files").zero("No limit").typed(0.0, 100000000.0))),
+        row("ui.picker_path_line", "Show path field in the open dialog", "Ready for typing when the dialog opens", SWITCH),
     ] },
-    Group { name: "While a folder is open", rows: &[
-        row("files.watch", "Follow what others change in it", "New files come into the list, deleted ones leave", SWITCH),
+    Group { name: "Refresh", rows: &[
+        row("files.watch", "Refresh on file change", "New files appear, deleted ones go", SWITCH),
     ] },
 ] },
 Page { id: "videos", name: "Videos", groups: &[
-    Group { name: "Playing", rows: &[
-        row("plugins.video", "Play videos", "Through mpv's library", SWITCH).next_start(),
-        row("video.at_end", "At a video's end", "Next goes on by itself, and ends blik after the last",
-            Beside(&[("next", "Next file"), ("stay", "Stay there")])),
-        row("video.single_ui", "Buttons on it", "mpv's own scripts run with mpv's only",
-            Beside(&[("blik", "blik's"), ("uosc", "mpv's or uosc's")])).next_start(),
-        row("video.progress", "Line at the bottom edge", "How much has been played", One(WHEN)),
-        row("video.hint", "Say mpv's keys at the first video", "? lists them at any time", Switch("once", "help")),
+    Group { name: "Playback", rows: &[
+        row("plugins.video", "Video playback", "With mpv's library", SWITCH).next_start(),
+        row("video.at_end", "After a video ends", "After the last one blik closes",
+            Beside(&[("next", "Play next"), ("stay", "Stop")])),
+        row("video.single_ui", "Video controls", "mpv's own scripts need mpv's controls",
+            Beside(&[("blik", "blik"), ("uosc", "mpv or uosc")])).next_start(),
+        row("video.progress", "Show progress bar", "How much has been played", One(WHEN)),
+        row("video.hint", "Show mpv's keys at the first video", "? lists them at any time", Switch("once", "help")),
     ] },
 ] },
 Page { id: "tiles", name: "Video tiles", groups: &[
-    Group { name: "Several videos at once", rows: &[
-        row("video.tiles", "At most", "More files take turns", Number(slider(1.0, 24.0, 1.0, "").typed(1.0, 99.0))),
+    Group { name: "Tiles", rows: &[
+        row("video.tiles", "Most tiles at once", "Further files take turns",
+            Number(slider(1.0, 24.0, 1.0, "").typed(1.0, 99.0))),
         row("video.tiles_layout", "Layout", "Alt+l goes through them",
-            One(&[("grid", "all alike"), ("centre", "a big one in the middle"), ("best", "the largest possible"),
-                ("mosaic", "no black between them")])),
-        row("video.tile_sound", "Sound", "Of the one with the keys, or of every one",
-            Beside(&[("focused", "One"), ("all", "All of them")])),
-        row("video.tile_focus", "The keys go to a tile by", "Tab does it too",
-            Beside(&[("pointer", "The pointer"), ("click", "A click")])),
-        row("video.tile_fill", "When one fills the window", "The others meanwhile",
-            Beside(&[("pause", "Pause"), ("play", "Play on")])),
-        row("video.tile_outline_secs", "Hide the frame of the active one after", "Any key shows it again",
-            Number(slider(0.0, 30.0, 1.0, " s").zero("never").typed(0.0, 86400.0).parts())),
+            One(&[("grid", "Grid"), ("centre", "Large in the centre"), ("best", "Best fit"), ("mosaic", "Mosaic")])),
+        row("video.tile_sound", "Sound", "Which videos you hear",
+            Beside(&[("focused", "Active tile"), ("all", "All tiles")])),
+        row("video.tile_focus", "Activate a tile by", "Tab does it too",
+            Beside(&[("pointer", "Hover"), ("click", "Click")])),
+        row("video.tile_fill", "Other tiles while one is maximized", "",
+            Beside(&[("pause", "Pause"), ("play", "Keep playing")])),
+        row("video.tile_outline_secs", "Hide border of the active tile after", "Any key shows it again",
+            Number(slider(0.0, 30.0, 1.0, " s").zero("Never").typed(0.0, 86400.0).parts())),
     ] },
-    Group { name: "Bar of the window", rows: &[
-        row("video.tiles_bar", "Where", "Layouts, pause, sound and close for all",
-            One(&[("bottom", "at the bottom"), ("top", "at the top"), ("left", "at the left"), ("right", "at the right"),
-                ("off", "no bar")])),
-        row("video.tiles_bar_hide_secs", "Hide it after", "It comes back at its edge",
-            Number(slider(0.0, 30.0, 1.0, " s").zero("never, own place").typed(0.0, 86400.0).parts())),
-        row("video.tiles_close_all_confirm", "Ask before all are closed", "Alt+q twice closes them", SWITCH),
+    Group { name: "Tile toolbar", rows: &[
+        row("video.tiles_bar", "Position", "Layout, pause, sound and close for all tiles",
+            One(&[("bottom", "Bottom"), ("top", "Top"), ("left", "Left"), ("right", "Right"), ("off", "Off")])),
+        row("video.tiles_bar_hide_secs", "Hide after", "Comes back when the pointer is at its edge",
+            Number(slider(0.0, 30.0, 1.0, " s").zero("Never, keeps its place").typed(0.0, 86400.0).parts())),
+        row("video.tiles_close_all_confirm", "Confirm closing all tiles", "Alt+q twice closes them", SWITCH),
     ] },
-    Group { name: "Comparing short clips", rows: &[
-        row("video.clip_framedrop", "Skip pictures that come late", "Else they are shown late, all of them",
-            Switch("vo", "no")),
-        row("video.clip_back_frames_mib", "Memory for steps back", "Of the graphics card",
-            Number(slider(0.0, 8192.0, 256.0, " MB").zero("none").typed(0.0, 1048576.0))),
+    Group { name: "Compare clips", rows: &[
+        row("video.clip_framedrop", "Drop late frames", "Otherwise every frame is shown, even late", Switch("vo", "no")),
+        row("video.clip_back_frames_mib", "Video memory for stepping back", "On the graphics card",
+            Number(slider(0.0, 8192.0, 256.0, " MB").zero("None").typed(0.0, 1048576.0))),
     ] },
 ] },
-Page { id: "sorting", name: "Move and undo", groups: &[
+Page { id: "sorting", name: "File handling", groups: &[
     Group { name: "Keys 1 to 9", rows: &[
-        row("targets", "Folders behind them", "Each key moves the picture there, shift copies it", Behind(Door::Targets)),
-        row("cull.arm_on_start", "Ready at the start", "Else c has to be pressed first", SWITCH),
+        row("targets", "Folders for keys 1 to 9", "A key moves the picture there, shift copies it", Behind(Door::Targets)),
+        row("cull.arm_on_start", "Keys active at start", "Otherwise press c first", SWITCH),
     ] },
-    Group { name: "What goes with a picture", rows: &[
-        row("cull.companions", "Files that belong to it", "The raw photo, stars and notes under the same name", SWITCH),
-        row("cull.companion_exts", "By these endings", "A comma between them", Names("none")),
+    Group { name: "Companion files", rows: &[
+        row("cull.companions", "Companion files", "Raw photo, .xmp and notes of the same name move along", SWITCH),
+        row("cull.companion_exts", "Extensions of companion files", "Separated by commas", Names("None")),
     ] },
-    Group { name: "Taking back", rows: &[
-        row("undo.depth", "Steps that u can take back", "Until blik ends", Number(slider(1.0, 1000.0, 1.0, ""))),
-        row("edit.undo", "Before a picture is changed", "Where the old one is kept for u",
-            One(&[("trash", "old one to the trash"), ("memory", "old one in memory"), ("off", "keep nothing")])),
-        row("edit.undo_memory_mb", "Memory for old ones", "While they are kept in memory",
+    Group { name: "Undo", rows: &[
+        row("undo.depth", "Undo steps", "Until blik closes", Number(slider(1.0, 1000.0, 1.0, ""))),
+        row("edit.undo", "Keep the original for undo", "Before a picture file is changed",
+            One(&[("trash", "In the trash"), ("memory", "In memory"), ("off", "No")])),
+        row("edit.undo_memory_mb", "Memory for originals", "While they are kept in memory",
             Number(slider(64.0, 8192.0, 64.0, " MB").typed(1.0, 65536.0))),
     ] },
 ] },
-Page { id: "editing", name: "Edit and export", groups: &[
-    Group { name: "Turning a file", rows: &[
-        row("edit.rotate_keeps_mtime", "Keep the file's time", "So it stays where it is in the order", SWITCH),
-        row("edit.jpeg_lossy_fallback", "Turn a JPEG with a small loss", "Where it cannot be done without; asks first",
-            SWITCH),
-        row("edit.jpeg_fallback_quality", "Its quality then", "95 looks like the first one",
+Page { id: "editing", name: "Editing and export", groups: &[
+    Group { name: "Rotate", rows: &[
+        row("edit.rotate_keeps_mtime", "Keep file date", "So the picture keeps its place when sorted by date", SWITCH),
+        row("edit.jpeg_lossy_fallback", "Allow lossy JPEG rotation", "Where lossless is not possible; asks first", SWITCH),
+        row("edit.jpeg_fallback_quality", "JPEG quality for rotation", "For lossy rotation; 95 looks like the original",
             Number(slider(1.0, 100.0, 1.0, ""))),
     ] },
-    Group { name: "Cutting out", rows: &[
-        row("edit.crop_aspect_ratios", "Shapes that shift holds", "Such as 3:2, each turned too", Names("none")),
-        row("edit.crop_thirds", "Lines at the thirds", "Two each way inside the frame", SWITCH),
+    Group { name: "Crop", rows: &[
+        row("edit.crop_aspect_ratios", "Aspect ratios", "While shift is held, such as 3:2, upright too", Names("None")),
+        row("edit.crop_thirds", "Rule of thirds", "Guide lines inside the crop frame", SWITCH),
     ] },
-    Group { name: "Copies made smaller or converted", rows: &[
-        row("batch.export_dir", "Into the folder", "Alt+s and alt+x write there", Text("export, beside the picture")),
-        row("batch.shrink_size", "Longer side of a small copy", "Never larger than the picture",
+    Group { name: "Export", rows: &[
+        row("batch.export_dir", "Output folder", "For alt+s and alt+x", Text("export, next to the picture")),
+        row("batch.shrink_size", "Longest side", "Smaller pictures are not enlarged",
             Number(slider(256.0, 8192.0, 64.0, " px").typed(16.0, 65535.0))),
-        row("batch.jpeg_quality", "Quality of JPEG", "", Number(slider(1.0, 100.0, 1.0, ""))),
-        row("batch.webp_quality", "Quality of WebP", "", Number(slider(1.0, 100.0, 1.0, ""))),
-        row("batch.avif_quality", "Quality of AVIF", "", Number(slider(1.0, 100.0, 1.0, ""))),
-        row("batch.avif_speed", "Effort for AVIF", "1 is slow and small, 10 is fast", Number(slider(1.0, 10.0, 1.0, ""))),
-        row("batch.metadata", "Keep what the photo says of itself", "Camera, place, colours, stars", Switch("all", "none")),
-        row("batch.jobs", "Pictures at the same time", "Each takes memory",
-            Number(slider(0.0, 32.0, 1.0, "").zero("by the processor").typed(0.0, 64.0))),
+        row("batch.jpeg_quality", "JPEG quality", "", Number(slider(1.0, 100.0, 1.0, ""))),
+        row("batch.webp_quality", "WebP quality", "", Number(slider(1.0, 100.0, 1.0, ""))),
+        row("batch.avif_quality", "AVIF quality", "", Number(slider(1.0, 100.0, 1.0, ""))),
+        row("batch.avif_speed", "AVIF speed", "1 is slow and small, 10 is fast", Number(slider(1.0, 10.0, 1.0, ""))),
+        row("batch.metadata", "Keep metadata", "Camera, location, colour profile and rating", Switch("all", "none")),
+        row("batch.jobs", "Number of threads", "Each one needs memory",
+            Number(slider(0.0, 32.0, 1.0, "").zero("Automatic").typed(0.0, 64.0))),
     ] },
-    Group { name: "Commands in the terminal", rows: &[
-        row("organize.rename_pattern", "blik rename names a photo", "%Y %m %d %H %M %S {name} {model} {n}", Text("")),
-        row("organize.folder_pattern", "blik datefolders sorts into", "The same signs", Text("")),
-        row("plugins.genre", "{genre} in those names", "Portrait, landscape and so on, guessed from the photo", SWITCH),
-        row("sheet.theme", "blik sheet looks like", "A page with many small pictures",
-            Beside(&[("dark", "Dark"), ("light", "Light"), ("print", "Paper")])),
-        row("sheet.background", "Its ground", "As #rrggbb or R,G,B", Text("the theme's")),
-        row("sheet.ink", "Its letters", "As #rrggbb or R,G,B", Text("the theme's")),
+    Group { name: "Command line", rows: &[
+        row("organize.rename_pattern", "Rename pattern", "For blik rename: %Y %m %d %H %M %S {name} {model} {n}", Text("")),
+        row("organize.folder_pattern", "Date folder pattern", "For blik datefolders, with the same placeholders", Text("")),
+        row("plugins.genre", "{genre} in patterns", "Portrait, landscape and so on, guessed from the photo", SWITCH),
+        row("sheet.theme", "Contact sheet theme", "For blik sheet",
+            Beside(&[("dark", "Dark"), ("light", "Light"), ("print", "Print")])),
+        row("sheet.background", "Contact sheet background", "As #rrggbb or R,G,B", Text("From theme")),
+        row("sheet.ink", "Contact sheet text colour", "As #rrggbb or R,G,B", Text("From theme")),
     ] },
 ] },
-Page { id: "keys", name: "Keys and mouse", groups: &[
-    Group { name: "Keys", rows: &[
-        row("keys", "All keys", "What each one does, and one of your own for it", Behind(Door::Keys)),
+Page { id: "keys", name: "Keyboard and mouse", groups: &[
+    Group { name: "Keyboard", rows: &[
+        row("keys", "Keyboard shortcuts", "All commands and their keys, to view and change", Behind(Door::Keys)),
     ] },
     Group { name: "Mouse", rows: &[
-        row("mouse.click_navigates", "A click goes to the next picture", "The right button to the one before, not to the menu",
-            SWITCH),
+        row("mouse.click_navigates", "Click goes to the next picture", "A right click goes back and opens no menu", SWITCH),
     ] },
-    Group { name: "Looking closely", rows: &[
-        row("plugins.lut", "Look through a colour table", "Shift+l; .cube files, nothing is saved", SWITCH),
-        row("plugins.peaking", "Mark what is sharp", "Shift+f; green for sharp, red for too bright", SWITCH),
+    Group { name: "Preview", rows: &[
+        row("plugins.lut", "LUT preview", "Shift+l; .cube files, nothing is saved", SWITCH),
+        row("plugins.peaking", "Focus peaking", "Shift+f; green is sharp, red is overexposed", SWITCH),
     ] },
 ] },
-Page { id: "others", name: "Other programs", groups: &[
+Page { id: "others", name: "External programs", groups: &[
     Group { name: "Open with", rows: &[
-        row("open_with", "Your programs", "e starts the first, o lists them", Behind(Door::OpenWith)),
+        row("open_with", "Programs", "The key e starts the first one, o lists all of them", Behind(Door::OpenWith)),
     ] },
-    Group { name: "Links from other programs", rows: &[
-        row("links.folders", "Folders a link may point into", "A page can then show you a file there",
-            Names("no link is followed")),
-        row("links.program", "Show the file with", "{path} is the file; a blank between the words",
-            Command("your file manager")),
+    Group { name: "Links", rows: &[
+        row("links.folders", "Allowed folders", "A link can only open files in these folders",
+            Names("None, links are refused")),
+        row("links.program", "File manager", "Shows the file of a link, {path}; spaces between arguments",
+            Command("System default")),
     ] },
-    Group { name: "Copying", rows: &[
-        row("clipboard.image_command", "Program that takes a picture", "{mime} is its kind; a blank between the words",
+    Group { name: "Clipboard", rows: &[
+        row("clipboard.image_command", "Command to copy a picture", "{mime} is its type; spaces between arguments",
             Command("wl-copy")),
-        row("clipboard.text_command", "Program that takes a path", "A blank between the words", Command("wl-copy")),
+        row("clipboard.text_command", "Command to copy a path", "Spaces between arguments", Command("wl-copy")),
     ] },
-    Group { name: "Steering blik", rows: &[
-        row("ipc.server", "Other programs may steer it", "Through a socket only you can open",
+    Group { name: "Remote control", rows: &[
+        row("ipc.server", "Start remote control with blik", "Through a socket only you can open",
             Switch("auto", "off")).next_start(),
-        row("plugins.ipc", "Allow such a socket at all", "On the command line too", SWITCH).next_start(),
+        row("plugins.ipc", "Allow remote control", "On the command line too", SWITCH).next_start(),
     ] },
-    Group { name: "Pictures from the web", rows: &[
-        row("plugins.http", "Open http and https", "They stay in memory", SWITCH),
-        row("http.max_mb", "Largest one", "", Number(slider(1.0, 4096.0, 1.0, " MB"))),
+    Group { name: "URLs", rows: &[
+        row("plugins.http", "Open URLs", "With http and https; the pictures stay in memory", SWITCH),
+        row("http.max_mb", "Maximum download size", "", Number(slider(1.0, 4096.0, 1.0, " MB"))),
     ] },
-    Group { name: "Small programs inside blik", rows: &[
-        row("plugins.wasm", "Run plugins", "Those of the page Information, in a cage of their own", SWITCH),
+    Group { name: "Plugins", rows: &[
+        row("plugins.wasm", "Enable plugins", "Those of the page Information, sandboxed", SWITCH),
     ] },
 ] },
-Page { id: "speed", name: "Speed and memory", groups: &[
-    Group { name: "Drawing", rows: &[
-        row("perf.gpu", "Draw with the graphics card", "Else with the processor, and videos do not play",
-            SWITCH).next_start(),
-        row("perf.renderer", "In this way", "Videos need OpenGL", One(RENDERERS)).next_start(),
-        row("advanced.jpeg_scaled_first_paint", "Large JPEGs small first", "Seen sooner; the full one comes when you zoom",
+Page { id: "speed", name: "Performance", groups: &[
+    Group { name: "Graphics", rows: &[
+        row("perf.gpu", "Hardware acceleration", "Videos do not play without it", SWITCH).next_start(),
+        row("perf.renderer", "Renderer", "Videos need OpenGL", One(RENDERERS)).next_start(),
+        row("advanced.jpeg_scaled_first_paint", "Fast preview of large JPEGs", "Full resolution comes when you zoom",
             SWITCH),
     ] },
     Group { name: "Memory", rows: &[
-        row("perf.cache_mb", "For pictures read ahead", "More makes next and previous faster",
+        row("perf.cache_mb", "Preload cache", "More makes next and previous faster",
             Number(slider(32.0, 4096.0, 32.0, " MB"))),
-        row("perf.decode_max_mb", "Largest single picture", "Width x height x 4 bytes",
+        row("perf.decode_max_mb", "Maximum picture size", "In memory: width x height x 4 bytes",
             Number(slider(256.0, 65536.0, 256.0, " MB"))),
     ] },
-    Group { name: "Small pictures of the grid", rows: &[
-        row("perf.thumb_workers", "Made at the same time", "Faster, and more memory",
+    Group { name: "Thumbnails", rows: &[
+        row("perf.thumb_workers", "Thumbnail threads", "Faster, but needs more memory",
             Number(slider(1.0, 64.0, 1.0, ""))).next_start(),
-        row("perf.thumb_cache", "Keep them on the disk", "Shared with file managers; pays on a slow folder", SWITCH),
+        row("perf.thumb_cache", "Cache thumbnails", "On disk, shared with file managers", SWITCH),
     ] },
-    Group { name: "When something is wrong", rows: &[
-        row("log.events", "Write down what happens", "Numbers only, no names and no folders", SWITCH).next_start(),
+    Group { name: "Logging", rows: &[
+        row("log.events", "Write log file", "Numbers only, no file or folder names", SWITCH).next_start(),
     ] },
 ] },
 ];
@@ -967,7 +966,7 @@ mod tests {
         assert_eq!(found("sort_rev"), ["view.sort_reverse"]);
         assert_eq!(found("[view] sort_rev"), ["view.sort_reverse"]);
         assert_eq!(found("SHUFFLED"), ["view.slideshow_order"]);
-        assert!(found("memory drawing").contains(&"perf.renderer"));
+        assert!(found("more memory graphics").contains(&"perf.renderer"));
         assert!(found("memory").len() > 5);
         assert!(found("no such thing at all").is_empty());
         assert_eq!(found("").len(), all().count());

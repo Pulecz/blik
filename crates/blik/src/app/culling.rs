@@ -197,7 +197,7 @@ impl App {
     /// Set cull target slot `n` (1..=9) to `dir` at runtime (a tree digit or the row menu).
     pub(crate) fn set_target(&mut self, n: u8, dir: PathBuf) {
         let n = n.clamp(1, 9);
-        self.status = Some(format!("target {n} = {}", dir.display()));
+        self.status = Some(format!("folder {n} = {}", dir.display()));
         if self.verbose {
             println!("blik: target {n} = {}", dir.display());
         }
@@ -233,7 +233,7 @@ impl App {
     /// they may not. Trash/Delete/Undo do not call this - only the accident-prone 1-9 sends are gated.
     pub(crate) fn cull_gate(&mut self) -> bool {
         if !self.cull_armed {
-            self.alert("cull locked - press c to arm".to_string());
+            self.alert("keys 1 to 9 are off - c turns them on".to_string());
         }
         self.cull_armed
     }

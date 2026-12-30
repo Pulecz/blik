@@ -146,7 +146,7 @@ impl App {
             self.say_rows(ui, "menu views", &rows);
         };
         let (resp, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, rows);
-        let r = resp.on_hover_text("How the folder is shown").rect;
+        let r = resp.on_hover_text("View").rect;
         bar.buttons.push(("views", r));
     }
 
@@ -163,14 +163,12 @@ impl App {
                 None => egui::Button::new(words),
             };
             let label = match cmd {
-                Command::ViewTo(FolderView::Grid) => "Grid, all cells in one shape".into(),
-                Command::ViewTo(FolderView::Rows) => {
-                    "Rows, every picture in its own shape, no empty sides".into()
-                }
+                Command::ViewTo(FolderView::Grid) => "Grid: thumbnails of the same size".into(),
+                Command::ViewTo(FolderView::Rows) => "Rows: thumbnails in their own shape".into(),
                 Command::ViewTo(FolderView::Details) => {
-                    "Details, a line for each file and headings that sort".into()
+                    "Details: a list with columns you can sort by".into()
                 }
-                _ => cmd.label(),
+                _ => cmd.phrase().into(),
             };
             let key = self.key_of(cmd);
             let tip = match key.is_empty() {
@@ -193,10 +191,10 @@ impl App {
 /// A choice's word on its button.
 fn word(cmd: Command) -> String {
     match cmd {
-        Command::FilterTo(ListFilter::AnyKind) => "all".into(),
-        Command::FilterTo(ListFilter::Pictures) => "pictures".into(),
-        Command::FilterTo(ListFilter::Videos) => "videos".into(),
-        _ => cmd.label().to_lowercase(),
+        Command::FilterTo(ListFilter::AnyKind) => "All".into(),
+        Command::FilterTo(ListFilter::Pictures) => "Pictures".into(),
+        Command::FilterTo(ListFilter::Videos) => "Videos".into(),
+        _ => cmd.label(),
     }
 }
 
@@ -222,7 +220,7 @@ mod tests {
     fn every_choice_has_a_word_of_its_own() {
         let all: Vec<String> = VIEWS.iter().chain(KINDS).map(|c| word(*c)).collect();
         let want = [
-            "picture", "grid", "rows", "details", "all", "pictures", "videos",
+            "Picture", "Grid", "Rows", "Details", "All", "Pictures", "Videos",
         ];
         assert_eq!(all, want);
     }

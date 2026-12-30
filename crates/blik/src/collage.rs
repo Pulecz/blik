@@ -155,7 +155,7 @@ impl App {
             return;
         }
         if self.mode != Mode::Viewer {
-            self.alert("the collage works in the viewer (Enter)".to_string());
+            self.alert("collage: only in the picture view (Enter)".to_string());
             return;
         }
         if self.playlist.is_empty() {
@@ -208,7 +208,10 @@ impl App {
             return self.collage_toggle();
         }
         let Some(c) = self.collage.as_ref() else {
-            self.alert(format!("{}: the collage is off (w opens it)", cmd.name()));
+            self.alert(format!(
+                "{}: the collage is closed (w opens it)",
+                cmd.name()
+            ));
             return;
         };
         let zoomed = c.zoomed;
@@ -319,7 +322,7 @@ impl App {
                 self.status = Some(format!(
                     "collage slideshow: {}",
                     if self.collage_cfg.rolling {
-                        "rolling (one picture at a time)"
+                        "one picture at a time"
                     } else {
                         "pages"
                     }

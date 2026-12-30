@@ -5962,3 +5962,26 @@ settings window. Drawn first (twelve boards), built as drawn.
   window says so. A key in use is asked about, with what the other command keeps; a key of mpv's as well.
 - **A program written by hand** is in the window alone until it has a name and something to start. Those the system has for
   pictures are read on a thread when the editor opens; Windows has no such list.
+
+## 65. The names (T-633, T-635, T-636; D-526) - BUILT 2026-12-30
+
+**A thing is called what the programs people come from call it** (D-526; the rule for every program is `names.md` in
+standard_desktop). `docs/names.md` is the table: a line for each command, setting, heading, choice, button, colour and
+submenu, with its name, a shorter one where a submenu says the rest, the name it had, and the programs that call it so.
+"-" there means that no program has the thing; the owner reads those names before a release.
+
+**One thing has one name.** The menus, the palette, the help, the settings window, `--help`, MANUAL.md and the messages
+take it from one place each: `input/command.rs` (`phrase`, and `short` in `chrome.rs`), `config/pages.rs`,
+`settings/words.rs`. Sentence case for names; a message in the status line stays in small letters. "Current" is the
+picture under the cursor, "selected" is one that `m` took; the key `m` stays.
+
+**What does not change:** the ids of commands, the words of `config.toml` and the lines of `--verbose`, but for those
+that repeat a message. A file or a script of a user goes on working. The one word users type that changed, the filter's
+`marked:yes`, is `selected:yes`; blik reads the old one too.
+
+**The old names are still found.** `blik-core/src/before.txt` holds them (`names::before_command`, `before_setting`); the
+palette and the search of the settings look there after the names. It is made from the same data as the table.
+
+**What keeps it so:** the tests of `names.rs` and `settings/words.rs` read `docs/names.md` and the program against each
+other, in both directions. A new command without a line fails, a line without a command too, and so does a name that
+differs. The table is therefore needed to build the tests, wherever the code goes without its documents.

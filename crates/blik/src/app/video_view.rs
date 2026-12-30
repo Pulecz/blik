@@ -682,7 +682,7 @@ impl App {
             }
             self.status = Some(
                 "video: mpv's keys - arrows seek, space pause, m mute, 9 / 0 volume, < > next file, \
-                 ctrl+m mark; ? lists them"
+                 ctrl+m select; ? lists them"
                     .into(),
             );
         }
@@ -1046,9 +1046,9 @@ impl App {
             let alone = self.video.as_ref().filter(|_| self.video_shown().is_some());
             if let Some(v) = tile.or(alone) {
                 let (word, says) = if delta < 0 {
-                    ("frame-back-step", "a frame back")
+                    ("frame-back-step", "previous frame")
                 } else {
-                    ("frame-step", "a frame forward")
+                    ("frame-step", "next frame")
                 };
                 v.command_soon(&[word]);
                 self.status = Some(says.to_string());

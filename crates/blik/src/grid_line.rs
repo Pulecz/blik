@@ -94,19 +94,19 @@ impl App {
         if self.sharp_base.is_none() {
             return match self.sort {
                 SortKey::Natural | SortKey::Name => "by name",
-                SortKey::MTime => "by file time",
-                SortKey::Size => "by size",
+                SortKey::MTime => "by date modified",
+                SortKey::Size => "by file size",
             };
         }
         match self.sort_by {
-            OrderPick::List => "as it was",
+            OrderPick::List => "default order",
             OrderPick::Name => "by name",
             OrderPick::Type => "by type",
-            OrderPick::Pixels => "by pixels",
-            OrderPick::Size => "by size",
-            OrderPick::Time => "by time",
+            OrderPick::Pixels => "by dimensions",
+            OrderPick::Size => "by file size",
+            OrderPick::Time => "by date taken",
             OrderPick::Rating => "by rating",
-            OrderPick::Sharpest => "sharpest first",
+            OrderPick::Sharpest => "by sharpness",
             OrderPick::Colour => "by colour",
         }
     }
@@ -114,7 +114,7 @@ impl App {
     /// What the order's words end with.
     pub(crate) fn turned_words(&self) -> &'static str {
         if self.turned {
-            ", turned round"
+            ", reversed"
         } else {
             ""
         }
@@ -152,8 +152,8 @@ impl App {
         let at = place(self.playlist.cursor() + 1);
         let marks = match (marked, size) {
             (0, _) => String::new(),
-            (m, None) => format!("{m} marked"),
-            (m, Some(s)) => format!("{m} marked, {}", units::bytes(s)),
+            (m, None) => format!("{m} selected"),
+            (m, Some(s)) => format!("{m} selected, {}", units::bytes(s)),
         };
         let order = format!("{}{}", self.order_words(), self.turned_words());
         let cells = format!("{} {}", self.grid_zoom.what(), self.grid_zoom.cell());

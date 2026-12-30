@@ -40,8 +40,8 @@ impl Icon {
     /// What it is.
     pub fn says(self) -> &'static str {
         match self {
-            Icon::BothEyes => "both eyes",
-            Icon::Wink => "a wink",
+            Icon::BothEyes => "both eyes open",
+            Icon::Wink => "winking",
             Icon::OneEye => "one eye",
         }
     }

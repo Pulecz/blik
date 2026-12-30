@@ -160,7 +160,7 @@ impl App {
         if self.bursts.show == Show::Off {
             Some("bursts are off ([grid] bursts)")
         } else if !self.bursts_apply() {
-            Some("bursts: in the order by name or by time only")
+            Some("bursts: only when sorted by name or date taken")
         } else {
             None
         }
@@ -290,8 +290,8 @@ impl App {
             if std::mem::take(&mut self.bursts.asked) {
                 self.status = Some(match self.bursts.found.runs.len() {
                     0 => "no bursts in this list".to_string(),
-                    1 => "1 burst folded".to_string(),
-                    k => format!("{k} bursts folded"),
+                    1 => "1 burst grouped".to_string(),
+                    k => format!("{k} bursts grouped"),
                 });
                 ctx.request_repaint();
             } else if self.status.as_ref().is_some_and(reading) {
@@ -367,7 +367,7 @@ impl App {
             0 => String::new(),
             m => format!(", {m} more elsewhere"),
         };
-        self.status = Some(format!("{inside} of this burst's {of} marked{rest}"));
+        self.status = Some(format!("{inside} of {of} in this burst selected{rest}"));
         if self.verbose {
             println!("blik: burst marks: {inside} of {of}{rest}");
         }
@@ -411,7 +411,7 @@ impl App {
     /// alt+g: every burst in one cell, or all open.
     pub(crate) fn burst_fold(&mut self, ctx: &egui::Context) {
         if self.mode != Mode::Grid {
-            self.alert("burst_fold: in the grid only");
+            self.alert("group burst photos: only in the grid");
             return;
         }
         if let Some(why) = self.bursts_refused() {
@@ -426,7 +426,7 @@ impl App {
         let how = if b.folded {
             "looking for bursts"
         } else {
-            "bursts open"
+            "bursts not grouped"
         };
         self.status = Some(how.to_string());
         if self.verbose {
@@ -546,7 +546,7 @@ impl App {
                 _ => "",
             };
             let marks = match self.marked_in(range.clone()) {
-                m if folded && m > 0 => format!(", {m} marked"),
+                m if folded && m > 0 => format!(", {m} selected"),
                 _ => String::new(),
             };
             let size = grid::plate_size(picture.size());

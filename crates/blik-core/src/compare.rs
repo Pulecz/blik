@@ -44,8 +44,8 @@ impl LinkMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            LinkMode::Region => "same region",
-            LinkMode::Pixel => "same pixel",
+            LinkMode::Region => "same area",
+            LinkMode::Pixel => "same scale",
         }
     }
 }
@@ -311,7 +311,7 @@ impl Compare {
     pub fn pin(&mut self, cur: ItemId, view: ViewState) -> Result<(), String> {
         if self.panes() >= MAX_PANES {
             return Err(format!(
-                "compare shows {MAX_PANES} panes at most (shift+a drops the active one)"
+                "compare shows {MAX_PANES} panes at most (shift+a closes the active one)"
             ));
         }
         self.slots.push(self.panes());

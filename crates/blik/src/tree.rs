@@ -479,7 +479,7 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
                 app.tree.rebuild_rows();
                 app.tree.pending_scroll = app.tree.model.cursor_index(&app.tree.rows);
                 app.status = Some(format!(
-                    "created {} (a digit sets it as a target)",
+                    "created {} (keys 1 to 9 make it their folder)",
                     path.display()
                 ));
                 if app.tree.verbose {

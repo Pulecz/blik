@@ -15,7 +15,7 @@ What it is given decides what it shows:
 its whole folder, beginning at that file; several files: only these
 .TP
 .B FOLDER
-its pictures and videos, at the one you saw last there
+its pictures and videos, from the one you saw last there
 .TP
 .B BOOK.cbz
 a comic archive (.cbz .cbr .cbt .cb7), page by page
@@ -32,7 +32,7 @@ every name in this folder, also one that begins with a dash
 .SS How it opens
 .TP
 .B \-\-grid
-start in the grid of small pictures
+start with the thumbnail grid
 .TP
 .B \-r, \-\-recursive
 a folder with its subfolders; its own pictures first, then each subfolder's
@@ -63,10 +63,10 @@ another config file for this run
 mpv's keys on pictures too, where they fit; > < and Enter change the picture, f and Esc the full screen, Space pauses, Alt+arrows move the picture, F8 and Shift+Enter open the grid; a right click pauses, a middle click goes back. The other keys stay blik's
 .TP
 .B \-\-no\-gpu
-draw on the processor, not the graphics card; Mesa's lavapipe (package vulkan\-swrast): no memory of the card is used, a zoom costs the processor. \fB[perf] gpu = false\fR does it always
+software rendering, without the graphics card; Mesa's lavapipe (package vulkan\-swrast): no memory of the card is used, a zoom costs the processor. \fB[perf] gpu = false\fR does it always
 .TP
 .B \-v, \-\-verbose
-say on stdout what is opened and shown
+verbose: print what is opened and shown
 .TP
 .B \-h, \-\-help [all]
 this help; with all, every flag there is
@@ -85,10 +85,10 @@ a profile of that mpv.conf
 mpv's own log of the video; as detailed as \fBmpv \-v \-v\fR; the tiles of a window write PATH\-tile1, PATH\-tile2 and so on. The small players in the grid write none, and blik's own lines stay on stderr
 .TP
 .B \-\-tile\-sound=all|focused
-whose sound you hear in the tiles: all, or the one with the frame; over \fB[video] tile_sound\fR
+tile sound: from all tiles, or only from the active one; over \fB[video] tile_sound\fR
 .TP
 .B \-\-tiles\-bar\-hidden
-the tiles' bar stays away until the pointer comes to its edge; needs \fB[video] tiles_bar_hide_secs\fR above 0
+hide the tile toolbar until the pointer comes to its edge; needs \fB[video] tiles_bar_hide_secs\fR above 0
 .SS Clips side by side, to judge encodes
 .TP
 .B \-\-clip\-screens FILE
@@ -118,7 +118,7 @@ with \-\-tiles: quit when PID ends before a tile came; \-\-tile\-into sets it on
 read a folder ahead as the viewer does
 .TP
 .B \-\-selftest\-thumbs FOLDER [MOST]
-make the small pictures
+make the thumbnails
 .TP
 .B \-\-selftest\-collage FOLDER [COUNT]
 two collage pages: time and memory
@@ -132,46 +132,46 @@ move and delete files there and undo it; this one CHANGES the folder, which must
 These open no window. None of them writes over an existing file.
 .TP
 .B blik shrink \-o DIR INPUT...
-smaller copies into DIR
+export resized copies
 .TP
 .B blik convert \-o DIR \-\-to FORMAT INPUT...
-copies in another format
+convert to another format
 .TP
 .B blik optimize \-o DIR INPUT...
-the same pixels in fewer bytes (JPEG, PNG)
+optimize without loss (JPEG, PNG)
 .TP
 .B blik strip \-o DIR INPUT...
-without metadata, or only without the place
+remove metadata, or only the GPS position
 .TP
 .B blik orient \-o DIR INPUT...
-turned upright
+apply the EXIF rotation
 .TP
 .B blik recompress \-o DIR [\-\-restore] INPUT...
-JPEG to JPEG XL and back, byte for byte
+JPEG to JPEG XL and back without loss, byte for byte
 .TP
 .B blik rename INPUT...
-names by capture date
+rename by date taken
 .TP
 .B blik datefolders INPUT...
-into folders by date
+move into folders by date taken
 .TP
 .B blik fixext INPUT...
-the extension that fits what is in the file
+correct wrong file extensions
 .TP
 .B blik rawsplit INPUT...
-the RAWs of pairs into RAW/
+move the RAW files of RAW+JPEG pairs into RAW/
 .TP
 .B blik undo [LOG]
-take the last of these four back
+undo the last of these four
 .TP
 .B blik check INPUT...
 find damaged files
 .TP
 .B blik stats INPUT...
-what is in a folder: formats, dates, cameras
+statistics of a folder: formats, dates, cameras
 .TP
 .B blik dupes INPUT...
-list the same and nearly the same pictures
+find duplicates and similar pictures
 .TP
 .B blik pack \-\-cbz|\-\-pdf \-o DIR INPUT...
 each folder as one comic archive or PDF
@@ -373,773 +373,773 @@ blik link on | off
 .fi
 .SH KEYS
 Each line is a command by the name that \fB[keys.*]\fR in the config takes and \fB:\fR finds, what it does, and its keys as they are shipped. A key without a word in front is the viewer's.
-.SS navigate
+.SS Navigation
 .TP
 .B next
-next picture (\fB>\fR \fBj\fR \fBl\fR \fBright\fR)
+Next picture (\fB>\fR \fBj\fR \fBl\fR \fBright\fR)
 .TP
 .B prev
-previous picture (\fB<\fR \fBh\fR \fBk\fR \fBleft\fR \fBbackspace\fR)
+Previous picture (\fB<\fR \fBh\fR \fBk\fR \fBleft\fR \fBbackspace\fR)
 .TP
 .B first
-first picture (\fBg\fR; grid: \fBhome\fR)
+First picture (\fBg\fR; grid: \fBhome\fR)
 .TP
 .B last
-last picture (\fBshift+g\fR; grid: \fBend\fR)
+Last picture (\fBshift+g\fR; grid: \fBend\fR)
 .TP
 .B scroll_page_down
-a screen down in a strip, else next (\fBspace\fR \fBpagedown\fR)
+Scroll down or next picture (\fBspace\fR \fBpagedown\fR)
 .TP
 .B scroll_page_up
-a screen up in a strip, else previous (\fBpageup\fR)
+Scroll up or previous picture (\fBpageup\fR)
 .TP
 .B scroll_top
-a strip's top, else first (\fBhome\fR)
+Scroll to top or first picture (\fBhome\fR)
 .TP
 .B scroll_bottom
-a strip's bottom, else last (\fBend\fR)
+Scroll to end or last picture (\fBend\fR)
 .TP
 .B pan_left
-pan left (\fBshift+left\fR)
+Scroll left (\fBshift+left\fR)
 .TP
 .B pan_right
-pan right (\fBshift+right\fR)
+Scroll right (\fBshift+right\fR)
 .TP
 .B pan_up
-pan up (\fBshift+up\fR)
+Scroll up (\fBshift+up\fR)
 .TP
 .B pan_down
-pan down (\fBshift+down\fR)
+Scroll down (\fBshift+down\fR)
 .TP
 .B grid_up
-grid: a row up (grid: \fBk\fR \fBup\fR)
+Grid: row up (grid: \fBk\fR \fBup\fR)
 .TP
 .B grid_down
-grid: a row down (grid: \fBj\fR \fBdown\fR)
+Grid: row down (grid: \fBj\fR \fBdown\fR)
 .TP
 .B grid_page_up
-grid: a page up (grid: \fBpageup\fR)
+Grid: page up (grid: \fBpageup\fR)
 .TP
 .B grid_page_down
-grid: a page down (grid: \fBpagedown\fR)
+Grid: page down (grid: \fBpagedown\fR)
 .TP
 .B group_next
-next time group (in the time order) (\fBctrl+right\fR)
+Next time group (\fBctrl+right\fR)
 .TP
 .B group_prev
-previous time group (\fBctrl+left\fR)
-.SS view
+Previous time group (\fBctrl+left\fR)
+.SS View
 .TP
 .B zoom_in
-zoom in (\fBplus\fR \fBequals\fR)
+Zoom in (\fBplus\fR \fBequals\fR)
 .TP
 .B zoom_out
-zoom out (\fBminus\fR)
+Zoom out (\fBminus\fR)
 .TP
 .B fit
-fit the window (reset the view) (\fBf\fR)
+Reset zoom (\fBf\fR)
 .TP
 .B scale_fit
-scale: fit
+Fit to window
 .TP
 .B scale_fill
-scale: fill
+Fill window
 .TP
 .B scale_actual
-scale: 100 %
+Actual size (100 %)
 .TP
 .B scale_width
-scale: the width
+Fit width
 .TP
 .B scale_height
-scale: the height
+Fit height
 .TP
 .B rotate_cw
-turn the view right (\fBr\fR)
+Rotate right (\fBr\fR)
 .TP
 .B rotate_ccw
-turn the view left (\fBshift+r\fR)
+Rotate left (\fBshift+r\fR)
 .TP
 .B contrast_down
-less contrast on screen (\fBalt+1\fR)
+Decrease contrast (\fBalt+1\fR)
 .TP
 .B contrast_up
-more contrast on screen (\fBalt+2\fR)
+Increase contrast (\fBalt+2\fR)
 .TP
 .B brightness_down
-darker on screen (\fBalt+3\fR)
+Decrease brightness (\fBalt+3\fR)
 .TP
 .B brightness_up
-brighter on screen (\fBalt+4\fR)
+Increase brightness (\fBalt+4\fR)
 .TP
 .B tone_reset
-brightness and contrast as the file is (\fBalt+0\fR)
+Reset brightness and contrast (\fBalt+0\fR)
 .TP
 .B toggle_play
-play / pause (\fBp\fR)
+Play / pause (\fBp\fR)
 .TP
 .B frame_prev
-a frame back (\fB,\fR)
+Previous frame (\fB,\fR)
 .TP
 .B frame_next
-a frame forward (\fB\&.\fR)
+Next frame (\fB\&.\fR)
 .TP
 .B toggle_info
-the information panel on / off (\fBi\fR)
+Show info (\fBi\fR)
 .TP
 .B video_stats
-mpv's stats page on / off (video: \fBshift+i\fR; tiles: \fBshift+i\fR)
+Video statistics (video: \fBshift+i\fR; tiles: \fBshift+i\fR)
 .TP
 .B lut_next
-next LUT preview (\fBshift+l\fR)
+Next LUT (preview) (\fBshift+l\fR)
 .TP
 .B peaking_toggle
-focus peaking on / off (\fBshift+f\fR)
+Focus peaking (\fBshift+f\fR)
 .TP
 .B loupe
-loupe: the pixels under the pointer, 16 times (\fBshift+z\fR)
+Magnifying lens (\fBshift+z\fR)
 .TP
 .B toggle_slideshow
-slideshow on / off (\fBs\fR)
+Start / stop slideshow (\fBs\fR)
 .TP
 .B slideshow_slower
-slideshow slower (\fB[\fR)
+Slideshow slower (\fB[\fR)
 .TP
 .B slideshow_faster
-slideshow faster (\fB]\fR)
+Slideshow faster (\fB]\fR)
 .TP
 .B slideshow_shuffle
-slideshow: in order / shuffled (\fBshift+s\fR)
+Slideshow in random order (\fBshift+s\fR)
 .TP
 .B toggle_grid
-grid on / off (\fBenter\fR \fBshift+enter\fR)
+Switch between picture and grid (\fBenter\fR \fBshift+enter\fR)
 .TP
 .B scale_cycle
-next scale mode (\fB0\fR)
+Next zoom mode (\fB0\fR)
 .TP
 .B scale_cycle_rev
-previous scale mode (\fBshift+0\fR)
+Previous zoom mode (\fBshift+0\fR)
 .TP
 .B grid_larger
-grid: larger cells (grid: \fBplus\fR \fBequals\fR)
+Larger thumbnails (grid: \fBplus\fR \fBequals\fR)
 .TP
 .B grid_smaller
-grid: smaller cells (grid: \fBminus\fR)
+Smaller thumbnails (grid: \fBminus\fR)
 .TP
 .B grid_names
-grid: names under the pictures (grid: \fBshift+n\fR)
+Show file names (grid: \fBshift+n\fR)
 .TP
 .B burst_fold
-grid: fold the bursts, or open them (grid: \fBalt+g\fR)
+Group burst photos (grid: \fBalt+g\fR)
 .TP
 .B sort_next
-order: list, sharpest, colour, time (\fBshift+o\fR)
+Next sort order (\fBshift+o\fR)
 .TP
 .B filter_bar
-the filter: stars, labels, kinds and typed words (\fBctrl+f\fR)
+Filter bar (\fBctrl+f\fR)
 .TP
 .B filter_stars
-filter: one more star, 1 .. 5 or more, then all (\fBalt+f\fR)
+Filter by rating (\fBalt+f\fR)
 .TP
 .B spread_toggle
-two\-page spreads on / off (\fBb\fR)
+Double page mode (\fBb\fR)
 .TP
 .B spread_shift
-shift the spreads' pairing (\fBshift+b\fR)
+Shift double pages by one page (\fBshift+b\fR)
 .TP
 .B reading_order
-right to left / left to right (\fBalt+b\fR)
+Manga mode (right to left) (\fBalt+b\fR)
 .TP
 .B toggle_filter
-smoothing: auto, sharp, smooth (\fBn\fR)
+Scaling filter (\fBn\fR)
 .TP
 .B toggle_fullscreen
-fullscreen on / off (\fBf11\fR)
+Full screen (\fBf11\fR)
 .TP
 .B fullscreen_off
-leave fullscreen (tiles: \fBesc\fR)
+Leave full screen (tiles: \fBesc\fR)
 .TP
 .B reload
-read the picture again (\fBf5\fR)
+Reload (\fBf5\fR)
 .TP
 .B menu_bar
-menu bar on / off (\fBf10\fR)
+Show menu bar (\fBf10\fR)
 .TP
 .B view_picture
-view: the picture
+Picture view
 .TP
 .B view_grid
-view: the folder as a grid
+Grid view
 .TP
 .B view_rows
-view: the folder in filled rows
+Rows view
 .TP
 .B view_details
-view: the folder as a list with details
+Details view
 .TP
 .B order_list
-order: the list's own
+Default sort order
 .TP
 .B order_name
-order: by name
+Sort by name
 .TP
 .B order_type
-order: by type
+Sort by type
 .TP
 .B order_pixels
-order: by pixels, the most first
+Sort by dimensions
 .TP
 .B order_size
-order: by size, the largest first
+Sort by file size
 .TP
 .B order_rating
-order: by rating, the best first
+Sort by rating
 .TP
 .B order_reverse
-order: turned round
+Reverse order
 .TP
 .B order_sharpest
-order: sharpest first
+Sort by sharpness
 .TP
 .B order_colour
-order: by colour
+Sort by colour
 .TP
 .B order_time
-order: by time
+Sort by date taken
 .TP
 .B filter_all
-filter: off, every picture
+Filter: show all
 .TP
 .B filter_pictures
-filter: only pictures
+Filter: pictures only
 .TP
 .B filter_videos
-filter: only videos
+Filter: videos only
 .TP
 .B filter_any_kind
-filter: pictures and videos
+Filter: pictures and videos
 .TP
 .B filter_rated
-filter: the rated
+Filter: rated
 .TP
 .B filter_labelled
-filter: the labelled
+Filter: with colour label
 .TP
 .B filter_no_screenshots
-filter: no screenshots
+Filter: hide screenshots
 .TP
 .B theme_dark
-theme: dark
+Theme: dark
 .TP
 .B theme_black
-theme: black
+Theme: black
 .TP
 .B theme_grey
-theme: grey
+Theme: grey
 .TP
 .B theme_high_contrast
-theme: high contrast
+Theme: high contrast
 .TP
 .B icon_both
-icon: the cat with both eyes open
+Icon: both eyes open
 .TP
 .B icon_wink
-icon: the cat that winks
+Icon: winking
 .TP
 .B icon_one
-icon: the cat with one eye
+Icon: one eye
 .TP
 .B colour_management_toggle
-colour management (embedded profiles to sRGB)
+Colour management
 .TP
 .B stats_report
-stats: a report on the marked or the list
+Statistics
 .TP
 .B chrome_minimal
-chrome: minimal
+Toolbars: none
 .TP
 .B chrome_menus
-chrome: menus
+Toolbars: menu bar
 .TP
 .B chrome_toolbar
-chrome: toolbar
+Toolbars: toolbar
 .TP
 .B chrome_full
-chrome: full
-.SS compare
+Toolbars: menu bar and toolbar
+.SS Compare
 .TP
 .B compare
-compare on / off (\fBd\fR; compare: \fBesc\fR)
+Compare (\fBd\fR; compare: \fBesc\fR)
 .TP
 .B compare_swap
-swap the panes (compare: \fBx\fR)
+Swap pictures (compare: \fBx\fR)
 .TP
 .B compare_promote
-the shown one becomes the reference (compare: \fBshift+x\fR)
+Use as reference (compare: \fBshift+x\fR)
 .TP
 .B compare_blink
-hold: the other picture in the same place (compare: \fBb\fR)
+Show the other picture while held (compare: \fBb\fR)
 .TP
 .B compare_flip
-side by side / stacked (compare: \fBv\fR)
+Side by side / stacked (compare: \fBv\fR)
 .TP
 .B compare_link
-link the panes' zoom on / off (compare: \fBshift+d\fR)
+Synchronize zoom (compare: \fBshift+d\fR)
 .TP
 .B compare_link_mode
-link: same region / same scale (compare: \fBz\fR)
+Synchronize by: same area / same scale (compare: \fBz\fR)
 .TP
 .B compare_pin
-hold the shown one as a new pane (compare: \fBa\fR)
+Pin picture in its own pane (compare: \fBa\fR)
 .TP
 .B compare_unpin
-drop the active pane (compare: \fBshift+a\fR)
+Close pane (compare: \fBshift+a\fR)
 .TP
 .B compare_next_pane
-the next pane active (compare: \fBctrl+tab\fR)
-.SS collage
+Next pane (compare: \fBctrl+tab\fR)
+.SS Collage
 .TP
 .B collage
-collage on / off (\fBw\fR; collage: \fBesc\fR)
+Collage (\fBw\fR; collage: \fBesc\fR)
 .TP
 .B collage_layout
-next layout (collage: \fBv\fR)
+Next collage layout (collage: \fBv\fR)
 .TP
 .B collage_more
-one picture more (collage: \fBplus\fR \fBequals\fR)
+More pictures in the collage (collage: \fBplus\fR \fBequals\fR)
 .TP
 .B collage_fewer
-one picture fewer (collage: \fBminus\fR)
+Fewer pictures in the collage (collage: \fBminus\fR)
 .TP
 .B collage_left
-cursor left (collage: \fBh\fR \fBleft\fR)
+Collage: cursor left (collage: \fBh\fR \fBleft\fR)
 .TP
 .B collage_right
-cursor right (collage: \fBl\fR \fBright\fR)
+Collage: cursor right (collage: \fBl\fR \fBright\fR)
 .TP
 .B collage_up
-cursor up (collage: \fBk\fR \fBup\fR)
+Collage: cursor up (collage: \fBk\fR \fBup\fR)
 .TP
 .B collage_down
-cursor down (collage: \fBj\fR \fBdown\fR)
+Collage: cursor down (collage: \fBj\fR \fBdown\fR)
 .TP
 .B collage_page_next
-next page (collage: \fBspace\fR)
+Next collage page (collage: \fBspace\fR)
 .TP
 .B collage_page_prev
-previous page (collage: \fBbackspace\fR)
+Previous collage page (collage: \fBbackspace\fR)
 .TP
 .B collage_slideshow_mode
-slideshow: pages / rolling (collage: \fBr\fR)
+Collage slideshow: by page / by picture (collage: \fBr\fR)
 .TP
 .B collage_open
-the picture full size, and back (collage: \fBenter\fR)
+Open the picture full size, and back (collage: \fBenter\fR)
 .TP
 .B collage_layout_justified
-collage layout: justified
+Collage layout: rows
 .TP
 .B collage_layout_grid
-collage layout: grid
+Collage layout: grid
 .TP
 .B collage_layout_masonry
-collage layout: masonry
+Collage layout: columns
 .TP
 .B collage_layout_featured
-collage layout: featured
-.SS tiles
+Collage layout: one large
+.SS Video tiles
 .TP
 .B tiles
-video tiles on / off (\fBshift+w\fR)
+Video tiles (\fBshift+w\fR)
 .TP
 .B tile_next
-focus the next tile (tiles: \fBtab\fR \fBctrl+tab\fR)
+Next tile (tiles: \fBtab\fR \fBctrl+tab\fR)
 .TP
 .B tile_prev
-focus the previous tile (tiles: \fBshift+tab\fR \fBctrl+shift+tab\fR)
+Previous tile (tiles: \fBshift+tab\fR \fBctrl+shift+tab\fR)
 .TP
 .B tile_left
-focus the tile on the left (tiles: \fBalt+left\fR)
+Go to the tile on the left (tiles: \fBalt+left\fR)
 .TP
 .B tile_right
-focus the tile on the right (tiles: \fBalt+right\fR)
+Go to the tile on the right (tiles: \fBalt+right\fR)
 .TP
 .B tile_up
-focus the tile above (tiles: \fBalt+up\fR)
+Go to the tile above (tiles: \fBalt+up\fR)
 .TP
 .B tile_down
-focus the tile below (tiles: \fBalt+down\fR)
+Go to the tile below (tiles: \fBalt+down\fR)
 .TP
 .B tile_fill
-the tile fills the window, and back (tiles: \fBalt+enter\fR)
+Maximize / restore tile (tiles: \fBalt+enter\fR)
 .TP
 .B tile_close
-close the tile (tiles: \fBq\fR)
+Close tile (tiles: \fBq\fR)
 .TP
 .B tiles_layout
-next layout (tiles: \fBalt+l\fR)
+Next tile layout (tiles: \fBalt+l\fR)
 .TP
 .B tile_big
-the tile takes the big place (tiles: \fBalt+b\fR)
+Make this the large tile (tiles: \fBalt+b\fR)
 .TP
 .B tile_move_left
-move the tile left (tiles: \fBalt+shift+left\fR)
+Move tile left (tiles: \fBalt+shift+left\fR)
 .TP
 .B tile_move_right
-move the tile right (tiles: \fBalt+shift+right\fR)
+Move tile right (tiles: \fBalt+shift+right\fR)
 .TP
 .B tile_move_up
-move the tile up (tiles: \fBalt+shift+up\fR)
+Move tile up (tiles: \fBalt+shift+up\fR)
 .TP
 .B tile_move_down
-move the tile down (tiles: \fBalt+shift+down\fR)
+Move tile down (tiles: \fBalt+shift+down\fR)
 .TP
 .B tile_grow
-the tile larger (tiles: \fBalt+]\fR)
+Enlarge tile (tiles: \fBalt+]\fR)
 .TP
 .B tile_shrink
-the tile smaller (tiles: \fBalt+[\fR)
+Shrink tile (tiles: \fBalt+[\fR)
 .TP
 .B tiles_pause_all
-pause / play every tile (tiles: \fBalt+p\fR)
+Play / pause all (tiles: \fBalt+p\fR)
 .TP
 .B tiles_sound
-sound on every tile / the focused one (tiles: \fBalt+a\fR)
+Tile sound: active / all (tiles: \fBalt+a\fR)
 .TP
 .B tiles_fewer
-fewer tiles in the window, larger (tiles: \fBalt+pageup\fR)
+Fewer tiles (tiles: \fBalt+pageup\fR)
 .TP
 .B tiles_more
-more tiles in the window, up to all (tiles: \fBalt+pagedown\fR)
+More tiles (tiles: \fBalt+pagedown\fR)
 .TP
 .B tiles_reorder
-reorder the tiles by clicks (tiles: \fBalt+o\fR)
+Rearrange tiles (tiles: \fBalt+o\fR)
 .TP
 .B tiles_close_all
-close every tile (tiles: \fBalt+q\fR)
+Close all tiles (tiles: \fBalt+q\fR)
 .TP
 .B clip_screen_next
-next clip screen (tiles: \fBpagedown\fR)
+Next clip screen (tiles: \fBpagedown\fR)
 .TP
 .B clip_screen_prev
-previous clip screen (tiles: \fBpageup\fR)
+Previous clip screen (tiles: \fBpageup\fR)
 .TP
 .B clip_pick
-pick this screen (tiles: \fBy\fR)
+Pick this clip (tiles: \fBy\fR)
 .TP
 .B clip_pick_same
-no visible difference (tiles: \fBequals\fR)
+No visible difference (tiles: \fBequals\fR)
 .TP
 .B tile_sound_focused
-tile sound: the focused tile only
+Tile sound: active tile only
 .TP
 .B tile_sound_all
-tile sound: every tile
+Tile sound: all tiles
 .TP
 .B tiles_bar_bottom
-tiles bar: at the bottom
+Tile toolbar: bottom
 .TP
 .B tiles_bar_top
-tiles bar: at the top
+Tile toolbar: top
 .TP
 .B tiles_bar_left
-tiles bar: at the left
+Tile toolbar: left
 .TP
 .B tiles_bar_right
-tiles bar: at the right
+Tile toolbar: right
 .TP
 .B tiles_bar_off
-tiles bar: off
+Tile toolbar: off
 .TP
 .B tiles_layout_grid
-tiles layout: grid
+Tile layout: grid
 .TP
 .B tiles_layout_centre
-tiles layout: centre
+Tile layout: large in the centre
 .TP
 .B tiles_layout_best
-tiles layout: best
+Tile layout: best fit
 .TP
 .B tiles_layout_mosaic
-tiles layout: mosaic
-.SS cull
+Tile layout: mosaic
+.SS Select, move and delete
 .TP
 .B trash
-to the trash (\fBdelete\fR)
+Move to trash (\fBdelete\fR)
 .TP
 .B delete_permanent
-delete for good (no undo) (\fBshift+delete\fR)
+Delete permanently (\fBshift+delete\fR)
 .TP
 .B undo
-undo (\fBu\fR)
+Undo (\fBu\fR)
 .TP
 .B redo
-redo (\fBshift+u\fR)
+Redo (\fBshift+u\fR)
 .TP
 .B mark_toggle
-mark on / off (\fBm\fR; video: \fBctrl+m\fR)
+Select / unselect (\fBm\fR; video: \fBctrl+m\fR)
 .TP
 .B mark_clear
-clear the marks (\fBshift+m\fR)
+Select none (\fBshift+m\fR)
 .TP
 .B mark_range
-mark from the last marked to here (\fBalt+shift+m\fR)
+Select range from the last selected (\fBalt+shift+m\fR)
 .TP
 .B mark_invert
-invert the marks (\fBctrl+shift+m\fR)
+Invert selection (\fBctrl+shift+m\fR)
 .TP
 .B burst_swap_marks
-swap the marks inside this burst (\fBctrl+g\fR)
+Invert selection in this burst (\fBctrl+g\fR)
 .TP
 .B mark_below
-mark the less sharp ones (\fBalt+m\fR)
+Select the less sharp pictures (\fBalt+m\fR)
 .TP
 .B mark_dupes_keep_sharpest
-mark near duplicates but the sharpest (\fBalt+d\fR)
+Select duplicates, keep the sharpest (\fBalt+d\fR)
 .TP
 .B rename_marked
-rename (\fBf2\fR)
+Rename... (\fBf2\fR)
 .TP
 .B datefolders_marked
-move into date folders
+Move into date folders...
 .TP
 .B toggle_cull_arm
-arm / disarm the digit keys (\fBc\fR)
+Keys 1 to 9 on / off (\fBc\fR)
 .TP
 .B move_to_1
-move to target 1 (\fB1\fR)
+Move to folder 1 (\fB1\fR)
 .TP
 .B copy_to_1
-copy to target 1 (\fBshift+1\fR)
+Copy to folder 1 (\fBshift+1\fR)
 .TP
 .B move_to_2
-move to target 2 (\fB2\fR)
+Move to folder 2 (\fB2\fR)
 .TP
 .B copy_to_2
-copy to target 2 (\fBshift+2\fR)
+Copy to folder 2 (\fBshift+2\fR)
 .TP
 .B move_to_3
-move to target 3 (\fB3\fR)
+Move to folder 3 (\fB3\fR)
 .TP
 .B copy_to_3
-copy to target 3 (\fBshift+3\fR)
+Copy to folder 3 (\fBshift+3\fR)
 .TP
 .B move_to_4
-move to target 4 (\fB4\fR)
+Move to folder 4 (\fB4\fR)
 .TP
 .B copy_to_4
-copy to target 4 (\fBshift+4\fR)
+Copy to folder 4 (\fBshift+4\fR)
 .TP
 .B move_to_5
-move to target 5 (\fB5\fR)
+Move to folder 5 (\fB5\fR)
 .TP
 .B copy_to_5
-copy to target 5 (\fBshift+5\fR)
+Copy to folder 5 (\fBshift+5\fR)
 .TP
 .B move_to_6
-move to target 6 (\fB6\fR)
+Move to folder 6 (\fB6\fR)
 .TP
 .B copy_to_6
-copy to target 6 (\fBshift+6\fR)
+Copy to folder 6 (\fBshift+6\fR)
 .TP
 .B move_to_7
-move to target 7 (\fB7\fR)
+Move to folder 7 (\fB7\fR)
 .TP
 .B copy_to_7
-copy to target 7 (\fBshift+7\fR)
+Copy to folder 7 (\fBshift+7\fR)
 .TP
 .B move_to_8
-move to target 8 (\fB8\fR)
+Move to folder 8 (\fB8\fR)
 .TP
 .B copy_to_8
-copy to target 8 (\fBshift+8\fR)
+Copy to folder 8 (\fBshift+8\fR)
 .TP
 .B move_to_9
-move to target 9 (\fB9\fR)
+Move to folder 9 (\fB9\fR)
 .TP
 .B copy_to_9
-copy to target 9 (\fBshift+9\fR)
-.SS edit the file
+Copy to folder 9 (\fBshift+9\fR)
+.SS Edit
 .TP
 .B write_rotate_cw
-turn the file right (\fBalt+r\fR)
+Rotate right (lossless) (\fBalt+r\fR)
 .TP
 .B write_rotate_ccw
-turn the file left (\fBalt+shift+r\fR)
+Rotate left (lossless) (\fBalt+shift+r\fR)
 .TP
 .B write_flip_horizontal
-flip the file left to right (\fBalt+h\fR)
+Flip horizontally (lossless) (\fBalt+h\fR)
 .TP
 .B write_flip_vertical
-flip the file upside down (\fBalt+v\fR)
+Flip vertically (lossless) (\fBalt+v\fR)
 .TP
 .B crop
-crop the file (\fBalt+c\fR)
-.SS export copies
+Crop... (\fBalt+c\fR)
+.SS Export
 .TP
 .B shrink
-smaller copies (\fBalt+s\fR)
+Export resized copies (\fBalt+s\fR)
 .TP
 .B shrink_prompt
-smaller copies, a typed size (\fBalt+shift+s\fR)
+Export resized copies, choose size... (\fBalt+shift+s\fR)
 .TP
 .B optimize_marked
-optimize: smaller copies, same pixels
+Export optimized copies (lossless)
 .TP
 .B strip_marked
-strip: copies without metadata
+Export copies without metadata
 .TP
 .B orient_marked
-orient: copies turned upright
+Export copies with EXIF rotation applied
 .TP
 .B recompress_marked
-recompress: JPEG XL copies of JPEGs
+Export JPEG XL copies of JPEGs (lossless)
 .TP
 .B convert
-copies in another format (\fBalt+x\fR)
+Convert to... (\fBalt+x\fR)
 .TP
 .B video_tools
-video tools: cut, frames (video: \fBalt+x\fR)
+Video tools... (video: \fBalt+x\fR)
 .TP
 .B copy_image
-copy the picture (\fBctrl+c\fR)
+Copy picture (\fBctrl+c\fR)
 .TP
 .B copy_path
-copy its path (\fBctrl+shift+c\fR)
+Copy path (\fBctrl+shift+c\fR)
 .TP
 .B save_copy
-save a copy as... (\fBctrl+s\fR)
-.SS open with
+Save a copy... (\fBctrl+s\fR)
+.SS Open with
 .TP
 .B open_with
-open with... (\fBo\fR)
+Open with... (\fBo\fR)
 .TP
 .B open_with_1
-open with entry 1 (\fBe\fR)
+Open with program 1 (\fBe\fR)
 .TP
 .B open_with_2
-open with entry 2
+Open with program 2
 .TP
 .B open_with_3
-open with entry 3
+Open with program 3
 .TP
 .B open_with_4
-open with entry 4
+Open with program 4
 .TP
 .B open_with_5
-open with entry 5
+Open with program 5
 .TP
 .B open_with_6
-open with entry 6
+Open with program 6
 .TP
 .B open_with_7
-open with entry 7
+Open with program 7
 .TP
 .B open_with_8
-open with entry 8
+Open with program 8
 .TP
 .B open_with_9
-open with entry 9
-.SS folders
+Open with program 9
+.SS Folders
 .TP
 .B toggle_tree
-folder tree on / off (\fBt\fR)
+Folder tree (\fBt\fR)
 .TP
 .B tree_hop
-focus: tree / content (\fBtab\fR; tree: \fBesc\fR)
+Switch between tree and pictures (\fBtab\fR; tree: \fBesc\fR)
 .TP
 .B tree_up
-tree: up (tree: \fBk\fR \fBup\fR)
+Folder tree: up (tree: \fBk\fR \fBup\fR)
 .TP
 .B tree_down
-tree: down (tree: \fBj\fR \fBdown\fR)
+Folder tree: down (tree: \fBj\fR \fBdown\fR)
 .TP
 .B tree_page_up
-tree: a page up (tree: \fBpageup\fR)
+Folder tree: page up (tree: \fBpageup\fR)
 .TP
 .B tree_page_down
-tree: a page down (tree: \fBpagedown\fR)
+Folder tree: page down (tree: \fBpagedown\fR)
 .TP
 .B tree_home
-tree: top (tree: \fBg\fR \fBhome\fR)
+Folder tree: top (tree: \fBg\fR \fBhome\fR)
 .TP
 .B tree_end
-tree: bottom (tree: \fBend\fR \fBshift+g\fR)
+Folder tree: bottom (tree: \fBend\fR \fBshift+g\fR)
 .TP
 .B tree_expand
-open the folder's branch (tree: \fBl\fR \fBright\fR)
+Expand folder (tree: \fBl\fR \fBright\fR)
 .TP
 .B tree_collapse
-close the folder's branch (tree: \fBh\fR \fBleft\fR)
+Collapse folder (tree: \fBh\fR \fBleft\fR)
 .TP
 .B tree_toggle_expand
-open / close the branch (tree: \fBspace\fR)
+Expand / collapse folder (tree: \fBspace\fR)
 .TP
 .B tree_open
-load the folder (tree: \fBenter\fR)
+Open selected folder (tree: \fBenter\fR)
 .TP
 .B tree_open_recursive
-load the folder with its subfolders (tree: \fBshift+enter\fR)
+Open selected folder with subfolders (tree: \fBshift+enter\fR)
 .TP
 .B tree_new_folder
-new folder (tree: \fBn\fR)
+New folder... (tree: \fBn\fR)
 .TP
 .B tree_toggle_hidden
-hidden folders on / off (tree: \fB\&.\fR)
+Show hidden folders (tree: \fB\&.\fR)
 .TP
 .B tree_toggle_counts
-picture counts on / off (tree: \fBc\fR)
+Show file counts (tree: \fBc\fR)
 .TP
 .B recent
-recent folders (\fBctrl+r\fR; tree: \fBr\fR)
+Recent folders... (\fBctrl+r\fR; tree: \fBr\fR)
 .TP
 .B leave_book
-back out of the comic book (\fBalt+up\fR)
+Close comic book (\fBalt+up\fR)
 .TP
 .B open_file
-open a file... (\fBctrl+o\fR)
+Open file... (\fBctrl+o\fR)
 .TP
 .B open_folder
-open a folder... (\fBctrl+shift+o\fR)
+Open folder... (\fBctrl+shift+o\fR)
 .TP
 .B set_target_1
-set target 1 to this folder (tree: \fB1\fR)
+Use this folder as folder 1 (tree: \fB1\fR)
 .TP
 .B set_target_2
-set target 2 to this folder (tree: \fB2\fR)
+Use this folder as folder 2 (tree: \fB2\fR)
 .TP
 .B set_target_3
-set target 3 to this folder (tree: \fB3\fR)
+Use this folder as folder 3 (tree: \fB3\fR)
 .TP
 .B set_target_4
-set target 4 to this folder (tree: \fB4\fR)
+Use this folder as folder 4 (tree: \fB4\fR)
 .TP
 .B set_target_5
-set target 5 to this folder (tree: \fB5\fR)
+Use this folder as folder 5 (tree: \fB5\fR)
 .TP
 .B set_target_6
-set target 6 to this folder (tree: \fB6\fR)
+Use this folder as folder 6 (tree: \fB6\fR)
 .TP
 .B set_target_7
-set target 7 to this folder (tree: \fB7\fR)
+Use this folder as folder 7 (tree: \fB7\fR)
 .TP
 .B set_target_8
-set target 8 to this folder (tree: \fB8\fR)
+Use this folder as folder 8 (tree: \fB8\fR)
 .TP
 .B set_target_9
-set target 9 to this folder (tree: \fB9\fR)
-.SS app
+Use this folder as folder 9 (tree: \fB9\fR)
+.SS General
 .TP
 .B help
-this help (\fB?\fR \fBf1\fR \fBshift+/\fR)
+Keyboard shortcuts (\fB?\fR \fBf1\fR \fBshift+/\fR)
 .TP
 .B palette
-command palette (\fB:\fR \fBctrl+p\fR)
+Command palette... (\fB:\fR \fBctrl+p\fR)
 .TP
 .B settings
-every setting, in a window (\fBctrl+,\fR)
+Settings... (\fBctrl+,\fR)
 .TP
 .B quit
-quit (\fBq\fR \fBesc\fR)
+Quit (\fBq\fR \fBesc\fR)
 .SH FILES
 .TP
 .I ~/.config/blik/config.toml

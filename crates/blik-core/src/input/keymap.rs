@@ -152,7 +152,7 @@ pub const MPV_VIDEO_KEYS: [(&[&str], &str); 10] = [
     (&["space", "p"], "pause"),
     (&["m"], "mute"),
     (&["9", "0"], "volume down / up"),
-    (&[",", "."], "one frame back / ahead"),
+    (&[",", "."], "previous / next frame"),
     (&["[", "]"], "slower / faster"),
     (&["l"], "A-B loop: set A, set B, clear"),
 ];
@@ -1038,7 +1038,7 @@ mod tests {
             Command::TilesLayout,
         ] {
             assert_eq!(c.name().parse::<Command>(), Ok(c), "{}", c.name());
-            assert_eq!(c.group(), "tiles");
+            assert_eq!(c.group(), "Video tiles");
             assert!(!c.repeats(), "{}", c.name());
         }
     }

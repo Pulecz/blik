@@ -45,7 +45,7 @@ impl App {
             } else {
                 "ctrl + right click"
             };
-            lines.push(Line::Group("with the mouse"));
+            lines.push(Line::Group("Mouse"));
             let what = "a menu: move, copy, edit, open with, information, trash";
             lines.push(Line::Key(click.to_string(), what, ""));
         }
@@ -76,7 +76,7 @@ impl App {
         let modal = style::modal(ctx, id, |ui| {
             sizing = ui.is_sizing_pass();
             ui.heading(format!(
-                "Keys - {} (config: [keys.{}])",
+                "Keyboard shortcuts - {} (config: [keys.{}])",
                 mode.name(),
                 mode.name()
             ));
@@ -142,7 +142,7 @@ impl App {
             scrolls = out.content_size.y > out.inner_rect.height() + 0.5;
             ui.add_space(6.0);
             ui.label(
-                "Esc or ? closes. Rebind any of these in the config file (blik init writes it).",
+                "Esc or ? closes. Change shortcuts in the settings (ctrl+,), page Keyboard and mouse.",
             );
         });
         if self.verbose && !self.help_said && !sizing && !ctx.will_discard() && !key_x.is_empty() {

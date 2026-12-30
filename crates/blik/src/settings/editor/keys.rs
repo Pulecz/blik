@@ -88,7 +88,7 @@ impl Ask {
     pub(super) fn line(&self) -> String {
         let (mode, cmd) = self.row();
         match self {
-            Ask::Wait { .. } => format!("{}: the key you press now", capital(cmd.phrase())),
+            Ask::Wait { .. } => format!("{}: press the new key", cmd.phrase()),
             Ask::Chip { .. } => format!("[keys.{}] {}", mode.name(), cmd.name()),
             Ask::Taken { chord, .. } => format!("{} is in use", chord.config_name()),
         }
@@ -145,7 +145,7 @@ pub(super) fn place_name(mode: Mode) -> &'static str {
     match mode {
         Mode::Viewer => "Picture",
         Mode::Grid => "Grid",
-        Mode::Tree => "Folders",
+        Mode::Tree => "Folder tree",
         Mode::Compare => "Compare",
         Mode::Collage => "Collage",
         Mode::Video => "Video",
@@ -157,11 +157,11 @@ pub(super) fn place_name(mode: Mode) -> &'static str {
 fn place_says(mode: Mode) -> &'static str {
     match mode {
         Mode::Viewer | Mode::Grid => "",
-        Mode::Tree => "They count while the folder tree has the keys.",
+        Mode::Tree => "They work while the folder tree has the focus.",
         Mode::Compare | Mode::Collage => {
-            "The dim keys are the picture's, which count here too. They are changed there."
+            "Dimmed shortcuts come from Picture and also work here. Change them there."
         }
-        Mode::Video | Mode::Tiles => "Every other key is mpv's.",
+        Mode::Video | Mode::Tiles => "All other keys go to mpv.",
     }
 }
 
@@ -229,16 +229,15 @@ fn list(
                 lines.push(Line {
                     mode,
                     cmd,
-                    name: capital(cmd.phrase()),
+                    name: cmd.phrase().to_string(),
                     chips,
                     own,
                     changed: new.contains(cmd.name()),
                 });
             }
             if !lines.is_empty() {
-                let group = capital(group);
                 let head = if query.is_empty() {
-                    group
+                    group.to_string()
                 } else {
                     format!("{}: {group}", place_name(mode))
                 };
@@ -269,12 +268,12 @@ fn taken(now: &Keymap, mode: Mode, cmd: Command, chord: &KeyChord) -> Option<Str
         let left = left.filter(|(k, c)| *c == has && k != chord);
         let left: Vec<String> = left.map(|(k, _)| k.config_name()).collect();
         let keeps = if left.is_empty() {
-            "That one would have no key.".to_string()
+            "It would have no shortcut left.".to_string()
         } else {
-            format!("That one would keep {}.", listed(&left))
+            format!("It would keep {}.", listed(&left))
         };
-        let name = capital(has.phrase());
-        return Some(format!("{key} is a key of \"{name}\". {keeps}"));
+        let name = has.phrase();
+        return Some(format!("{key} is already used by \"{name}\". {keeps}"));
     }
     if !matches!(mode, Mode::Video | Mode::Tiles) {
         return None;
@@ -283,7 +282,7 @@ fn taken(now: &Keymap, mode: Mode, cmd: Command, chord: &KeyChord) -> Option<Str
     let is = |k: &&str| k.parse::<KeyChord>().is_ok_and(|k| k == *chord);
     let (_, what) = mpvs.find(|(keys, _)| keys.iter().any(is))?;
     Some(format!(
-        "{key} is mpv's: \"{what}\". It would not get there any more."
+        "{key} is already used by mpv: \"{what}\". It would stop working there."
     ))
 }
 
@@ -457,7 +456,7 @@ impl Settings {
             Spot::Chip(mode, cmd, chord) => {
                 self.at = At::Own(Spot::Plus(mode, cmd));
                 if self.now.keymap.own(mode, &chord).is_none() {
-                    self.say("That key is the picture's: it is changed there", true);
+                    self.say("This shortcut comes from Picture: change it there", true);
                     return None;
                 }
                 Some(self.draft.set_keys(&[(mode, chord, KeyTo::Nothing)]))
@@ -528,7 +527,7 @@ impl Settings {
 
     /// `key` was pressed for it, and blik never hears of that one while a picture is open.
     pub(in crate::settings) fn no_key(&mut self, key: &str) {
-        let words = format!("{key} does not come to blik: press another one, or Esc");
+        let words = format!("{key} does not reach blik: press another key, or Esc");
         self.say(words, true);
     }
 
@@ -539,13 +538,13 @@ impl Settings {
         }
         if let Some(profile) = self.own.keys.profile {
             let words = format!(
-                "blik was started with --keys={profile}: its keys lie over these until blik ends."
+                "blik was started with --keys={profile}: those shortcuts replace these until blik closes."
             );
             sentence(ui, d, &words);
         }
         if self.own.keys.groups.is_empty() {
             let words = format!(
-                "No key and no command is called \"{}\". Esc shows them all again.",
+                "No shortcut found for \"{}\". Esc clears the search.",
                 self.search.trim()
             );
             ui.add_space(20.0);
@@ -568,7 +567,7 @@ impl Settings {
     fn paint_places(&self, ui: &mut egui::Ui, d: &mut Drawing) {
         let across = across(ui);
         let (left, right) = (across.min + 21.0, across.max - GAP);
-        let label = "While you see";
+        let label = words::SHORTCUTS_IN;
         let all = places();
         let names: Vec<&str> = all.iter().map(|m| place_name(*m)).collect();
         let label_w = wide(ui, label, style::SUB) + 12.0;
@@ -629,7 +628,7 @@ impl Settings {
             _ => parts.push(Part::Plus),
         }
         let chip_w = |c: &KeyChord| sign * c.config_name().chars().count() as f32 + 18.0;
-        let (press, hint) = ("Press the new key", "Esc: as it was");
+        let (press, hint) = (words::PRESS_KEY, words::ESC_CANCELS);
         let widths: Vec<f32> = parts
             .iter()
             .map(|p| match p {
@@ -656,22 +655,22 @@ impl Settings {
             (chips_h + 14.0).max(44.0)
         };
         let answers: &[(Spot, &str, Face)] = match on {
-            Some(Ask::Chip { lent: true, .. }) => &[(Spot::There, "Show it there", Face::Plain)],
+            Some(Ask::Chip { lent: true, .. }) => &[(Spot::There, words::GO_TO, Face::Plain)],
             Some(Ask::Chip { .. }) => &[
-                (Spot::Other, "Another key for it", Face::Plain),
-                (Spot::Away, "Take it away", Face::Plain),
+                (Spot::Other, words::CHANGE, Face::Plain),
+                (Spot::Away, words::REMOVE, Face::Plain),
             ],
             Some(Ask::Taken { .. }) => &[
-                (Spot::Take, "Take it", Face::Main),
-                (Spot::Different, "Another key", Face::Plain),
+                (Spot::Take, words::REASSIGN, Face::Main),
+                (Spot::Different, words::OTHER_KEY, Face::Plain),
             ],
             _ => &[],
         };
         let says_it = match on {
             Some(Ask::Chip { chord, lent, .. }) => {
-                let place = if *lent { " of the picture" } else { "" };
+                let place = if *lent { " in Picture" } else { "" };
                 format!(
-                    "{} is a key{place} for \"{}\".",
+                    "{} is a shortcut{place} for \"{}\".",
                     chord.config_name(),
                     l.name
                 )
@@ -760,7 +759,7 @@ impl Settings {
                     let spot = Spot::Plus(l.mode, l.cmd);
                     let id = Id::unique("settings editor button").with(spot.name());
                     let resp = d.button(ui, at, id, "+", Face::Plain, self.at == At::Own(spot));
-                    let words = format!("{}: one more key", l.name);
+                    let words = format!("{}: add a shortcut", l.name);
                     says(&resp, egui::Role::Button, words, None);
                     if resp.clicked() {
                         d.acts.push(Act::Own(Do::Press(spot)));
@@ -797,7 +796,7 @@ impl Settings {
         }
         if l.own && !matches!(on, Some(Ask::Wait { .. } | Ask::Taken { .. })) {
             let c = pos2(right - BACK / 2.0, top + HIGH / 2.0);
-            let words = format!("{}: its keys as at first", l.name);
+            let words = format!("{}: reset", l.name);
             self.own_back(ui, d, c, Spot::Again(l.mode, l.cmd), &words);
         }
         if !answers.is_empty() {
@@ -856,8 +855,8 @@ impl Settings {
         ui.painter().text(at.center(), centre, words, font, ink);
         d.outline(ui, at, self.at == At::Own(spot));
         let mark = match (own, lent) {
-            (true, _) => ", your own",
-            (_, true) => ", the picture's",
+            (true, _) => ", custom",
+            (_, true) => ", from Picture",
             _ => "",
         };
         says(
@@ -909,11 +908,11 @@ mod tests {
         assert!(s.key_press(plus).is_none() && s.waits());
         assert_eq!(
             s.own_said(),
-            ("Next picture: the key you press now".into(), true)
+            ("Next picture: press the new key".into(), true)
         );
         // what never comes is said, and blik waits on
         assert!(s.key_pressed(chord("super+x")).is_none() && s.waits());
-        assert!(s.line_said().0.starts_with("super+x does not come"));
+        assert!(s.line_said().0.starts_with("super+x does not reach"));
         s.key_pressed(chord("ctrl+alt+y")).unwrap().unwrap();
         fresh(&mut s);
         assert_eq!(
@@ -946,7 +945,7 @@ mod tests {
         };
         assert_eq!(
             says,
-            "k is a key of \"Previous picture\". That one would keep <, h, left and backspace."
+            "k is already used by \"Previous picture\". It would keep <, h, left and backspace."
         );
         assert_eq!(s.own_said().0, "k is in use");
         assert!(s.key_press(Spot::Different).is_none() && s.waits());
@@ -966,7 +965,7 @@ mod tests {
         // the last key of a command, and one of mpv's
         let now = &s.now.keymap;
         let said = taken(now, Mode::Viewer, Command::Next, &chord("f")).unwrap();
-        assert!(said.ends_with("That one would have no key."), "{said}");
+        assert!(said.ends_with("It would have no shortcut left."), "{said}");
         let said = taken(now, Mode::Video, Command::Next, &chord("space"));
         assert_eq!(
             said.is_some_and(|s| s.contains("mpv")),
@@ -1017,8 +1016,8 @@ mod tests {
         s.search = "next picture".into();
         fresh(&mut s);
         let heads: Vec<&str> = s.own.keys.groups.iter().map(|(h, _)| &**h).collect();
-        assert_eq!(heads[0], "Picture: Navigate");
-        assert!(heads.contains(&"Grid: Navigate"), "{heads:?}");
+        assert_eq!(heads[0], "Picture: Navigation");
+        assert!(heads.contains(&"Grid: Navigation"), "{heads:?}");
         assert!(!heads.iter().any(|h| h.starts_with("Compare")), "{heads:?}");
         s.search = "shift+g".into();
         fresh(&mut s);

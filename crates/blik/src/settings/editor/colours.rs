@@ -7,59 +7,59 @@ use blik_core::config::{contrast, parse_hex_color, Palette};
 /// A colour's key in the file, its name, and what it is for.
 type Named = (&'static str, &'static str, &'static str);
 
-const GROUPS: [(&str, &[Named]); 4] = [
+pub(super) const GROUPS: [(&str, &[Named]); 4] = [
     (
-        "The picture",
+        "Picture",
         &[
-            ("background", "Behind the picture", ""),
-            ("grid_background", "Behind the grid", ""),
+            ("background", "Background colour", ""),
+            ("grid_background", "Grid background", ""),
         ],
     ),
     (
-        "The window",
+        "Window",
         &[
-            ("panel_background", "Bars, menus and boxes", "This one too"),
+            (
+                "panel_background",
+                "Toolbars, menus and dialogs",
+                "This window too",
+            ),
             (
                 "accent",
-                "Where you are",
-                "The frame, what is switched on, how far a video is",
+                "Accent colour",
+                "Focus border, active buttons, progress of a video",
             ),
-            ("mark", "Marked pictures", ""),
-            ("alert", "What needs you", "Warnings, and all that deletes"),
-            ("ok", "What went well", ""),
-            ("armed", "Keys 1 to 9 are ready", ""),
+            ("mark", "Selected pictures", ""),
+            ("alert", "Warnings", "And everything that deletes"),
+            ("ok", "Success messages", ""),
+            ("armed", "Keys 1 to 9 active", ""),
         ],
     ),
     (
-        "Words",
+        "Text",
         &[
-            ("text", "Words", ""),
-            ("dim_text", "Words beside them", ""),
-            ("faint_text", "Hints", ""),
+            ("text", "Text colour", ""),
+            ("dim_text", "Secondary text", ""),
+            ("faint_text", "Hint text", ""),
         ],
     ),
     (
-        "The folder tree",
+        "Folder tree",
         &[
-            ("tree_other_fs", "A folder on another disk", ""),
-            ("tree_unreadable", "A folder you may not read", ""),
-            ("tree_gone", "A folder that is gone", ""),
-            (
-                "tree_cursor_idle",
-                "The frame while the keys are elsewhere",
-                "",
-            ),
+            ("tree_other_fs", "Folder on another disk", ""),
+            ("tree_unreadable", "Folder without permission", ""),
+            ("tree_gone", "Missing folder", ""),
+            ("tree_cursor_idle", "Focus border while inactive", ""),
         ],
     ),
 ];
 
 /// What stands on the bars and has to be read there: its name in the warning and the least contrast (WCAG 2.2, 1.4.3 and 1.4.11).
 const READ: [(&str, &str, f64); 5] = [
-    ("text", "words stand", 4.5),
-    ("dim_text", "the words beside them stand", 4.5),
-    ("faint_text", "hints stand", 4.5),
-    ("alert", "warnings stand", 4.5),
-    ("accent", "the frame where you are stands", 3.0),
+    ("text", "Text", 4.5),
+    ("dim_text", "Secondary text", 4.5),
+    ("faint_text", "Hint text", 4.5),
+    ("alert", "Warnings", 4.5),
+    ("accent", "Accent colour", 3.0),
 ];
 
 /// The three sliders of the colour that is picked. They keep their places: a grey has no colour, black has neither colour nor
@@ -77,9 +77,9 @@ impl Tracks {
 }
 
 const TRACKS: [(&str, f32, &str); 3] = [
-    ("Colour", 360.0, "\u{b0}"),
-    ("Strength", 100.0, " %"),
-    ("Light", 100.0, " %"),
+    (words::HUE, 360.0, "\u{b0}"),
+    (words::SATURATION, 100.0, " %"),
+    (words::LIGHTNESS, 100.0, " %"),
 ];
 
 pub(super) fn hex([r, g, b]: [u8; 3]) -> String {
@@ -138,14 +138,9 @@ fn hard(p: &Palette, key: &str) -> Option<String> {
     let ground = p.panel_background;
     let of = |(k, words, least): &(&str, &str, f64)| {
         let share = contrast(role(p, k), ground);
-        let (hard, why) = if *least > 4.0 {
-            ("read", "for small ones")
-        } else {
-            ("see", "for a frame")
-        };
         (share < *least).then(|| {
             format!(
-                "Hard to {hard}: {words} out from the bars {share:.1} to 1, {least} is the least {why}. It is your choice."
+                "{words}: low contrast with the toolbars, {share:.1}:1. At least {least}:1 is recommended."
             )
         })
     };
@@ -230,19 +225,17 @@ impl Settings {
     pub(super) fn colour_typed(&mut self, key: &'static str, text: &str) -> Result<Step, String> {
         let to = match text.trim() {
             "" => None,
-            typed => Some(parse_hex_color(typed).ok_or_else(|| {
-                format!(
-                    "{}: a colour is # and six digits or letters up to f, such as #54a0f0",
-                    name_of(key)
-                )
-            })?),
+            typed => Some(
+                parse_hex_color(typed)
+                    .ok_or_else(|| format!("{}: use a hex colour such as #54a0f0", name_of(key)))?,
+            ),
         };
         self.draft.set_color(key, to)
     }
 
     pub(super) fn paint_colours(&mut self, ui: &mut egui::Ui, d: &mut Drawing) {
         let over = format!(
-            "Each is laid over the theme {}. A change shows at once, here and behind this window.",
+            "They replace the colours of the theme {}. Changes show at once.",
             self.draft.theme()
         );
         sentence(ui, d, &over);
@@ -283,7 +276,7 @@ impl Settings {
         words(ui, d, left, name, says_it);
         if own {
             let c = pos2(swatch.left() - GAP - BACK / 2.0, mid);
-            let words = format!("{name}: the theme's colour again");
+            let words = format!("{name}: reset");
             self.own_back(ui, d, c, Spot::Swatch(key), &words);
         }
         let rgb = self.colour(key);
@@ -297,7 +290,7 @@ impl Settings {
         ui.painter()
             .rect(swatch, 4.0, color(rgb), edge, egui::StrokeKind::Inside);
         d.outline(ui, swatch, self.at == At::Own(Spot::Swatch(key)));
-        let words = format!("{name}: {}. Pick another one", hex(rgb));
+        let words = format!("{name}: {}. Change", hex(rgb));
         says(&resp, egui::Role::Button, words, Some(open));
         if resp.clicked() {
             d.acts.push(Act::Own(Do::Press(Spot::Swatch(key))));
@@ -420,7 +413,7 @@ mod tests {
             ..Palette::default()
         };
         let said = hard(&p, "text").unwrap();
-        assert!(said.starts_with("Hard to read: words stand out from the bars 1.9 to 1, 4.5"));
+        assert!(said.starts_with("Text: low contrast with the toolbars, 1.9:1. At least 4.5:1 "));
         assert_eq!(hard(&p, "accent"), None);
         assert_eq!(hard(&p, "background"), None);
         assert_eq!(hard(&p, "panel_background").unwrap(), said);

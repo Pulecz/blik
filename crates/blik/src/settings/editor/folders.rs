@@ -47,9 +47,11 @@ pub(super) fn lines() -> Vec<Vec<Spot>> {
 impl Settings {
     pub(super) fn paint_folders(&mut self, ui: &mut egui::Ui, d: &mut Drawing) {
         let ready = self.key_of(Command::ToggleCullArm);
-        let ready = ready.map_or(String::new(), |k| format!(" {k} makes the keys ready."));
+        let ready = ready.map_or(String::new(), |k| {
+            format!(" {k} switches the keys on and off.")
+        });
         let says_it = format!(
-            "The key moves the picture there, with shift it is copied.{ready} A folder that is not there is made with the first picture."
+            "The key moves the picture there, shift + key copies it.{ready} A missing folder is created with the first picture."
         );
         sentence(ui, d, &says_it);
         ui.add_space(4.0);
@@ -64,10 +66,10 @@ impl Settings {
         let there = there.and_then(|dir| self.own.looks.is_there(dir, ui.ctx()));
         let mut notes = Vec::new();
         if there == Some(false) {
-            notes.push("Not there yet".to_string());
+            notes.push("Does not exist yet".to_string());
         }
         if is.by_tree {
-            notes.push(format!("Set in the folder tree with its key {n}"));
+            notes.push("Set in the folder tree".to_string());
         }
         let here = matches!(self.at, At::Own(Spot::Folder(k) | Spot::Choose(k)) if k == n);
         let high = if notes.is_empty() { 44.0 } else { 62.0 };
@@ -83,20 +85,20 @@ impl Settings {
         let centre = egui::Align2::CENTER_CENTER;
         ui.painter()
             .text(key.center(), centre, n.to_string(), font, d.text);
-        let w = wide(ui, "Choose", style::BODY) + 24.0;
+        let w = wide(ui, words::BROWSE, style::BODY) + 24.0;
         let choose = Rect::from_center_size(pos2(r.right() - GAP - w / 2.0, mid), vec2(w, FIELD_H));
-        self.own_button(ui, d, choose, Spot::Choose(n), "Choose", Face::Plain);
+        self.own_button(ui, d, choose, Spot::Choose(n), words::BROWSE, Face::Plain);
         let arrow = pos2(choose.left() - GAP - BACK / 2.0, mid);
         if is.dir.is_some() {
-            let words = format!("Key {n}: no folder");
+            let words = format!("Key {n}: remove the folder");
             self.own_back(ui, d, arrow, Spot::Folder(n), &words);
         }
         let field = Rect::from_x_y_ranges(
             key.right() + 10.0..=arrow.x - BACK / 2.0 - GAP,
             mid - FIELD_H / 2.0..=mid + FIELD_H / 2.0,
         );
-        let name = format!("Folder of the key {n}");
-        let empty = "no folder: the key says so";
+        let name = format!("Folder for key {n}");
+        let empty = words::NONE;
         self.own_field(ui, d, field, Spot::Folder(n), name, empty, true);
         if !notes.is_empty() {
             let at = Rect::from_x_y_ranges(

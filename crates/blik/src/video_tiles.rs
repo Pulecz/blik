@@ -1349,9 +1349,9 @@ impl App {
             .collect();
         if files.is_empty() {
             return self.alert(if marked {
-                "tiles: none of the marked files is a video"
+                "tiles: none of the selected files is a video"
             } else {
-                "tiles: no video from here on (shift+w takes the marked videos, else the videos from the cursor on)"
+                "tiles: no video from here on (shift+w takes the selected videos, else the videos from the current one on)"
             });
         }
         self.tiles_open(files, true);

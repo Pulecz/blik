@@ -18,7 +18,7 @@ const LIST_WIDTH: f32 = 460.0;
 const KINDS: [(&str, &str, &str, &str, &str); 3] = [
     ("kind", "picture", "image", "pic", "Pictures only"),
     ("kind", "video", "film-strip", "vid", "Videos only"),
-    ("marked", "yes", "check", "m", "The marked ones only"),
+    ("selected", "yes", "check", "sel", "Selected only"),
 ];
 
 #[derive(Default)]
@@ -46,7 +46,7 @@ impl App {
     /// ctrl+f: the bar with the keyboard in its line; there it shows every picture again and closes.
     pub(crate) fn filter_bar_key(&mut self, ctx: &egui::Context) {
         if self.tiles_on() {
-            self.alert("the filter's bar stands over the grid or one picture, not over the tiles");
+            self.alert("filter bar: in the grid or on a picture, not in the tiles");
             return;
         }
         self.filter_bar.grab = true;
@@ -140,7 +140,7 @@ impl App {
             style::text(&p),
             icons,
         );
-        if r.on_hover_text("Every picture again").clicked() {
+        if r.on_hover_text("Clear filter").clicked() {
             *act = Some(Act::Close);
         }
         said.push(("x", close));
@@ -178,7 +178,7 @@ impl App {
                 };
                 star(&painter, c, 7.0, ink, n <= lit);
             }
-            let r = r.on_hover_text("As many stars or more; the last lit one again: any");
+            let r = r.on_hover_text("This many stars or more; click again for any");
             if let Some(n) = r.interact_pointer_pos().filter(|_| r.clicked()) {
                 let n = fifth(rect, n);
                 let v = (n != lit).then(|| format!(">={n}"));
@@ -201,7 +201,7 @@ impl App {
                     painter.circle_stroke(c, 8.0, ring);
                 }
             }
-            let r = r.on_hover_text("The colour label; more than one: any of them");
+            let r = r.on_hover_text("Colour label; click several to show any of them");
             if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked()) {
                 let label = query::LABELS[usize::from(fifth(rect, at)) - 1];
                 line = query::with_alternative(&line, "label", label);
@@ -216,7 +216,7 @@ impl App {
             if r.on_hover_text(*tip).clicked() {
                 line = query::with_alternative(&line, key, value);
             }
-            said.push((if *key == "marked" { key } else { value }, rect));
+            said.push((if *key == "selected" { key } else { value }, rect));
         }
         // an icon's word stands whole while the line is typed: what is typed next is another one
         let by_icon = bar.typing && line != self.list_filter.line;
@@ -275,7 +275,7 @@ impl App {
             .id(id)
             .frame(egui::Frame::NONE)
             .font(style::mono(style::BODY))
-            .hint_text("a name, or a word of the filter")
+            .hint_text("File name or filter")
             .align(egui::Align2::LEFT_CENTER)
             .lock_focus(true)
             .min_size(inner.size())
@@ -448,7 +448,7 @@ impl App {
                         let (r, _) = row(ui, egui::Sense::hover());
                         let (font, ink) = (style::prop(style::BODY), style::dim_text(&p));
                         let more =
-                            "Any other text is looked for in the name.  -word: not.  a|b: either.";
+                            "Other text is searched in the file name.  -word: not.  a|b: either.";
                         write(ui, r, GAP, more, font, ink);
                     }
                 });

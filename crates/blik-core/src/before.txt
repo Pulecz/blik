@@ -1,0 +1,373 @@
+next: Next
+prev: Previous
+first: First
+last: Last
+scroll_page_down: a screen down in a strip, else next
+scroll_page_up: a screen up in a strip, else previous
+scroll_top: a strip's top, else first
+scroll_bottom: a strip's bottom, else last
+fit: fit the window (reset the view); Fit
+scale_fit: scale: fit; Fit the window
+scale_fill: scale: fill; Fill the window
+scale_actual: scale: 100 %
+scale_width: scale: the width; Fit the width
+scale_height: scale: the height; Fit the height
+rotate_cw: turn the view right; Rotate view right
+rotate_ccw: turn the view left; Rotate view left
+contrast_down: less contrast on screen; Less contrast
+contrast_up: more contrast on screen; More contrast
+brightness_down: darker on screen; Darker
+brightness_up: brighter on screen; Brighter
+tone_reset: brightness and contrast as the file is; As the file is
+write_rotate_cw: turn the file right; Rotate the file right
+write_rotate_ccw: turn the file left; Rotate the file left
+write_flip_horizontal: flip the file left to right; Flip the file left-right
+write_flip_vertical: flip the file upside down
+shrink: smaller copies; Smaller
+shrink_prompt: smaller copies, a typed size; Smaller, size...
+optimize_marked: optimize: smaller copies, same pixels; Fewer bytes, same pixels
+strip_marked: strip: copies without metadata; Without metadata
+orient_marked: orient: copies turned upright; Turned upright
+recompress_marked: recompress: JPEG XL copies of JPEGs; As JPEG XL
+convert: copies in another format; In another format...
+video_tools: video tools: cut, frames
+crop: crop the file; Crop the file...
+frame_prev: a frame back; Frame back
+frame_next: a frame forward; Frame forward
+toggle_info: the information panel on / off; Information
+video_stats: mpv's stats page on / off; mpv's statistics
+lut_next: next LUT preview
+peaking_toggle: focus peaking on / off; Focus peaking (preview)
+loupe: loupe: the pixels under the pointer, 16 times; Loupe
+toggle_slideshow: slideshow on / off; Start / stop
+compare: compare on / off
+compare_swap: swap the panes; Swap the pictures
+compare_promote: the shown one becomes the reference; This one is the reference
+compare_blink: hold: the other picture in the same place; Hold the button: the other picture in the same place
+compare_link: link the panes' zoom on / off; Zoom together on / off
+compare_link_mode: link: same region / same scale; Together: same part / same pixel size
+compare_pin: hold the shown one as a new pane; Keep as another pane
+compare_unpin: drop the active pane; Drop this pane
+compare_next_pane: the next pane active
+collage: collage on / off
+collage_layout: next layout
+collage_more: one picture more
+collage_fewer: one picture fewer
+collage_left: cursor left
+collage_right: cursor right
+collage_up: cursor up
+collage_down: cursor down
+collage_page_next: next page
+collage_page_prev: previous page
+collage_slideshow_mode: slideshow: pages / rolling; Slideshow by pages / by pictures
+collage_open: the picture full size, and back; This one full size, and back
+tiles: video tiles on / off
+tile_next: focus the next tile
+tile_prev: focus the previous tile
+tile_left: focus the tile on the left
+tile_right: focus the tile on the right
+tile_up: focus the tile above
+tile_down: focus the tile below
+tile_fill: the tile fills the window, and back; This tile fills the window
+tile_close: close the tile; Close this tile
+tiles_layout: next layout
+tile_big: the tile takes the big place; This tile in the big place
+tile_move_left: move the tile left
+tile_move_right: move the tile right
+tile_move_up: move the tile up
+tile_move_down: move the tile down
+tile_grow: the tile larger; This tile larger
+tile_shrink: the tile smaller; This tile smaller
+tiles_pause_all: pause / play every tile; Pause / play all
+tiles_sound: sound on every tile / the focused one; Sound: all / one
+tiles_fewer: fewer tiles in the window, larger; Fewer tiles, larger
+tiles_more: more tiles in the window, up to all
+tiles_reorder: reorder the tiles by clicks; Reorder by clicks
+tiles_close_all: close every tile
+clip_screen_next: Next screen
+clip_screen_prev: Previous screen
+clip_pick: pick this screen; Pick this one
+slideshow_slower: Slower
+slideshow_faster: Faster
+slideshow_shuffle: slideshow: in order / shuffled; Shuffle on / off
+toggle_grid: grid on / off; Grid
+pan_left: pan left
+pan_right: pan right
+pan_up: pan up
+pan_down: pan down
+scale_cycle: next scale mode; Next of these
+scale_cycle_rev: previous scale mode; The one before
+grid_up: grid: a row up
+grid_down: grid: a row down
+grid_page_up: grid: a page up
+grid_page_down: grid: a page down
+grid_larger: grid: larger cells; Larger cells
+grid_smaller: grid: smaller cells; Smaller cells
+grid_names: grid: names under the pictures; Names under the pictures
+burst_fold: grid: fold the bursts, or open them; Fold the bursts
+trash: to the trash; Move to the trash
+delete_permanent: delete for good (no undo)
+mark_toggle: mark on / off; Mark / unmark
+mark_clear: clear the marks
+mark_range: mark from the last marked to here
+mark_invert: invert the marks
+burst_swap_marks: swap the marks inside this burst; Swap the marks in this burst
+sort_next: order: list, sharpest, colour, time; Next order
+group_next: next time group (in the time order)
+mark_below: mark the less sharp ones
+mark_dupes_keep_sharpest: mark near duplicates but the sharpest; Mark the near duplicates, keep the sharpest
+filter_bar: the filter: stars, labels, kinds and typed words
+filter_stars: filter: one more star, 1 .. 5 or more, then all; One more star
+rename_marked: rename
+datefolders_marked: move into date folders
+toggle_cull_arm: arm / disarm the digit keys
+toggle_tree: folder tree on / off
+tree_hop: focus: tree / content
+tree_up: tree: up
+tree_down: tree: down
+tree_page_up: tree: a page up
+tree_page_down: tree: a page down
+tree_home: tree: top
+tree_end: tree: bottom
+tree_expand: open the folder's branch
+tree_collapse: close the folder's branch
+tree_toggle_expand: open / close the branch
+tree_open: load the folder
+tree_open_recursive: load the folder with its subfolders
+tree_new_folder: new folder
+tree_toggle_hidden: hidden folders on / off; Hidden folders
+tree_toggle_counts: picture counts on / off; Numbers of pictures
+recent: recent folders
+leave_book: back out of the comic book; Leave the comic book
+spread_toggle: two-page spreads on / off
+spread_shift: shift the spreads' pairing; Shift the pairing by a page
+reading_order: right to left / left to right
+toggle_filter: smoothing: auto, sharp, smooth; Pixel filter
+toggle_fullscreen: fullscreen on / off
+fullscreen_off: leave fullscreen
+copy_image: copy the picture
+copy_path: copy its path; Copy the path
+reload: read the picture again
+help: this help; Keys
+menu_bar: menu bar on / off; Menu bar for a moment
+view_picture: view: the picture; Picture
+view_grid: view: the folder as a grid; Grid
+view_rows: view: the folder in filled rows; Rows
+view_details: view: the folder as a list with details; Details
+open_file: open a file...; Open...
+open_folder: open a folder...
+save_copy: save a copy as...
+palette: command palette
+settings: every setting, in a window
+order_list: order: the list's own; As the folder is
+order_name: order: by name; Name
+order_type: order: by type; Type
+order_pixels: order: by pixels, the most first; Pixels
+order_size: order: by size, the largest first; Size
+order_rating: order: by rating, the best first; Rating
+order_reverse: order: turned round; Turned round
+order_sharpest: order: sharpest first; Sharpest first
+order_colour: order: by colour; Colour
+order_time: order: by time; Date taken
+filter_all: filter: off, every picture; Everything
+filter_pictures: filter: only pictures; Only pictures
+filter_videos: filter: only videos; Only videos
+filter_any_kind: Pictures and videos
+filter_rated: filter: the rated; Only the rated
+filter_labelled: filter: the labelled; Only the labelled
+filter_no_screenshots: filter: no screenshots; No screenshots
+theme_dark: Dark
+theme_black: Black
+theme_grey: Grey
+theme_high_contrast: High contrast
+icon_both: icon: the cat with both eyes open; Both eyes
+icon_wink: icon: the cat that winks; A wink
+icon_one: icon: the cat with one eye; One eye
+colour_management_toggle: colour management (embedded profiles to sRGB)
+stats_report: stats: a report on the marked or the list; Report on the folder
+tile_sound_focused: tile sound: the focused tile only; Sound of one
+tile_sound_all: tile sound: every tile; Sound of all
+tiles_bar_bottom: tiles bar: at the bottom; At the bottom
+tiles_bar_top: tiles bar: at the top; At the top
+tiles_bar_left: tiles bar: at the left; At the left
+tiles_bar_right: tiles bar: at the right; At the right
+tiles_bar_off: tiles bar: off; Off
+move_to_1: move to target 1
+copy_to_1: copy to target 1
+set_target_1: set target 1 to this folder
+open_with_1: open with entry 1
+move_to_2: move to target 2
+copy_to_2: copy to target 2
+set_target_2: set target 2 to this folder
+open_with_2: open with entry 2
+move_to_3: move to target 3
+copy_to_3: copy to target 3
+set_target_3: set target 3 to this folder
+open_with_3: open with entry 3
+move_to_4: move to target 4
+copy_to_4: copy to target 4
+set_target_4: set target 4 to this folder
+open_with_4: open with entry 4
+move_to_5: move to target 5
+copy_to_5: copy to target 5
+set_target_5: set target 5 to this folder
+open_with_5: open with entry 5
+move_to_6: move to target 6
+copy_to_6: copy to target 6
+set_target_6: set target 6 to this folder
+open_with_6: open with entry 6
+move_to_7: move to target 7
+copy_to_7: copy to target 7
+set_target_7: set target 7 to this folder
+open_with_7: open with entry 7
+move_to_8: move to target 8
+copy_to_8: copy to target 8
+set_target_8: set target 8 to this folder
+open_with_8: open with entry 8
+move_to_9: move to target 9
+copy_to_9: copy to target 9
+set_target_9: set target 9 to this folder
+open_with_9: open with entry 9
+chrome_minimal: chrome: minimal; None (minimal)
+chrome_menus: chrome: menus; Menus
+chrome_toolbar: chrome: toolbar; Toolbar
+chrome_full: chrome: full; Both (full)
+collage_layout_justified: collage layout: justified; Rows
+collage_layout_grid: Grid
+collage_layout_masonry: collage layout: masonry; Columns
+collage_layout_featured: collage layout: featured; One large
+tiles_layout_grid: tiles layout: grid; Grid
+tiles_layout_centre: tiles layout: centre; Centre
+tiles_layout_best: tiles layout: best; Best
+tiles_layout_mosaic: tiles layout: mosaic; Mosaic
+setting colors: Single colours; single colours; all from the theme; strength; light; Behind the picture; Behind the grid; Bars, menus and boxes; Where you are; Marked pictures; What needs you; What went well; Keys 1 to 9 are ready; Words; Words beside them; Hints; A folder on another disk; A folder you may not read; A folder that is gone; The frame while the keys are elsewhere
+setting view.transparency: Behind see-through pictures; Plain
+setting ui.chrome: Bars; a menu bar; a toolbar; both
+setting icon: blik's icon
+setting view.picture_strip: Show it when the pointer is near
+setting view.strip_height: Its height
+setting view.strip_neighbour_preview: Small picture over < and >
+setting view.sort: name, 2 before 10; name, letter by letter; time of the file; size
+setting view.sort_reverse: Backwards
+setting view.recursive: With all folders below
+setting view.list_end: the next folder; the first one again; nowhere
+setting view.fullscreen_fit: In full screen; all of it in sight; its real size; as wide as the screen; as high as the screen; no edge left free
+setting view.strip_detect: Long strips open at their top
+setting view.remember: Zoom of a picture you return to; As you left it; Fitted
+setting view.loupe: The loupe is; A panel; A lens
+setting view.colour_management: Follow a picture's colour profile
+setting view.wide_colour: Colours past sRGB; Always; Never
+setting view.hdr: Real brightness of HDR; Never
+setting view.slideshow_secs: Seconds for a picture
+setting view.slideshow_step: [ and ] change it by
+setting view.slideshow_order: As listed; Shuffled
+setting view.slideshow_loop: Begin again after the last one
+setting view.slideshow_hover_pause: Wait while the pointer is over it
+setting view.slideshow_transition: Change; At once
+setting view.slideshow_fade_ms: A fade takes
+setting view.slideshow_scroll: Long pictures are read; Evenly
+setting view.slideshow_scroll_secs: One screen of them takes
+setting view.slideshow_progress: Show it; in the window
+setting view.slideshow_progress_px: How thick
+setting view.slideshow_progress_color: Its colour
+setting collage.count: Pictures on a page
+setting collage.layouts: Layouts, in this order
+setting collage.slideshow: The slideshow there changes; The page
+setting info.shows: i shows; Everything; The short one
+setting info.fields: In the short one; nothing
+setting info.full_fields: In the full one; nothing
+setting info.video_fields: On a video; nothing
+setting plugins.colours: Five main colours
+setting plugins.xmp: Stars and label
+setting plugins.brisque: Quality as one number
+setting plugins.shake: Risk of a shaken photo
+setting plugins.tilt: Tilted photos
+setting plugins.phone: What a phone did to its photo
+setting plugins.screenshot: Screenshots are named
+setting view.key_answers: Each key says what it did
+setting grid.shape: View at the start; the one used last; one shape for all; rows, no gaps; a list with sizes and dates
+setting grid.cell: Size of a cell
+setting grid.names: Names under the pictures
+setting grid.name_format: What stands there; the name
+setting grid.stars: Stars in the corner
+setting grid.line: Line under the grid
+setting grid.bursts: Three or more of them; One cell; As any
+setting grid.burst_gap_s: At most so far apart
+setting cull.group_gap_s: A new group after a pause of
+setting grid.video_slideshow: Flip through their pictures; under the cursor; under the pointer; under both; never
+setting tree.open_on_start: Show it at the start
+setting tree.start: It begins with; your places; the whole disk; the open folder
+setting tree.width: Its width
+setting tree.counts: Count the files of each folder
+setting tree.count_below: Count below closed folders too
+setting session.resume: Go on where you were
+setting session.remember: Folders it remembers
+setting tree.recent: Folders in the list of recent ones
+setting view.open_folder_recursive: Open folder takes those below too
+setting advanced.open_folder_limit: Refuse a folder with more than; never refuse
+setting ui.picker_path_line: Type the path at once
+setting files.watch: Follow what others change in it
+setting plugins.video: Play videos
+setting video.at_end: At a video's end; Next file; Stay there
+setting video.single_ui: Buttons on it; blik's; mpv's or uosc's
+setting video.progress: Line at the bottom edge; in the window
+setting video.hint: Say mpv's keys at the first video
+setting video.tiles: At most
+setting video.tiles_layout: all alike; a big one in the middle; the largest possible; no black between them
+setting video.tile_sound: One; All of them
+setting video.tile_focus: The keys go to a tile by; The pointer; A click
+setting video.tile_fill: When one fills the window; Play on
+setting video.tile_outline_secs: Hide the frame of the active one after
+setting video.tiles_bar: Where; at the bottom; at the top; at the left; at the right; no bar
+setting video.tiles_bar_hide_secs: Hide it after; never, own place
+setting video.tiles_close_all_confirm: Ask before all are closed
+setting video.clip_framedrop: Skip pictures that come late
+setting video.clip_back_frames_mib: Memory for steps back
+setting targets: Folders behind them; folders behind the keys 1 to 9; targets
+setting cull.arm_on_start: Ready at the start
+setting cull.companions: Files that belong to it
+setting cull.companion_exts: By these endings
+setting undo.depth: Steps that u can take back
+setting edit.undo: Before a picture is changed; old one to the trash; old one in memory; keep nothing
+setting edit.undo_memory_mb: Memory for old ones
+setting edit.rotate_keeps_mtime: Keep the file's time
+setting edit.jpeg_lossy_fallback: Turn a JPEG with a small loss
+setting edit.jpeg_fallback_quality: Its quality then
+setting edit.crop_aspect_ratios: Shapes that shift holds
+setting edit.crop_thirds: Lines at the thirds
+setting batch.export_dir: Into the folder; export, beside the picture
+setting batch.shrink_size: Longer side of a small copy
+setting batch.jpeg_quality: Quality of JPEG
+setting batch.webp_quality: Quality of WebP
+setting batch.avif_quality: Quality of AVIF
+setting batch.avif_speed: Effort for AVIF
+setting batch.metadata: Keep what the photo says of itself
+setting batch.jobs: Pictures at the same time; by the processor
+setting organize.rename_pattern: blik rename names a photo
+setting organize.folder_pattern: blik datefolders sorts into
+setting plugins.genre: {genre} in those names
+setting sheet.theme: blik sheet looks like; Paper
+setting sheet.background: Its ground; the theme's
+setting sheet.ink: Its letters; the theme's
+setting keys: All keys; all keys; as at first; none of your own; a key of your own
+setting mouse.click_navigates: A click goes to the next picture
+setting plugins.lut: Look through a colour table
+setting plugins.peaking: Mark what is sharp
+setting open_with: Your programs; your programs; one more program; another one, written by hand; take it out; starts; gets
+setting links.folders: Folders a link may point into; no link is followed
+setting links.program: Show the file with; your file manager
+setting clipboard.image_command: Program that takes a picture
+setting clipboard.text_command: Program that takes a path
+setting ipc.server: Other programs may steer it
+setting plugins.ipc: Allow such a socket at all
+setting plugins.http: Open http and https
+setting http.max_mb: Largest one
+setting plugins.wasm: Run plugins
+setting perf.gpu: Draw with the graphics card
+setting perf.renderer: In this way; least memory; big blocks
+setting advanced.jpeg_scaled_first_paint: Large JPEGs small first
+setting perf.cache_mb: For pictures read ahead
+setting perf.decode_max_mb: Largest single picture
+setting perf.thumb_workers: Made at the same time
+setting perf.thumb_cache: Keep them on the disk
+setting log.events: Write down what happens

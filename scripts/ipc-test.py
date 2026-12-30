@@ -993,7 +993,7 @@ def run(rig, kb):
             return wait_for(lambda: pos() == want, timeout=5)
 
         kb.tap("b")
-        check("spread: b turns spreads on", wait_for(lambda: any(x.startswith("blik: spreads on") for x in sp.out),
+        check("spread: b turns spreads on", wait_for(lambda: any(x.startswith("blik: double pages on") for x in sp.out),
                                                      timeout=5), str(sp.out[-2:]))
         walk = []
         for want in (1, 3, 4, 5, 7, 8):
@@ -1041,7 +1041,7 @@ def run(rig, kb):
               wait_for(lambda: "blik: spread_shift: page 1 shows alone: the cover" in sp.out, timeout=5),
               str(sp.out[-2:]))
         kb.tap("b")
-        check("spread: b turns spreads off", wait_for(lambda: "blik: spreads off" in sp.out, timeout=5))
+        check("spread: b turns spreads off", wait_for(lambda: "blik: double pages off" in sp.out, timeout=5))
         check("spread: off, Right moves by one page", press("Right", 1) and press("Right", 2), str(pos()))
         cp.ok("spread: quit", "quit")
         check("spread: exits", wait_for(lambda: sp.proc.poll() is not None, timeout=5))
@@ -1060,7 +1060,7 @@ def run(rig, kb):
                 lambda: cq.cmd("get_property", "focused").get("data") is True)):
             raise RuntimeError("the folder window is not focused - no key sent")
         kb.tap("b")
-        wait_for(lambda: any(x.startswith("blik: spreads on") for x in sq.out), timeout=5)
+        wait_for(lambda: any(x.startswith("blik: double pages on") for x in sq.out), timeout=5)
         kb.tap("Right")
         check("spread: in a folder, two portraits pair (2-3/4)",
               wait_for(lambda: "blik: spread 2-3/4" in sq.out, timeout=5), str(sq.out[-3:]))
@@ -1112,7 +1112,7 @@ def run(rig, kb):
         cm.ok("manga: back to the cover", "set_property", "playlist-pos", 0)
         wait_for(lambda: mpos() == 0, timeout=5)
         kb.tap("b")
-        wait_for(lambda: any(x.startswith("blik: spreads on") for x in mg.out), timeout=5)
+        wait_for(lambda: any(x.startswith("blik: double pages on") for x in mg.out), timeout=5)
         ok_pair = mpress("Left", 1) and wait_for(lambda: "blik: spread 2-3/5" in mg.out, timeout=5)
         check("manga: with spreads, Left goes to the pair 2-3", bool(ok_pair), str(mg.out[-3:]))
         node_m = sway_node(drv, mg.proc.pid)
@@ -1127,7 +1127,7 @@ def run(rig, kb):
               bool(got) and got[1][0][2] < got[0][0][0], str(got))
         kb.tap("alt+b")
         check("manga: alt+b flips the order to left to right",
-              wait_for(lambda: "blik: reading order: left to right" in mg.out, timeout=5), str(mg.out[-2:]))
+              wait_for(lambda: "blik: manga mode off: left to right" in mg.out, timeout=5), str(mg.out[-2:]))
         check("manga: then Right goes on (playlist-pos 3)", mpress("Right", 3), str(mpos()))
         cm.ok("manga: quit", "quit")
         check("manga: exits", wait_for(lambda: mg.proc.poll() is not None, timeout=5))
@@ -2576,7 +2576,7 @@ def links(rig, kb):
         conf.write_text("")
         code, said = direct(link(pics / name))
         check("links: without named folders nothing is shown, and the notice says where they are named",
-              code == 1 and not desk.shown and len(desk.notes) == 1 and "Settings, Other programs" in desk.notes[0], f"{code} {said} {desk.notes}")
+              code == 1 and not desk.shown and len(desk.notes) == 1 and "Settings, External programs" in desk.notes[0], f"{code} {said} {desk.notes}")
         code, said = direct(link(pics / name))
         check("links: a second refusal within ten seconds shows no second notice", code == 1 and len(desk.notes) == 1, f"{desk.notes}")
         check("links: neither line says what the link said", name not in said and str(pics) not in desk.notes[0], said)

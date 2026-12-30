@@ -226,7 +226,7 @@ pick menu View|Picture
 then chrome picked view_picture
 click menu titles|Tools
 over menu Tools|Compare
-pick menu Tools|Compare on / off
+pick menu Tools|Compare
 then compare on
 key d
 then compare off
@@ -401,18 +401,18 @@ holds {THERE}\saved.toml sort_reverse = true
 holds {THERE}\saved.toml chrome = "minimal"
 title p1.png (4/4)
 key ctrl+,
-type one of your own
+type keyboard shortcuts
 key down
-then at=keys is="none of your own"
+then at=keys is="Default"
 key enter
 then page=keys at=place
 click settings places|file
 then settings editor [keys]
 came OpenWith
 key esc
-then at=keys is="none of your own"
+then at=keys is="Default"
 key esc
-then settings closed, 0 taken back
+then settings closed, 0 discarded
 quit
 """
 PARTS["commands"] = rf"""
@@ -578,7 +578,7 @@ BREAKS = {
     "bin": ("small 60", "small 80"),
     "mouse": ("mouse left 0.5 0.5", "mouse none 0.5 0.5"),
     "views": ("click toolbar filter_videos", "click toolbar filter_pictures"),
-    "menus": ("pick menu Tools|Compare on / off", "over menu Tools|Compare on / off"),
+    "menus": ("pick menu Tools|Compare", "over menu Tools|Compare"),
     "compare": ("click toolbar compare_swap", "over toolbar compare_swap"),
     "collage": ("click toolbar collage_layout_masonry", "over toolbar collage_layout_masonry"),
     "edit": ("key ctrl+c", "key ctrl+shift+c"),

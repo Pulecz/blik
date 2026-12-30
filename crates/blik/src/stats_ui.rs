@@ -35,7 +35,7 @@ impl App {
     /// `stats_report`: read the marked files, else the list, on a worker; the plate when done.
     pub(crate) fn open_stats(&mut self, ctx: &egui::Context) {
         if matches!(self.stats_plate, Some(StatsPlate::Reading { .. })) {
-            self.alert("stats: still reading the files".to_string());
+            self.alert("statistics: still reading the files".to_string());
             return;
         }
         let marked = self.playlist.marked_count() > 0;
@@ -47,7 +47,7 @@ impl App {
             .filter_map(|it| it.source.path().map(PathBuf::from))
             .collect();
         if paths.is_empty() {
-            self.alert("stats: nothing to read (it reads files on disk)".to_string());
+            self.alert("statistics: nothing to read (only files on disk)".to_string());
             return;
         }
         let files = paths.len();
@@ -62,10 +62,10 @@ impl App {
                 }
             });
         if let Err(e) = spawned {
-            self.alert(format!("stats: cannot start: {e}"));
+            self.alert(format!("statistics: cannot start: {e}"));
             return;
         }
-        self.status = Some(format!("stats: reading {files} files"));
+        self.status = Some(format!("statistics: reading {files} files"));
         if self.verbose {
             println!(
                 "blik: stats reading {files} files ({})",
@@ -124,7 +124,7 @@ impl App {
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.stats_plate = None;
-                    self.alert("stats: the reading stopped (its thread ended)".to_string());
+                    self.alert("statistics: reading stopped (its thread ended)".to_string());
                     return;
                 }
             }

@@ -403,25 +403,25 @@ impl App {
         for &(part, rect) in &at.buttons {
             let (name, short, words) = match part {
                 Part::Prev => ("caret-left", "<", "previous"),
-                Part::Back => ("rewind", "<<", "back (Left)"),
+                Part::Back => ("rewind", "<<", "Back (Left)"),
                 Part::Pause if playing => ("pause", "pause", "pause"),
                 Part::Pause => ("play", "play", "play"),
-                Part::Forward => ("fast-forward", ">>", "forward (Right)"),
+                Part::Forward => ("fast-forward", ">>", "Forward (Right)"),
                 Part::Next => ("caret-right", ">", "next"),
                 Part::Speed => (
                     "",
                     speed_said.as_str(),
-                    "speed: the wheel changes it, a click is 1x",
+                    "Speed: the wheel changes it, a click resets it",
                 ),
-                Part::Audio => ("music-note", "aud", "audio tracks"),
+                Part::Audio => ("music-note", "aud", "Audio tracks"),
                 Part::Subs => ("subtitles", "sub", "subtitles"),
-                Part::List => ("list", "list", "the files"),
+                Part::List => ("list", "list", "Files"),
                 Part::More => ("dots-three", "...", "more"),
                 Part::Sound => {
                     let (i, w) = sound_face(s.sound.unwrap_or(SoundClick::Toggle), muted);
                     (i, "sound", w)
                 }
-                Part::Full if full => ("corners-in", "win", "leave fullscreen"),
+                Part::Full if full => ("corners-in", "win", "Leave full screen"),
                 Part::Full => ("corners-out", "full", "fullscreen"),
             };
             let mut face = chrome::face(name, short, icons, icon);

@@ -179,7 +179,7 @@ impl App {
                     .or(shown_dir)
                     .unwrap_or_else(pictures_dir),
                 None,
-                "Open a picture",
+                "Open file",
             ),
             Command::OpenFolder => (
                 Purpose::OpenFolder,
@@ -188,7 +188,7 @@ impl App {
                     .or(shown_dir)
                     .unwrap_or_else(pictures_dir),
                 None,
-                "Open a folder",
+                "Open folder",
             ),
             _ => {
                 let Some(source) = shown else {
@@ -201,7 +201,7 @@ impl App {
                     .or(shown_dir)
                     .unwrap_or_else(pictures_dir);
                 let name = save::default_name(&source.label());
-                (Purpose::Save(source), dir, Some(name), "Save a copy as")
+                (Purpose::Save(source), dir, Some(name), "Save a copy")
             }
         };
         if self.verbose {
@@ -223,10 +223,10 @@ impl App {
             .or(shown.and_then(parent_of))
             .unwrap_or_else(pictures_dir);
         let title = match (copy, ids.len()) {
-            (true, 1) => "Copy to a folder".to_string(),
-            (true, n) => format!("Copy {n} pictures to a folder"),
-            (false, 1) => "Move to a folder".to_string(),
-            (false, n) => format!("Move {n} pictures to a folder"),
+            (true, 1) => "Copy to folder".to_string(),
+            (true, n) => format!("Copy {n} pictures to folder"),
+            (false, 1) => "Move to folder".to_string(),
+            (false, n) => format!("Move {n} pictures to folder"),
         };
         if self.verbose {
             println!("blik: dialog '{title}' in {}", dir.display());
@@ -242,7 +242,7 @@ impl App {
         let dir = has
             .or(self.last_send_dir.clone())
             .unwrap_or_else(pictures_dir);
-        let title = format!("The folder of the key {n}");
+        let title = format!("Folder for key {n}");
         if self.verbose {
             println!("blik: dialog '{title}' in {}", dir.display());
         }

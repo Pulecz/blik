@@ -712,15 +712,19 @@ impl App {
         let own = matches!(look.mode, Mode::Compare | Mode::Collage);
         for &cmd in group {
             let (icon, label) = match cmd {
-                Command::SortNext if self.turned => (Some("sort-descending"), cmd.label()),
-                Command::CompareToggle if own => (Some("x"), "Leave compare".to_string()),
-                Command::CollageToggle if own => (Some("x"), "Leave the collage".to_string()),
-                _ => (cmd.icon(), cmd.label()),
+                Command::SortNext if self.turned => {
+                    (Some("sort-descending"), cmd.phrase().to_string())
+                }
+                Command::CompareToggle if own => (Some("x"), "Close compare".to_string()),
+                Command::CollageToggle if own => (Some("x"), "Close collage".to_string()),
+                _ => (cmd.icon(), cmd.phrase().to_string()),
             };
             // the order and the filter say what they are at
             let says = match cmd {
-                Command::SortNext if grid => Some(self.order_words().to_string()),
-                Command::FilterBar if grid => Some("filter".to_string()),
+                Command::SortNext if grid => Some(blik_core::names::capital(
+                    self.order_words().trim_start_matches("by "),
+                )),
+                Command::FilterBar if grid => Some("Filter".to_string()),
                 _ if own && look.wide => cmd.bar_word().map(String::from),
                 _ => None,
             };
@@ -783,14 +787,14 @@ impl App {
                 self.menu_row(ui, Command::MoveToTarget(n), false, picked);
             }
         };
-        let words = egui::RichText::new("move to").size(style::BODY);
+        let words = egui::RichText::new("Move to").size(style::BODY);
         let button = if icons && glyph("folder").is_some() {
             egui::Button::new((face("folder", "", true, style::LARGE), words))
         } else {
             egui::Button::new(words)
         };
         let (resp, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, rows);
-        resp.on_hover_text("Move the marked pictures, else this one, to a target folder (1 to 9)")
+        resp.on_hover_text("Move the selected pictures, or this one, to a folder (1 to 9)")
             .rect
     }
 
@@ -815,7 +819,7 @@ impl App {
                 );
                 format!("{n}: {name}")
             }
-            Some((n, None)) => format!("{n}: no target"),
+            Some((n, None)) => format!("{n}: no folder"),
             None => cmd.label(),
         }
     }
@@ -824,7 +828,7 @@ impl App {
     pub(crate) fn entry_refused(&self, cmd: Command) -> Option<String> {
         if let Some((n, None)) = self.row_target(cmd) {
             return Some(format!(
-                "no folder yet: right-click one in the folder tree and make it target {n}"
+                "no folder yet: right-click one in the folder tree and choose key {n}"
             ));
         }
         // the row's own words stand beside the reason, its config name is no help there
@@ -957,7 +961,7 @@ impl App {
         let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
         if self.chrome.menu_bar() && !fullscreen {
             self.status = Some(format!(
-                "the menu bar is always shown in the {} mode",
+                "the menu bar is always shown with [ui] chrome = \"{}\"",
                 self.chrome.name()
             ));
             return;
@@ -980,7 +984,7 @@ impl App {
         self.chrome = c;
         self.menu_bar_shown = false;
         self.status = Some(format!(
-            "chrome: {} for this session - [ui] chrome = \"{}\" in the config keeps it",
+            "toolbars: {} for this session - [ui] chrome = \"{}\" in the config keeps it",
             c.name(),
             c.name()
         ));
@@ -1019,7 +1023,7 @@ impl App {
                     }
                     if ask_icon {
                         ui.add_space(8.0);
-                        ui.heading(egui::RichText::new("And which cat?").color(ink));
+                        ui.heading(egui::RichText::new("Application icon").color(ink));
                         ui.add_space(4.0);
                         (cat, cats) = self.cats_row(ui);
                     }
@@ -1036,9 +1040,9 @@ impl App {
                     ok = ui.add(button).clicked();
                     ui.add_space(6.0);
                     ui.label(if ask_icon {
-                        "1 to 7 try one, Enter keeps it. View, Bars and Icon change it later."
+                        "Keys 1 to 7 choose, Enter confirms. Change it later in the menu View, Toolbars and Icon."
                     } else {
-                        "1 to 4 try one, Enter keeps it. View, Bars changes it later."
+                        "Keys 1 to 4 choose, Enter confirms. Change it later in the menu View, Toolbars."
                     });
                 });
             });
@@ -1096,11 +1100,11 @@ impl App {
                 if self.verbose {
                     println!("blik: first-run: chrome {} written", c.name());
                 }
-                let said = format!("chrome: {} - written to {}", c.name(), path.display());
+                let said = format!("toolbars: {} - saved in {}", c.name(), path.display());
                 match icon {
                     None => self.status = Some(said),
                     Some(Ok(icon)) => self.status = Some(format!("{said}; {icon}")),
-                    Some(Err(e)) => self.alert(format!("{said}; the icon was not: {e}")),
+                    Some(Err(e)) => self.alert(format!("{said}; the icon could not be saved: {e}")),
                 }
             }
             Err(e) => {
@@ -1108,7 +1112,7 @@ impl App {
                     println!("blik: first-run: chrome {} not written: {e}", c.name());
                 }
                 self.alert(format!(
-                    "chrome: {} for now - the config could not be written ({e}); asked again next start",
+                    "toolbars: {} for now - the config could not be saved ({e}); blik asks again at the next start",
                     c.name()
                 ));
             }

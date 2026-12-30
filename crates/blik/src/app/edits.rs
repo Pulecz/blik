@@ -86,8 +86,8 @@ pub(crate) enum EditDone {
 
 fn bulk_verb(op: EditOp) -> &'static str {
     match op {
-        EditOp::RotateCW => "Rotate CW",
-        EditOp::RotateCCW => "Rotate CCW",
+        EditOp::RotateCW => "Rotate right",
+        EditOp::RotateCCW => "Rotate left",
         EditOp::Rotate180 => "Rotate 180",
         EditOp::FlipHorizontal => "Flip horizontally",
         EditOp::FlipVertical => "Flip vertically",
@@ -310,7 +310,7 @@ impl App {
         self.status = Some(format!(
             "writing 0/{total} ...{}",
             if rotated {
-                "  (the view rotation is not applied to a marked set)"
+                "  (the rotation on screen is not applied to selected pictures)"
             } else {
                 ""
             }
@@ -363,7 +363,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.alert("the bulk rotate worker stopped".to_string());
+                    self.alert("rotating stopped: its worker ended".to_string());
                     return;
                 }
             }
@@ -386,7 +386,7 @@ impl App {
                 p.lossless + p.reencode + p.unsupported
             ));
             ui.label(format!(
-                "{} lossless, {} need a re-encode at quality {quality} (not MCU-aligned), {} not \
+                "{} lossless, {} need a re-encode at quality {quality} (size not aligned), {} not \
                  written back (format)",
                 p.lossless, p.reencode, p.unsupported
             ));
@@ -405,7 +405,7 @@ impl App {
             self.confirm_bulk(all, ctx);
         } else if cancel || modal.should_close() {
             self.bulk_prompt = None;
-            self.status = Some("bulk rotate / flip cancelled".to_string());
+            self.status = Some("rotating cancelled".to_string());
         }
     }
 

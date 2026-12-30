@@ -52,11 +52,11 @@ impl No {
     pub fn notice(&self) -> &'static str {
         match self {
             No::Unknown => "blik does not know it.",
-            No::Off => "No folder is allowed yet. See Settings, Other programs.",
+            No::Off => "No folder is allowed yet. See Settings, External programs.",
             No::Elsewhere => "It points outside the folders you allow.",
             No::Gone => "The file is not there.",
             No::NoAnswer => "The disk does not answer.",
-            No::Failed(_) => "No file manager took it. See Settings, Other programs.",
+            No::Failed(_) => "No file manager took it. See Settings, External programs.",
             No::Config => "config.toml has an error. Start blik to see it.",
         }
     }

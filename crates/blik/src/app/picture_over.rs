@@ -404,7 +404,10 @@ impl App {
                 painter,
                 overlay.right_bottom() - egui::vec2(style::MARGIN, style::MARGIN),
                 egui::Align2::RIGHT_BOTTOM,
-                format!("{} marked", units::count(marked_count, self.playlist.len())),
+                format!(
+                    "{} selected",
+                    units::count(marked_count, self.playlist.len())
+                ),
                 style::prop(style::BODY),
                 color(self.palette.mark),
                 &self.palette,

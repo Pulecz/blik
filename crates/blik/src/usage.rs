@@ -40,7 +40,7 @@ const OPENS: [(&str, &str); 6] = [
     ),
     (
         "FOLDER",
-        "its pictures and videos, at the one you saw last there",
+        "its pictures and videos, from the one you saw last there",
     ),
     (
         "BOOK.cbz",
@@ -58,7 +58,7 @@ const FLAGS: [(&str, &[Flag]); 6] = [
     (
         "How it opens",
         &[
-            daily("--grid", "start in the grid of small pictures", ""),
+            daily("--grid", "start with the thumbnail grid", ""),
             daily(
                 "-r, --recursive",
                 "a folder with its subfolders",
@@ -110,13 +110,13 @@ const FLAGS: [(&str, &[Flag]); 6] = [
             ),
             daily(
                 "--no-gpu",
-                "draw on the processor, not the graphics card",
+                "software rendering, without the graphics card",
                 "Mesa's lavapipe (package vulkan-swrast): no memory of the card is used, a zoom costs the processor. \
                  `[perf] gpu = false` does it always",
             ),
             daily(
                 "-v, --verbose",
-                "say on stdout what is opened and shown",
+                "verbose: print what is opened and shown",
                 "",
             ),
             daily(
@@ -144,12 +144,12 @@ const FLAGS: [(&str, &[Flag]); 6] = [
             ),
             rare(
                 "--tile-sound=all|focused",
-                "whose sound you hear in the tiles: all, or the one with the frame",
+                "tile sound: from all tiles, or only from the active one",
                 "over `[video] tile_sound`",
             ),
             rare(
                 "--tiles-bar-hidden",
-                "the tiles' bar stays away until the pointer comes to its edge",
+                "hide the tile toolbar until the pointer comes to its edge",
                 "needs `[video] tiles_bar_hide_secs` above 0",
             ),
         ],
@@ -212,7 +212,7 @@ const FLAGS: [(&str, &[Flag]); 6] = [
                 "read a folder ahead as the viewer does",
                 "",
             ),
-            rare("--selftest-thumbs FOLDER [MOST]", "make the small pictures", ""),
+            rare("--selftest-thumbs FOLDER [MOST]", "make the thumbnails", ""),
             rare(
                 "--selftest-collage FOLDER [COUNT]",
                 "two collage pages: time and memory",
@@ -258,88 +258,88 @@ const fn task(
 /// The commands: a line of the short help each family.
 const TASKS: [(&str, &[Task]); 7] = [
     (
-        "copies: smaller, or in another format",
+        "resized copies, or convert to another format",
         &[
             task(
                 "shrink",
                 "-o DIR INPUT...",
-                "smaller copies into DIR",
+                "export resized copies",
                 cli::USAGE,
             ),
             task(
                 "convert",
                 "-o DIR --to FORMAT INPUT...",
-                "copies in another format",
+                "convert to another format",
                 cli::USAGE,
             ),
         ],
     ),
     (
-        "copies: fewer bytes, no metadata, upright, as JPEG XL",
+        "copies: optimized, without metadata, EXIF rotation applied, JPEG XL",
         &[
             task(
                 "optimize",
                 "-o DIR INPUT...",
-                "the same pixels in fewer bytes (JPEG, PNG)",
+                "optimize without loss (JPEG, PNG)",
                 cli::FIX_USAGE,
             ),
             task(
                 "strip",
                 "-o DIR INPUT...",
-                "without metadata, or only without the place",
+                "remove metadata, or only the GPS position",
                 cli::FIX_USAGE,
             ),
             task(
                 "orient",
                 "-o DIR INPUT...",
-                "turned upright",
+                "apply the EXIF rotation",
                 cli::FIX_USAGE,
             ),
             task(
                 "recompress",
                 "-o DIR [--restore] INPUT...",
-                "JPEG to JPEG XL and back, byte for byte",
+                "JPEG to JPEG XL and back without loss, byte for byte",
                 cli::FIX_USAGE,
             ),
         ],
     ),
     (
-        "sort by capture date; nothing moves without --apply",
+        "sort by date taken; nothing moves without --apply",
         &[
             task(
                 "rename",
                 "INPUT...",
-                "names by capture date",
+                "rename by date taken",
                 cli::ORGANIZE_USAGE,
             ),
             task(
                 "datefolders",
                 "INPUT...",
-                "into folders by date",
+                "move into folders by date taken",
                 cli::ORGANIZE_USAGE,
             ),
             task(
                 "fixext",
                 "INPUT...",
-                "the extension that fits what is in the file",
+                "correct wrong file extensions",
                 cli::ORGANIZE_USAGE,
             ),
             task(
                 "rawsplit",
                 "INPUT...",
-                "the RAWs of pairs into RAW/",
+                "move the RAW files of RAW+JPEG pairs into RAW/",
                 cli::ORGANIZE_USAGE,
             ),
             task(
                 "undo",
                 "[LOG]",
-                "take the last of these four back",
+                "undo the last of these four",
                 cli::ORGANIZE_USAGE,
             ),
         ],
     ),
     (
-        "damaged files, what is there, duplicates; only reads",
+        "damaged files, statistics, duplicates; only reads",
         &[
             task(
                 "check",
@@ -350,13 +350,13 @@ const TASKS: [(&str, &[Task]); 7] = [
             task(
                 "stats",
                 "INPUT...",
-                "what is in a folder: formats, dates, cameras",
+                "statistics of a folder: formats, dates, cameras",
                 cli::INSPECT_USAGE,
             ),
             task(
                 "dupes",
                 "INPUT...",
-                "list the same and nearly the same pictures",
+                "find duplicates and similar pictures",
                 cli::INSPECT_USAGE,
             ),
         ],

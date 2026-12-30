@@ -9,12 +9,10 @@ use std::sync::mpsc;
 
 /// What a program gets, in the order of its three words.
 const GETS: [(EditCopy, &str, &str); 3] = [
-    (EditCopy::Off, "the picture", "gets the picture itself"),
-    (EditCopy::Same, "a copy", "gets a copy"),
-    (EditCopy::Png, "a copy as PNG", "gets a copy as PNG"),
+    (EditCopy::Off, words::ORIGINAL, "opens the original file"),
+    (EditCopy::Same, words::COPY, "opens a copy"),
+    (EditCopy::Png, words::PNG_COPY, "opens a PNG copy"),
 ];
-
-const BY_HAND: &str = "Another one, written by hand";
 
 /// Its words are the ones of the settings with a command: a blank between them, quotes around one that has a blank.
 const WORDS: Control = Control::Command("");
@@ -298,7 +296,7 @@ impl Settings {
         let (spot, words) = if new.name.is_empty() {
             (Spot::Name, "The new program needs a name")
         } else {
-            (Spot::Starts, "What the new program starts is missing")
+            (Spot::Starts, "The new program needs a command")
         };
         (self.at, self.follow) = (At::Own(spot), true);
         self.say(words, true);
@@ -323,13 +321,13 @@ impl Settings {
         let menu = self.key_of(Command::OpenWithMenu);
         let mut says_it = String::new();
         if let Some(k) = &first {
-            says_it.push_str(&format!("{k} starts the first. "));
+            says_it.push_str(&format!("{k} starts the first one. "));
         }
         match &menu {
-            Some(k) => says_it.push_str(&format!("{k} shows all of them")),
-            None => says_it.push_str("The menu \"Open with\" shows all of them"),
+            Some(k) => says_it.push_str(&format!("{k} lists all of them")),
+            None => says_it.push_str("The menu \"Open with\" lists all of them"),
         }
-        says_it.push_str(", then the programs this system has for pictures.");
+        says_it.push_str(", followed by the other installed programs that open pictures.");
         sentence(ui, d, &says_it);
         ui.add_space(4.0);
         for (n, p) in self.programs().iter().enumerate() {
@@ -339,7 +337,7 @@ impl Settings {
             return;
         }
         ui.add_space(8.0);
-        let words = "One more program";
+        let words = words::ADD_PROGRAM;
         let across = across(ui);
         let (_, line) = ui.allocate_space(vec2(across.span(), FIELD_H));
         let w = wide(ui, words, style::BODY) + 24.0;
@@ -373,7 +371,7 @@ impl Settings {
                     )
                 );
         let inner = across(ui).span() - 21.0 - 12.0 - 24.0;
-        let hint = "A blank between the words. {path} is the picture.";
+        let hint = "{path} is the picture. Separate arguments with spaces.";
         let words: Vec<&str> = GETS.iter().map(|(_, w, _)| *w).collect();
         let widths: Vec<f32> = words
             .iter()
@@ -411,7 +409,7 @@ impl Settings {
         );
         d.place(ui, Spot::Program(n).name(), top);
         let name = if p.name.is_empty() {
-            "A new program"
+            words::NEW_PROGRAM
         } else {
             &p.name
         };
@@ -437,14 +435,14 @@ impl Settings {
             let at = Rect::from_min_size(pos2(at.left(), y), vec2(LABEL - GAP, FIELD_H));
             d.put(ui, at, words, style::prop(style::BODY), d.dim);
         };
-        label(d, y, "Name");
+        label(d, y, words::NAME);
         let whole = at.width() - LABEL;
         let field = Rect::from_min_size(pos2(x, y), vec2(whole.min(200.0), FIELD_H));
         let y_starts = y + FIELD_H + GAP;
-        label(d, y_starts, "Starts");
+        label(d, y_starts, words::COMMAND);
         let y_hint = y_starts + FIELD_H + 1.0;
         y = y_hint + 17.0 + GAP;
-        label(d, y, "Gets");
+        label(d, y, words::OPENS);
         let hint_at = Rect::from_min_size(pos2(x, y_hint), vec2(whole, 17.0));
         d.put(ui, hint_at, hint, style::prop(style::SUB), d.faint);
         let chosen = GETS.iter().position(|(c, ..)| *c == p.copy).unwrap_or(0);
@@ -461,18 +459,18 @@ impl Settings {
         y += gets_h + GAP;
         let mut left = x;
         for (spot, words, face) in [
-            (Spot::Up, "Up", Face::Plain),
-            (Spot::Down, "Down", Face::Plain),
-            (Spot::Out, "Take it out", Face::Away),
+            (Spot::Up, words::MOVE_UP, Face::Plain),
+            (Spot::Down, words::MOVE_DOWN, Face::Plain),
+            (Spot::Out, words::REMOVE, Face::Away),
         ] {
             let w = wide(ui, words, style::BODY) + 24.0;
             let at = Rect::from_min_size(pos2(left, y), vec2(w, FIELD_H));
             self.own_button(ui, d, at, spot, words, face);
             left += w + GAP;
         }
-        self.own_field(ui, d, field, Spot::Name, "Name".into(), "", false);
+        self.own_field(ui, d, field, Spot::Name, words::NAME.into(), "", false);
         let field = Rect::from_min_size(pos2(x, y_starts), vec2(whole, FIELD_H));
-        let name = "The program and its words".to_string();
+        let name = words::COMMAND.to_string();
         self.own_field(ui, d, field, Spot::Starts, name, "", true);
     }
 
@@ -487,7 +485,7 @@ impl Settings {
             ..Default::default()
         });
         let hand = list_box::Line {
-            name: BY_HAND.to_string(),
+            name: words::OTHER_PROGRAM.to_string(),
             ..Default::default()
         };
         let lines: Vec<_> = found.chain([hand]).collect();
@@ -545,10 +543,10 @@ mod tests {
         assert_eq!(left, ["Gwenview"]);
         assert_eq!(
             s.program_says(0),
-            "Krita: krita {path}, gets the picture itself"
+            "Krita: krita {path}, opens the original file"
         );
         s.gets_by(1).unwrap().unwrap();
-        assert_eq!(s.gets_says(), "gets a copy");
+        assert_eq!(s.gets_says(), "opens a copy");
         assert!(s.gets_to(2).unwrap().is_ok() && s.gets_by(1).is_none());
         s.program_add(0).unwrap().unwrap();
         assert_eq!(names(&s), ["Krita", "Gwenview"]);

@@ -151,8 +151,13 @@ class Window:
         return x + w * across, y + h / 2
 
     def click(self, ptr, name, across=0.5):
-        x, y = self.at(name, across)
-        self.k.move(self.b, ptr, x, y)
+        # a row moves when the one above gets its note late (is that folder there?): the pointer follows until the part stays
+        for _ in range(5):
+            x, y = self.at(name, across)
+            self.k.move(self.b, ptr, x, y)
+            lt.drawing_stopped(self.b, 0.05, 2)
+            if self.at(name, across) == (x, y):
+                break
         n0 = len(self.b.out)
         ptr.click()
         lt.frames_after(self.b, n0, 2, 1)
@@ -270,7 +275,7 @@ def ways(k):
     grey = pixel(k.shot(), 4, 300)
     w.keys("Escape")
     s = w.state()
-    check("ways: a theme shows at once, and Esc asks first", before != grey and s["loud"] == "true" and s["line"].startswith("1 change is not saved. Esc again"),
+    check("ways: a theme shows at once, and Esc asks first", before != grey and s["loud"] == "true" and s["line"].startswith("1 change is not saved. Press Esc again"),
           f"{before} {grey} {s}")
     w.keys("Escape")
     wait_for(lambda: w.state() is None)
@@ -335,11 +340,11 @@ def ways(k):
     said = w.state()["line"]
     w.keys("Return")
     s = w.state()
-    check("ways: the defaults of a page, and the line says what they leave alone", said.startswith("Your keys, folders") and s["unsaved"] == "2", f"{said} {s}")
+    check("ways: the defaults of a page, and the line says what they leave alone", said.startswith("Custom shortcuts, folders") and s["unsaved"] == "2", f"{said} {s}")
     # blik is asked to close
     n0 = len(w.b.out)
     subprocess.run(["swaymsg", "[app_id=blik] kill"], env=k.drv, check=True, capture_output=True)
-    held = wait_for(lambda: "Closing blik again drops them" in (w.state() or {}).get("line", ""), 5)
+    held = wait_for(lambda: "Close blik again to discard them" in (w.state() or {}).get("line", ""), 5)
     check("ways: a close with unsaved changes says so and waits", held and w.b.proc.poll() is None, f"{w.state()} {w.b.out[n0:][-3:]}")
     w.saved()
     now = w.file.read_text()
@@ -365,7 +370,7 @@ def mouse(k):
         for name, across, key, want in (
                 ("control:view.sort_reverse", 0.8, "view.sort_reverse", "on"),
                 ("part1:view.zoom_memory", 0.5, "view.zoom_memory", None),
-                ("part2:view.loupe", 0.5, "view.loupe", "A lens"),
+                ("part2:view.loupe", 0.5, "view.loupe", "Lens"),
         ):
             if name not in w.places():
                 name = next((p for p in w.places() if p.startswith(name.split(":")[0]) and p not in ("part2:view.loupe",)), name)
@@ -377,10 +382,10 @@ def mouse(k):
         n = w.state()["list"]
         w.click(ptr, "line3")
         s = w.state()
-        check("mouse: a list opens at a click and a line of it is picked", n == "0" and (s["at"], s["is"], s["list"]) == ("view.sort", "size", "-"), f"{n} {s}")
+        check("mouse: a list opens at a click and a line of it is picked", n == "0" and (s["at"], s["is"], s["list"]) == ("view.sort", "File size", "-"), f"{n} {s}")
         w.click(ptr, "back:view.sort")
         s = w.state()
-        check("mouse: the arrow gives the default back", s["is"] == "name, 2 before 10" and s["marks"] == "", f"{s}")
+        check("mouse: the arrow gives the default back", s["is"] == "Natural order, 2 before 10" and s["marks"] == "", f"{s}")
         w.click(ptr, "control:view.sort")
         w.click(ptr, "row:view.sort", 0.1)
         check("mouse: a click beside the list closes it alone", w.state() and w.state()["list"] == "-", f"{w.state()}")
@@ -456,10 +461,10 @@ def door(k):
         env["PATH"] = f"{d}:{env['PATH']}"
     w = Window(k, "door", '[keys.viewer]\n"x" = "next"\n', picture(k, "door"), before=editor)
     w.opened()
-    w.type("one of your own")
+    w.type("keyboard shortcuts")
     w.keys("Down")
     s = w.state()
-    check("door: what is behind it is counted", (s["at"], s["is"]) == ("keys", "1 key of your own"), f"{s}")
+    check("door: what is behind it is counted", (s["at"], s["is"]) == ("keys", "1 custom"), f"{s}")
     w.keys("Return", "Up", "Right", "Right")
     s = w.state()
     w.keys("Return")
@@ -475,7 +480,7 @@ def door(k):
     # its count is on the page: one step out
     w.keys("Escape")
     s = w.state()
-    check("door: back from the editor the new count stands there", (s["at"], s["is"]) == ("keys", "2 keys of your own"), f"{s}")
+    check("door: back from the editor the new count stands there", (s["at"], s["is"]) == ("keys", "2 custom"), f"{s}")
     w.keys("Down", "Return", "Up", "Return", "Up", "Right", "Right", "Return")
     s = w.state()
     check("door: with a change not saved it stays shut and says why", s["loud"] == "true" and s["line"].startswith("Save or cancel first") and not said.exists(), f"{s}")
@@ -499,7 +504,7 @@ def colours(k):
     w.keys("Escape")
     own = w.state()
     check("colours: three sliders make one, by keys", s["at"] == "track:0" and own["at"] == "swatch:background" and own["is"] != was and own["unsaved"] == "1"
-          and own["marks"] == ", changed, your own", f"{s} {own}")
+          and own["marks"] == ", changed, custom", f"{s} {own}")
     w.keys("Down")
     w.type("#336699")
     w.keys("Return")
@@ -509,7 +514,7 @@ def colours(k):
     w.type("#12zz")
     w.keys("Return")
     s = w.state()
-    check("colours: a text that is no colour stays with its reason", s["typed"] == "#12zz" and s["loud"] == "true" and "six digits" in s["line"], f"{s}")
+    check("colours: a text that is no colour stays with its reason", s["typed"] == "#12zz" and s["loud"] == "true" and "use a hex colour" in s["line"], f"{s}")
     w.keys("Escape")
     w.to("hex:text")
     w.keys("Return")
@@ -517,7 +522,7 @@ def colours(k):
     w.keys("Return")
     s = w.state()
     k.keep("colours-hard")
-    check("colours: one that is hard to read is said to be, and is the user's choice", s["is"] == "#4a4a52" and s["loud"] == "true" and s["line"].startswith("Hard to read: words stand out"), f"{s}")
+    check("colours: one that is hard to read is said to be, and is the user's choice", s["is"] == "#4a4a52" and s["loud"] == "true" and s["line"].startswith("Text: low contrast"), f"{s}")
     w.keys("Delete")
     s = w.state()
     check("colours: Delete gives the theme's again", s["is"] != "#4a4a52" and s["marks"] == "" and s["unsaved"] == "2", f"{s}")
@@ -544,7 +549,7 @@ def colours(k):
         s = w.state()
         w.keys("Escape")
         s2 = w.state()
-        check("colours: all from the theme, in one press", s["unsaved"] == "3" and (s2["at"], s2["is"]) == ("colors", "none of your own"), f"{s} {s2}")
+        check("colours: all from the theme, in one press", s["unsaved"] == "3" and (s2["at"], s2["is"]) == ("colors", "Default"), f"{s} {s2}")
         w.click(ptr, "button:Cancel")
         wait_for(lambda: w.state() is None)
         check("colours: Cancel takes all of it back", ground(k, w) == own["is"], f"{ground(k, w)}")
@@ -672,7 +677,7 @@ def keys(k):
     s = w.state()
     k.keep("keys-search")
     check("keys: letters look for a command, here with all its keys", s["at"].startswith("chip:viewer:next:") and "x" in s["is"].replace(" and ", ", ").split(", ")
-          and s["search"] == "next picture" and s["marks"] == ", your own", f"{s}")
+          and s["search"] == "next picture" and s["marks"] == ", custom", f"{s}")
     w.keys("Escape")
     s = w.state()
     check("keys: Esc ends the search, the keys stay on the command", s["at"].startswith("chip:viewer:next:") and s["search"] == "", f"{s}")
@@ -689,10 +694,10 @@ def keys(k):
         w.to("plus:viewer:next", "Right")
         w.keys("Return")
         k.kb.tap(key, hold=0)
-        wait_for(lambda: "does not come" in w.state()["line"], 5)
+        wait_for(lambda: "does not reach" in w.state()["line"], 5)
         return w.state()
     waits, s = ask("ctrl+q")
-    check("keys: the next key is the new one, also the one that closes a window", waits["line"] == "Next picture: the key you press now" and waits["loud"] == "true"
+    check("keys: the next key is the new one, also the one that closes a window", waits["line"] == "Next picture: press the new key" and waits["loud"] == "true"
           and s["at"] == "chip:viewer:next:ctrl+q" and w.b.proc.poll() is None, f"{waits} {s}")
     for key, name in (("ctrl+equal", "ctrl+equals"), ("ctrl+x", "ctrl+x"), ("shift+F5", "shift+f5")):
         _, s = ask(key)
@@ -700,7 +705,7 @@ def keys(k):
     s = unsent("ctrl+v")
     w.keys("Escape")
     s2 = w.state()
-    check("keys: one that never comes is said, and Esc leaves all as it was", "ctrl+v does not come" in s["line"] and (s2["at"], s2["unsaved"]) == ("plus:viewer:next", "4"), f"{s} {s2}")
+    check("keys: one that never comes is said, and Esc leaves all as it was", "ctrl+v does not reach blik" in s["line"] and (s2["at"], s2["unsaved"]) == ("plus:viewer:next", "4"), f"{s} {s2}")
     w.to("plus:viewer:next", "Right")
     w.keys("Return")
     k.keep("keys-wait")
@@ -753,7 +758,7 @@ def keys(k):
         w.click(ptr, "again:viewer:prev")
         s2 = w.state()
         w.saved()
-        check("keys: Take it away, and the arrow of the one that lost a key", s["at"] == "plus:viewer:next" and "k" in s2["is"].replace(" and ", ", ").split(", "), f"{s} {s2}")
+        check("keys: Remove, and the arrow of the one that lost a key", s["at"] == "plus:viewer:next" and "k" in s2["is"].replace(" and ", ", ").split(", "), f"{s} {s2}")
     finally:
         ptr.close()
     check("keys: with all taken back the file is what it was, byte for byte", w.file.read_text() == text + '"z" = "last"\n', w.file.read_text())
@@ -777,7 +782,7 @@ def programs(k):
     pic = picture(k, "programs")
     w = Window(k, "programs", text, pic, before=desktop)
     s = w.editor("open_with")
-    check("programs: the editor opens on the first", (s["at"], s["is"]) == ("program:0", f"first: {d}/first {{path}}, gets the picture itself"), f"{s}")
+    check("programs: the editor opens on the first", (s["at"], s["is"]) == ("program:0", f"first: {d}/first {{path}}, opens the original file"), f"{s}")
     w.keys("Down", "Return")
     listed = wait_for(lambda: "line2" in w.places(), 5)
     k.keep("programs-add")
@@ -785,14 +790,14 @@ def programs(k):
     s = w.state()
     w.keys("Return")
     s2 = w.state()
-    check("programs: one more from what the system has, a letter jumps in the list", listed and s["list"] == "1" and (s2["at"], s2["is"]) == ("program:1", f"Beta viewer: {d}/beta {{path}}, gets the picture itself"), f"{s} {s2}")
+    check("programs: one more from what the system has, a letter jumps in the list", listed and s["list"] == "1" and (s2["at"], s2["is"]) == ("program:1", f"Beta viewer: {d}/beta {{path}}, opens the original file"), f"{s} {s2}")
     # the new one is open already
     w.keys("Down", "Down", "Down", "Right")
     s = w.state()
     k.keep("programs-open")
     w.keys("Down", "Return")
     s2 = w.state()
-    check("programs: what it gets, and its place, by keys", (s["at"], s["is"]) == ("gets", "gets a copy") and (s2["at"], s2["unsaved"]) == ("up", "1"), f"{s} {s2}")
+    check("programs: what it gets, and its place, by keys", (s["at"], s["is"]) == ("gets", "opens a copy") and (s2["at"], s2["unsaved"]) == ("up", "1"), f"{s} {s2}")
     w.keys("Escape")
     s = w.state()
     check("programs: it is the first now", s["at"] == "program:0" and s["is"].startswith("Beta viewer"), f"{s}")
@@ -836,7 +841,7 @@ def programs(k):
         w.type("beta")
         w.click(ptr, "down")
         s2 = w.state()
-        check("programs: a name, what it gets and its place, by clicks", s["is"] == "gets the picture itself" and s2["at"] == "down" and w.state()["unsaved"] != "0", f"{s} {s2}")
+        check("programs: a name, what it gets and its place, by clicks", s["is"] == "opens the original file" and s2["at"] == "down" and w.state()["unsaved"] != "0", f"{s} {s2}")
         w.click(ptr, "out")
         w.click(ptr, "program:1")
         w.click(ptr, "out")

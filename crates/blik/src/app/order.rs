@@ -69,6 +69,14 @@ pub(crate) struct SharpRun {
 #[cfg(feature = "wasm")]
 const SHARP_RESORT: Duration = Duration::from_millis(500);
 
+/// "by name" as what was done; the folder's own order is no "by".
+fn sorted_words(words: &str) -> String {
+    match words.starts_with("by ") {
+        true => format!("sorted {words}"),
+        false => words.to_string(),
+    }
+}
+
 impl App {
     /// shift+o (T-164, D-253; T-232, D-280; T-327, D-341 R4): sharpest first, measured by the folder
     /// pass, then by colour (the pass's largest swatch), then by capture time, then the list's own
@@ -84,7 +92,7 @@ impl App {
         if self.sharp_base.is_some() && self.sort_by == OrderPick::Sharpest && !self.show_colours {
             self.sort_by_time(
                 ctx,
-                " (by colour needs the colours plugin: [plugins] wasm, colours)",
+                " (sorting by colour needs the colours plugin: [plugins] wasm, colours)",
             );
             return;
         }
@@ -93,9 +101,9 @@ impl App {
             self.apply_order();
             self.status = Some(match self.sharp_state {
                 blik_core::sharpness::PassState::Running { done, total } => {
-                    format!("order: by colour, measuring {done} / {total} ...")
+                    format!("sorting by colour, measuring {done} / {total} ...")
                 }
-                _ => "order: by colour".into(),
+                _ => "sorted by colour".into(),
             });
             if self.verbose {
                 println!("blik: order by colour");
@@ -110,7 +118,7 @@ impl App {
         {
             self.sort_by_time(
                 ctx,
-                " (sharpest first and by colour need a build with plugins, cargo feature `wasm`)",
+                " (sorting by sharpness and by colour needs a build with plugins, cargo feature `wasm`)",
             );
         }
         #[cfg(feature = "wasm")]
@@ -119,7 +127,7 @@ impl App {
             if !self.show_assess {
                 self.sort_by_time(
                     ctx,
-                    " (sharpest first needs the assess plugin: [plugins] wasm, assess)",
+                    " (sorting by sharpness needs the assess plugin: [plugins] wasm, assess)",
                 );
                 return;
             }
@@ -133,9 +141,9 @@ impl App {
             self.apply_order();
             self.status = Some(match self.sharp_state {
                 PassState::Running { done, total } => {
-                    format!("sharpest first: measuring {done} / {total} ...")
+                    format!("sorting by sharpness, measuring {done} / {total} ...")
                 }
-                _ => "sharpest first".into(),
+                _ => "sorted by sharpness".into(),
             });
             if self.verbose {
                 println!("blik: order sharpest first");
@@ -159,7 +167,7 @@ impl App {
         if self.order_now() == pick && was == turned && pick != OrderPick::List {
             let name = blik_core::palette::order_pick_name(pick);
             let turned = self.turned_words();
-            self.status = Some(format!("order: {name}{turned} already"));
+            self.status = Some(format!("sorted {name}{turned} already"));
             if self.verbose {
                 println!("blik: order {name}{turned} already");
             }
@@ -199,7 +207,11 @@ impl App {
 
     /// The order on the plate, with what is still to be read for it.
     fn say_order(&mut self) {
-        let mut line = format!("order: {}{}", self.order_words(), self.turned_words());
+        let mut line = format!(
+            "{}{}",
+            sorted_words(self.order_words()),
+            self.turned_words()
+        );
         if let Some(run) = &self.facts_run {
             let done = units::count(run.done, run.total);
             line += &format!(", reading {done} / {} ...", run.total);
@@ -284,7 +296,7 @@ impl App {
             self.playlist.reorder(&base);
             self.after_reorder();
         }
-        self.status = Some("order: the list's own".into());
+        self.status = Some("default order".into());
         if self.verbose {
             println!("blik: order list");
         }
@@ -295,7 +307,7 @@ impl App {
     pub(crate) fn sort_by_time(&mut self, ctx: &egui::Context, skipped: &str) {
         if self.cap_pass.is_none() && self.cap_note.is_none() {
             if let Err(e) = self.start_time_pass(ctx) {
-                self.alert(format!("order by time: {e}"));
+                self.alert(format!("sort by date taken: {e}"));
                 return;
             }
         }
@@ -310,10 +322,10 @@ impl App {
             Some(run) => {
                 let (done, total) = run.progress();
                 let done = units::count(done, total);
-                format!("order: by time{turned}, reading {done} / {total} ...{skipped}")
+                format!("sorted by date taken{turned}, reading {done} / {total} ...{skipped}")
             }
             None => format!(
-                "order: by time{turned}{}{skipped}",
+                "sorted by date taken{turned}{}{skipped}",
                 self.cap_note.as_deref().unwrap_or("")
             ),
         });
@@ -349,7 +361,7 @@ impl App {
         let len = self.playlist.len();
         let cursor = self.playlist.cursor();
         let Some((g, _, _)) = blik_core::capture::group_of(&self.group_starts, len, cursor) else {
-            self.alert("time groups: in the time order only (shift+o until \"order: by time\")");
+            self.alert("time groups: only when sorted by date taken (shift+o until \"sorted by date taken\")");
             return;
         };
         let target = if forward {
@@ -473,7 +485,7 @@ impl App {
                 );
             }
             if by_time && !run.quiet {
-                self.status = Some(format!("order: by time{turned}{note}"));
+                self.status = Some(format!("sorted by date taken{turned}{note}"));
             }
             self.cap_note = Some(note);
             return;
@@ -481,7 +493,7 @@ impl App {
         if landed && by_time && !run.quiet {
             let (done, total) = run.progress();
             self.status = Some(format!(
-                "order: by time{turned}, reading {} / {total} ...",
+                "sorted by date taken{turned}, reading {} / {total} ...",
                 units::count(done, total)
             ));
         }
@@ -562,7 +574,7 @@ impl App {
             self.passes_seen = now;
             if self.any_file(|p| !self.cap_times.contains_key(p)) {
                 if let Err(e) = self.start_time_pass(ctx) {
-                    self.alert(format!("order by time: {e}"));
+                    self.alert(format!("sort by date taken: {e}"));
                 }
                 if let Some(run) = &mut self.cap_pass {
                     run.quiet = true;
@@ -789,8 +801,8 @@ impl App {
             run.dirty = false;
         }
         let what = match self.order_now() {
-            OrderPick::Sharpest => format!("sharpest first{}", self.turned_words()),
-            OrderPick::Colour => format!("by colour{}", self.turned_words()),
+            OrderPick::Sharpest => format!("sort by sharpness{}", self.turned_words()),
+            OrderPick::Colour => format!("sort by colour{}", self.turned_words()),
             _ => "sharpness".to_string(),
         };
         if finished {
@@ -847,7 +859,7 @@ impl App {
                 }
                 let line = values[shown].unwrap_or_default();
                 self.status = Some(format!(
-                    "{} below sharp {line:.0} marked ({} marked)",
+                    "{} less sharp than {line:.0} selected ({} selected)",
                     below.len(),
                     self.playlist.marked_count()
                 ));
@@ -897,7 +909,7 @@ impl App {
             self.keep_sharp_pending = true;
             if let PassState::Running { done, total } = self.sharp_state {
                 self.status = Some(format!(
-                    "alt+d: measuring {done} / {total}, the marks follow"
+                    "alt+d: measuring {done} / {total}, then they are selected"
                 ));
             }
             if self.verbose {
@@ -935,7 +947,7 @@ impl App {
                     "alt+d: no near duplicates in the list".to_string()
                 } else {
                     format!(
-                        "{} near duplicates marked, the sharpest of {} groups kept ({} marked)",
+                        "{} near duplicates selected, the sharpest of {} groups kept ({} selected)",
                         kept.marks.len(),
                         kept.groups,
                         self.playlist.marked_count()

@@ -356,7 +356,7 @@ def route_a(rig, kb, env):
     got = r.typed("compare")
     check(f"A7 'compare': compare on / off first ({got})", bool(got) and got[3] == "compare" and int(got[1]) == 10)  # T-331 added a, shift+a, ctrl+tab
     r.key("Down")
-    ok = r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")
+    ok = r.said("Return", r"^blik: alert compare_swap: compare is closed \(d opens it\)$")
     check("A7 Down, Enter: compare_swap's reason on the plate", bool(ok), r.b.out[-3:])
     r.settle()
     check("A7 ctrl+p opens it too", bool(r.said("ctrl+p", r"^blik: palette opens in viewer")), r.b.out[-3:])
@@ -632,7 +632,7 @@ def route_h165(rig, kb, env):
     check("H165 palette 1. : opens it", bool(r.said("shift+semicolon", r"^blik: palette opens in viewer")), r.b.out[-3:])
     got = r.typed("swap the panes")
     check(f"H165 palette 2. 'swap the panes': compare_swap on top ({got})", bool(got) and got[3] == "compare_swap")
-    ok = r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")
+    ok = r.said("Return", r"^blik: alert compare_swap: compare is closed \(d opens it\)$")
     check("H165 palette 3. Enter: the faint row's reason", bool(ok), r.b.out[-3:])
     r.settle()
     check("H165 palette 4. q quits", bool(r.quit()), r.b.err[-3:])
@@ -764,7 +764,7 @@ def route_b(rig, kb, env):
     r.typed("compare")
     r.key("Down")
     check("B 'compare', Down, Enter: compare_swap's reason",
-          bool(r.said("Return", r"^blik: alert compare_swap: compare is off \(d opens it\)$")), r.b.out[-3:])
+          bool(r.said("Return", r"^blik: alert compare_swap: compare is closed \(d opens it\)$")), r.b.out[-3:])
     r.settle()
     r.said("shift+semicolon", r"^blik: palette opens in grid")
     r.typed("2")  # alt+f's filter shows 2 of the 5
@@ -1513,7 +1513,7 @@ def route_h168_bar(rig, kb, ptr, env, order, tag):
                 want = "blik: tiles: every tile paused" if pauses % 2 else "blik: tiles: every tile playing"
             else:
                 want = {"centre": "blik: tiles layout centre", "best": "blik: tiles layout best",
-                        "grid": "blik: tiles layout grid", "sound": "blik: tile sound: every tile",
+                        "grid": "blik: tiles layout grid", "sound": "blik: tile sound: all tiles",
                         "grow": "blik: tiles size share", "shrink": "blik: tiles size "}[name]
             ok = mouse.bar_click(name) and wait_for(
                 lambda n0=n0, want=want: any(x.startswith(want) for x in w.out[n0:]), 3)
@@ -2180,7 +2180,7 @@ def route_h195(rig, kb, ptr, env, order, tag):
                 for ch in "tiles bar top":
                     kb.tap("space" if ch == " " else ch)
                 kb.tap("Return")
-                moved = said("blik: tiles bar: at the top", n0)
+                moved = said("blik: tile toolbar: at the top", n0)
                 n1 = len(w.out)
                 mouse.move(800, 4)
                 check(f"H195 {tag} top: the palette's line moves the bar, the top edge has it",
@@ -2382,7 +2382,7 @@ def route_h187(rig, kb, ptr, env, order, tag):
                 ok, why = said(n0, rf"blik: loupe {step} at .*#[0-9a-f]{{6}}"), b.out[-3:]
             elif step == "off":
                 key("shift+z")
-                ok, why = said(n0, r"blik: loupe off"), b.out[-3:]
+                ok, why = said(n0, r"blik: magnifying lens off"), b.out[-3:]
             else:
                 key("q")
                 ok, why = wait_for(lambda: b.proc.poll() is not None, 5), b.out[-3:]
@@ -2453,7 +2453,7 @@ def route_h189(rig, kb, ptr, env, order, tag):
                 key("Escape")
             elif step == "formats":
                 key("alt+x")
-                ok = said(n0, r"blik: list Copy in another format: ")
+                ok = said(n0, r"blik: list Convert to: ")
                 key("Escape")
             elif step == "names":
                 key("F2")

@@ -341,7 +341,7 @@ impl App {
         self.status = Some(format!(
             "{op} 0/{total} ...{}",
             if rotated {
-                "  (the view rotation is not applied - alt+r fixes the file)"
+                "  (the rotation on screen is not applied - alt+r rotates the file)"
             } else {
                 ""
             }
@@ -689,8 +689,8 @@ impl App {
         let mut submit = false;
         let modal = style::modal(ctx, self.ui_id("shrink_prompt"), |ui| {
             ui.heading(format!(
-                "Shrink {n} image{} into the export folder",
-                if n == 1 { "" } else { "s" }
+                "Export {n} resized cop{}",
+                if n == 1 { "y" } else { "ies" }
             ));
             ui.label("Long edge in pixels (2048), or fit inside W x H (1920x1080):");
             let out = egui::TextEdit::singleline(&mut prompt.text)
@@ -707,7 +707,7 @@ impl App {
             if let Some(e) = &prompt.error {
                 ui.colored_label(style::PROMPT_ERROR, e);
             }
-            ui.label("Enter = shrink   Esc = cancel");
+            ui.label("Enter = export   Esc = cancel");
         });
         if modal.should_close() {
             done = true;
@@ -729,7 +729,7 @@ impl App {
                 }
             }
         } else if done {
-            self.status = Some("shrink cancelled".to_string());
+            self.status = Some("export cancelled".to_string());
         }
         if !done {
             self.shrink_prompt = Some(prompt);
@@ -1067,7 +1067,7 @@ impl App {
         };
         let list = ListBox {
             id: self.ui_id("convert_chooser"),
-            title: "Copy in another format",
+            title: "Convert to",
             lines: &lines,
             on,
             names_w: Some(120.0),

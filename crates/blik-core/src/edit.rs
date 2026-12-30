@@ -514,8 +514,8 @@ fn open_png(path: &Path) -> Result<(image::DynamicImage, Orient), String> {
 
 fn op_word(op: EditOp) -> &'static str {
     match op {
-        EditOp::RotateCW => "rotated CW",
-        EditOp::RotateCCW => "rotated CCW",
+        EditOp::RotateCW => "rotated right",
+        EditOp::RotateCCW => "rotated left",
         EditOp::Rotate180 => "rotated 180",
         EditOp::FlipHorizontal => "flipped horizontally",
         EditOp::FlipVertical => "flipped vertically",
@@ -525,8 +525,8 @@ fn op_word(op: EditOp) -> &'static str {
 #[cfg(feature = "turbo")]
 fn op_verb(op: EditOp) -> &'static str {
     match op {
-        EditOp::RotateCW => "rotate CW",
-        EditOp::RotateCCW => "rotate CCW",
+        EditOp::RotateCW => "rotate right",
+        EditOp::RotateCCW => "rotate left",
         EditOp::Rotate180 => "rotate 180",
         EditOp::FlipHorizontal => "flip horizontally",
         EditOp::FlipVertical => "flip vertically",
@@ -1211,7 +1211,7 @@ mod tests {
             0,
             &EditOptions::new(false),
         ));
-        assert!(msg.contains("rotated CW"), "{msg}");
+        assert!(msg.contains("rotated right"), "{msg}");
         let rotated = image::open(&path).unwrap().to_rgb8();
         assert_eq!(rotated.dimensions(), (20, 30), "90 degrees swaps axes");
         done(write_transform(
@@ -1915,7 +1915,7 @@ mod tests {
             );
             assert!(r
                 .line(EditOp::RotateCW)
-                .starts_with("rotated CW 2: 2 lossless, 0 re-encoded, 2 skipped"));
+                .starts_with("rotated right 2: 2 lossless, 0 re-encoded, 2 skipped"));
 
             let lossy = write_bulk(
                 &as_they_are(&paths[1..2]),

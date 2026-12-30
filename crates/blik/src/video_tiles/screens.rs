@@ -297,7 +297,7 @@ impl App {
             let c = clip
                 .and_then(|i| s.list.get(k)?.get(i).cloned().map(|c| (i, c)))
                 .ok_or_else(|| {
-                    "clip pick: the focused tile is none of the screen's clips".to_string()
+                    "clip pick: the active tile is none of the screen's clips".to_string()
                 })?;
             clip_screens::Pick::Tile {
                 tile: c.0 + 1,
@@ -362,7 +362,7 @@ impl App {
             }
         }
         self.status = Some(format!(
-            "screen {k} of {m}: PageDown / PageUp the next / previous screen, Tab the focus"
+            "screen {k} of {m}: PageDown / PageUp the next / previous screen, Tab the next tile"
         ));
     }
 }

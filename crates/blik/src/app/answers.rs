@@ -84,7 +84,7 @@ impl App {
         let name = cmd.name();
         let of_tree = name.starts_with("tree_") || matches!(cmd, Command::SetTarget(_));
         if of_tree && !self.tree.open {
-            return Some("the folder tree is off".to_string());
+            return Some("the folder tree is hidden".to_string());
         }
         if self.playlist.is_empty() && !self.tiles_on() && !of_tree {
             return Some("no picture here".to_string());
@@ -93,9 +93,9 @@ impl App {
             return None;
         };
         if name.starts_with("grid_") && self.mode != Mode::Grid {
-            return Some("in the grid only".to_string());
+            return Some("only in the grid".to_string());
         }
-        if cmd.group() == "view" {
+        if cmd.group() == "View" {
             let not = if self.tiles_on() {
                 "not in the tiles"
             } else if self.collage_on() {
@@ -114,11 +114,11 @@ impl App {
             Command::ScrollTop if !long => "the first one already",
             Command::ScrollBottom if !long => "the last one already",
             Command::ScaleCycleNext | Command::ScaleCyclePrev => match self.view.mode {
-                ScaleMode::Fit => "scale: fit",
-                ScaleMode::Fill => "scale: fill",
-                ScaleMode::Actual => "scale: 100 %",
-                ScaleMode::Width => "scale: the width",
-                ScaleMode::Height => "scale: the height",
+                ScaleMode::Fit => "zoom: fit to window",
+                ScaleMode::Fill => "zoom: fill window",
+                ScaleMode::Actual => "zoom: actual size",
+                ScaleMode::Width => "zoom: fit width",
+                ScaleMode::Height => "zoom: fit height",
             },
             _ => words,
         };

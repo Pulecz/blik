@@ -141,7 +141,7 @@ impl App {
     /// A bulk write is on the files another edit would write.
     pub(crate) fn bulk_busy(&mut self) -> bool {
         if self.bulk.is_some() {
-            self.alert("a bulk rotate / flip is still running".to_string());
+            self.alert("rotating or flipping is still running".to_string());
         }
         self.bulk.is_some()
     }
@@ -179,7 +179,7 @@ impl App {
                 self.quit_now(ctx);
             }
             Err(e) => {
-                self.alert(format!("cannot save targets: {e}"));
+                self.alert(format!("cannot save the folders for keys 1 to 9: {e}"));
                 self.exit_dialog = false;
             }
         }
@@ -195,17 +195,17 @@ impl App {
         let mut stay = false;
         let targets = self.targets.clone();
         let modal = style::modal(ctx, self.ui_id("exit_prompt"), |ui| {
-            ui.heading("Cull targets changed this session");
+            ui.heading("Save the changed folders for keys 1 to 9?");
             for (i, t) in targets.iter().enumerate() {
                 if let Some(p) = t {
                     ui.monospace(format!("{} = {}", i + 1, p.display()));
                 }
             }
-            ui.label("s = save to the state file    f = forget    Esc = stay");
+            ui.label("s = save    f = don't save    Esc = cancel");
             ui.horizontal(|ui| {
                 save |= ui.button("Save").clicked();
-                forget |= ui.button("Forget").clicked();
-                stay |= ui.button("Stay").clicked();
+                forget |= ui.button("Don't save").clicked();
+                stay |= ui.button("Cancel").clicked();
             });
         });
         if save {

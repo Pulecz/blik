@@ -977,9 +977,11 @@ pub fn gui_fix_op(name: &str) -> Option<Op> {
 /// the copies go and that u deletes them; Enter runs it.
 pub fn confirm_line(op: &Op, files: usize, dest: &str) -> String {
     let what = match op {
-        Op::Optimize { .. } => "smaller copies, same pixels",
+        Op::Optimize { .. } => "optimized copies (lossless)",
         Op::Strip { .. } => "copies without metadata (the ICC profile kept)",
-        Op::Orient { .. } => "copies turned upright (lossless; an unaligned JPEG skipped)",
+        Op::Orient { .. } => {
+            "copies with EXIF rotation applied (lossless; an unaligned JPEG skipped)"
+        }
         Op::Recompress { .. } => "JPEG XL copies holding each JPEG's exact bytes",
         Op::Shrink { .. } | Op::Convert => "copies",
     };

@@ -390,7 +390,7 @@ impl Settings {
         let r = r.shrink2(vec2(16.0, (HEAD - FIELD_H) / 2.0));
         let search_w = if d.narrow { 200.0 } else { 290.0 };
         let (_, search) = r.split_left_right_at_x((r.right() - search_w).max(r.left()));
-        let words = "Only what I changed";
+        let words = words::MODIFIED_ONLY;
         let only_w = wide(ui, words, style::BODY) + 24.0;
         let only = Rect::from_min_size(
             pos2(search.left() - 12.0 - only_w, r.top()),
@@ -411,13 +411,13 @@ impl Settings {
             d.place(ui, "only", only);
         }
         let mut text = self.search.clone();
+        let what = match self.own.door {
+            Some(Door::Keys) => words::SEARCH_KEYS,
+            _ => words::SEARCH,
+        };
         let field = Field {
-            name: match self.own.door {
-                Some(Door::Keys) => "Search all keys",
-                _ => "Search all settings",
-            }
-            .to_string(),
-            empty: "Search: any letter begins",
+            name: what.to_string(),
+            empty: what,
             font: style::prop(style::BODY),
             align: Align2::LEFT_CENTER,
             bad: false,
@@ -496,15 +496,17 @@ impl Settings {
             if groups.is_empty() {
                 let words = match self.search.trim() {
                     "" => "Every setting is at its default.".to_string(),
-                    typed => format!(
-                        "No setting has \"{typed}\" in its name, its sentence or its choices. Esc shows the pages again."
-                    ),
+                    typed => format!("No setting found for \"{typed}\". Esc clears the search."),
                 };
                 ui.add_space(28.0);
                 let width = across.span() - 40.0;
-                let galley = ui.painter().layout(words, style::prop(style::BODY), d.dim, width);
-                let (at, _) = ui.allocate_exact_size(vec2(across.span(), galley.size().y), Sense::hover());
-                ui.painter().galley(pos2(across.min + 20.0, at.top()), galley, d.dim);
+                let galley = ui
+                    .painter()
+                    .layout(words, style::prop(style::BODY), d.dim, width);
+                let (at, _) =
+                    ui.allocate_exact_size(vec2(across.span(), galley.size().y), Sense::hover());
+                ui.painter()
+                    .galley(pos2(across.min + 20.0, at.top()), galley, d.dim);
             }
             let mut first = true;
             for (head, rows) in &groups {
@@ -519,7 +521,11 @@ impl Settings {
                     if self.follow && self.at == At::Row(row.key) {
                         // the first one with its heading
                         let sight = at.with_min_y(at.top() - if first { 40.0 } else { GAP });
-                        ui.scroll_to_rect_animation(sight.with_max_y(at.bottom() + GAP), None, egui::style::ScrollAnimation::none());
+                        ui.scroll_to_rect_animation(
+                            sight.with_max_y(at.bottom() + GAP),
+                            None,
+                            egui::style::ScrollAnimation::none(),
+                        );
                     }
                     first = false;
                     if ui.is_rect_visible(at) {
@@ -575,7 +581,7 @@ impl Settings {
         let end = d.put(ui, name, row.name, style::prop(style::BODY), d.text);
         if row.next_start {
             let at = name.with_min_x((end + 10.0).min(name.right()));
-            d.put(ui, at, "next start", style::prop(style::SMALL), d.dim);
+            d.put(ui, at, words::RESTART, style::prop(style::SMALL), d.dim);
         }
         let below = name.translate(vec2(0.0, 17.0));
         d.put(ui, below, row.says, style::prop(style::SUB), d.faint);
@@ -902,15 +908,15 @@ impl Settings {
         let high = 30.0;
         let buttons = r.with_min_y(r.bottom() - high);
         let page = if self.over_all() {
-            "Defaults of those found"
+            words::RESET_FOUND
         } else {
-            "Defaults of this page"
+            words::RESET_PAGE
         };
         let mut left = buttons.left();
         let mut right = buttons.right();
         for (button, words, face) in [
             (Button::PageDefaults, page, Face::Plain),
-            (Button::AllDefaults, "All defaults", Face::Plain),
+            (Button::AllDefaults, words::RESET_ALL, Face::Plain),
             (Button::Save, "Save", Face::Main),
             (Button::Cancel, "Cancel", Face::Plain),
         ] {

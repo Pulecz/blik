@@ -161,8 +161,8 @@ impl Zoom {
     /// What has that size.
     pub fn what(&self) -> &'static str {
         match self.lines {
-            true => "lines",
-            false => "cells",
+            true => "row height",
+            false => "thumbnails",
         }
     }
 
@@ -646,7 +646,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         line(
             full.right_bottom() + egui::vec2(-10.0, -10.0),
             egui::Align2::RIGHT_BOTTOM,
-            &format!("{} marked", blik_core::units::count(marked, n)),
+            &format!("{} selected", blik_core::units::count(marked, n)),
             color(app.palette.mark),
         );
     }
@@ -654,7 +654,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         line(
             full.center_top() + egui::vec2(0.0, 12.0),
             egui::Align2::CENTER_TOP,
-            "CULL ARMED",
+            "KEYS 1-9 ON",
             color(app.palette.armed),
         );
     }

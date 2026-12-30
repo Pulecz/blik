@@ -446,9 +446,9 @@ fn spread(values: &[f64]) -> Option<(f64, f64, f64)> {
 /// The stats plate's heading (T-339): how many files, and whether they are the marked or the list.
 pub fn plate_heading(files: usize, marked: bool) -> String {
     format!(
-        "Stats - {files} file{} ({})",
+        "Statistics - {files} file{} ({})",
         if files == 1 { "" } else { "s" },
-        if marked { "the marked" } else { "the list" }
+        if marked { "selected" } else { "the whole list" }
     )
 }
 
@@ -485,8 +485,11 @@ mod tests {
 
     #[test]
     fn the_plate_heading_names_the_count_and_the_source() {
-        assert_eq!(plate_heading(1, true), "Stats - 1 file (the marked)");
-        assert_eq!(plate_heading(12, false), "Stats - 12 files (the list)");
+        assert_eq!(plate_heading(1, true), "Statistics - 1 file (selected)");
+        assert_eq!(
+            plate_heading(12, false),
+            "Statistics - 12 files (the whole list)"
+        );
     }
     use crate::encode::{encode, Format, Meta, Settings};
 

@@ -226,7 +226,7 @@ impl App {
             Command::BrightnessUp => self.tone_by(tone::STEP, 0),
             Command::ToneReset => {
                 self.tone_reset();
-                self.status = Some("brightness and contrast: as the file is".to_string());
+                self.status = Some("brightness and contrast reset".to_string());
             }
             Command::WriteRotateCW => self.write_edit(EditOp::RotateCW, ctx),
             Command::WriteRotateCCW => self.write_edit(EditOp::RotateCCW, ctx),
@@ -337,7 +337,7 @@ impl App {
             Command::GridLarger | Command::GridSmaller => self.grid_cell_size(cmd, ctx),
             Command::Trash | Command::DeletePermanent => self.delete_command(cmd, ctx),
             Command::Undo | Command::Redo if self.bulk.is_some() => {
-                self.alert("a bulk rotate / flip is still running".to_string())
+                self.alert("rotating or flipping is still running".to_string())
             }
             Command::Undo | Command::Redo if self.disk_busy() => {}
             Command::Undo => self.undo(ctx),
@@ -452,7 +452,7 @@ impl App {
         let on = !self.slide_order.shuffle;
         self.slide_order.set_shuffle(on);
         self.status = Some(if on {
-            "slideshow shuffled (each picture once a round)".to_string()
+            "slideshow in random order (each picture once)".to_string()
         } else {
             "slideshow in order".to_string()
         });
@@ -509,9 +509,9 @@ impl App {
         };
         self.status = Some(
             match self.filter {
-                Filter::Auto => "filter: auto (smooth up to 200%, sharp pixels above)",
-                Filter::Nearest => "filter: nearest (sharp pixels)",
-                Filter::Linear => "filter: linear (smooth)",
+                Filter::Auto => "scaling: automatic (smooth up to 200 %, sharp pixels above)",
+                Filter::Nearest => "scaling: nearest (sharp pixels)",
+                Filter::Linear => "scaling: linear (smooth)",
             }
             .to_string(),
         );
@@ -615,7 +615,7 @@ impl App {
         self.grid_keep_place();
         self.grid_names.on = !self.grid_names.on;
         let how = if self.grid_names.on { "on" } else { "off" };
-        self.status = Some(format!("names {how}"));
+        self.status = Some(format!("file names {how}"));
     }
 
     /// The grid's cells a step larger or smaller.
@@ -674,9 +674,9 @@ impl App {
     fn cull_arm_toggle(&mut self) {
         self.cull_armed = !self.cull_armed;
         self.status = Some(if self.cull_armed {
-            "CULL ARMED - 1-9 move, c locks".to_string()
+            "keys 1 to 9 on: they move to their folders - c turns them off".to_string()
         } else {
-            "cull locked".to_string()
+            "keys 1 to 9 off".to_string()
         });
     }
 
@@ -684,7 +684,7 @@ impl App {
     fn mark_toggle(&mut self) {
         if let Some(id) = self.playlist.current_id() {
             self.playlist.mark_toggle(id);
-            self.status = Some(format!("{} marked", self.playlist.marked_count()));
+            self.status = Some(format!("{} selected", self.playlist.marked_count()));
             if self.verbose {
                 println!("blik: marked {}", self.playlist.marked_count());
             }
@@ -694,7 +694,7 @@ impl App {
     /// No picture marked any more.
     fn marks_clear(&mut self) {
         self.playlist.clear_marks();
-        self.status = Some("marks cleared".to_string());
+        self.status = Some("nothing selected".to_string());
         if self.verbose {
             println!("blik: marked 0");
         }
@@ -706,9 +706,9 @@ impl App {
         let n = self.playlist.marked_count();
         let hidden = self.list_filter.hidden();
         self.status = Some(if hidden > 0 {
-            format!("{n} marked (inverted; the {hidden} the filter hides keep theirs)")
+            format!("{n} selected (inverted; {hidden} hidden by the filter are unchanged)")
         } else {
-            format!("{n} marked (inverted)")
+            format!("{n} selected (inverted)")
         });
         if self.verbose {
             println!("blik: marked {n} (inverted)");
@@ -727,9 +727,9 @@ impl App {
     fn tree_counts_toggle(&mut self) {
         self.tree.counts_on = !self.tree.counts_on;
         self.status = Some(if self.tree.counts_on {
-            "folder counts on".to_string()
+            "file counts on".to_string()
         } else {
-            "folder counts off".to_string()
+            "file counts off".to_string()
         });
     }
 
@@ -738,12 +738,14 @@ impl App {
         match self.mark_range_shown() {
             Some(added) => {
                 let n = self.playlist.marked_count();
-                self.status = Some(format!("{n} marked ({added} added by the range)"));
+                self.status = Some(format!("{n} selected ({added} added by the range)"));
                 if self.verbose {
                     println!("blik: marked {n} (range +{added})");
                 }
             }
-            None => self.alert("mark a range: mark a picture first (m), then go to the other end"),
+            None => {
+                self.alert("select a range: select a picture first (m), then go to the other end")
+            }
         }
     }
 
@@ -802,7 +804,7 @@ impl App {
         match self.open_with.get(usize::from(n) - 1).cloned() {
             Some(entry) => self.open_with_entry(&entry, ctx),
             None => self.alert(format!(
-                "open_with_{n}: no [open_with] entry {n} in the config (o lists the apps)"
+                "open with program {n}: there is no program {n} (o lists them)"
             )),
         }
     }

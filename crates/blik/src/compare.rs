@@ -77,7 +77,7 @@ impl App {
             return;
         }
         if self.mode != Mode::Viewer {
-            self.alert("compare works in the viewer (Enter)".to_string());
+            self.alert("compare: only in the picture view (Enter)".to_string());
             return;
         }
         let len = self.playlist.len();
@@ -101,7 +101,10 @@ impl App {
             self.go(i);
         }
         self.refocus();
-        self.status = Some("compare:  hold b: the other picture in the same place   x swaps   z same pixel   ? all keys".to_string());
+        self.status = Some(
+            "compare:  hold b: the other picture   x swaps   z same scale   ? all shortcuts"
+                .to_string(),
+        );
         if self.verbose {
             println!("blik: compare on");
         }
@@ -132,8 +135,8 @@ impl App {
         self.playlist.go(1);
         self.on_current_changed();
         self.status = Some(format!(
-            "compare pairs:  pair 1 of {}, next / prev move both   hold b: the other picture in the same \
-             place   x swaps   ? all keys",
+            "compare pairs:  pair 1 of {}, next / prev move both   hold b: the other picture   \
+             x swaps   ? all shortcuts",
             len / 2
         ));
         if self.verbose {
@@ -229,7 +232,7 @@ impl App {
             return;
         };
         let Some(c) = self.compare.as_mut() else {
-            self.alert(format!("{}: compare is off (d opens it)", cmd.name()));
+            self.alert(format!("{}: compare is closed (d opens it)", cmd.name()));
             return;
         };
         match cmd {
@@ -264,22 +267,25 @@ impl App {
             }
             // the key loop recorded the held key (compare_blink)
             Command::CompareBlink if self.compare_blink.is_some() => {}
-            Command::CompareBlink => self.alert("compare_blink: only while its key is held down"),
+            Command::CompareBlink => {
+                self.alert("the other picture shows while the key is held down")
+            }
             Command::CompareFlip => {
                 c.split = Some(self.compare_split.flipped());
             }
             Command::CompareLink => {
                 c.linked = !c.linked;
                 self.status = Some(if c.linked {
-                    format!("compare linked ({})", c.link.label())
+                    format!("compare: zoom synchronized ({})", c.link.label())
                 } else {
-                    "compare unlinked: the reference keeps its view (x to move it)".to_string()
+                    "compare: zoom not synchronized, the reference stays as it is (x swaps them)"
+                        .to_string()
                 });
             }
             Command::CompareLinkMode => {
                 c.link = c.link.toggled();
                 c.linked = true;
-                self.status = Some(format!("compare linked ({})", c.link.label()));
+                self.status = Some(format!("compare: zoom synchronized ({})", c.link.label()));
             }
             Command::ComparePin | Command::CompareUnpin | Command::CompareNextPane if c.pairs => {
                 self.alert("compare pairs show two panes (x swaps them)".to_string());
@@ -337,7 +343,7 @@ impl App {
     fn compare_said(&mut self, n: usize) {
         let slot = self.compare.as_ref().map_or(0, |c| c.slots[0]);
         self.status = Some(format!(
-            "compare: {n} panes, the active one is pane {} (a adds, shift+a drops, ctrl+tab \
+            "compare: {n} panes, the active one is pane {} (a pins, shift+a closes, ctrl+tab \
              the next)",
             slot + 1
         ));

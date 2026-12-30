@@ -1067,7 +1067,7 @@ def run(rig, kb):
         palette()
         got = type_in("compare swap")
         check(f"'compare swap' finds its row while compare is off ({got})", bool(got) and got[4] == "compare_swap")
-        closed_by("Return", "blik: alert compare_swap: compare is off (d opens it)",
+        closed_by("Return", "blik: alert compare_swap: compare is closed (d opens it)",
                   "a blocked row's Enter: its reason on the plate (D-333)")
         palette()
         got = type_in("3")

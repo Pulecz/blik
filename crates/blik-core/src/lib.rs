@@ -56,6 +56,7 @@ pub mod lut;
 mod manual;
 pub mod module;
 pub mod mosaic;
+pub mod names;
 pub mod open_with;
 pub mod organize;
 pub mod os;

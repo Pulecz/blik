@@ -451,7 +451,7 @@ def keys_part(rig, kb, ptr):
         tap("ctrl+m")
         check("Ctrl+M marks the video", wait_for(lambda: len(b.lines("blik: marked ")) > n, 3), b.out[-2:])
         line = differ(before, pixels_until(drv, status_box, lambda g: differ(before, g) > 1.0, 0.9))
-        check("its \"1 marked\" line draws over the video", line > 1.0, f"{line:.1f}")
+        check("its \"1 selected\" line draws over the video", line > 1.0, f"{line:.1f}")
         ipc.cmd("set_property", "pause", False)
         tap("ctrl+m")
         # the right click goes to mpv as MBTN_RIGHT (D-337, normal mode follows mpv): mpv 0.42 opens its context
@@ -2482,7 +2482,7 @@ def tiles_part(rig, kb, ptr):
             n1 = len(b.out)
             tap(b, "Return")
             return wait_for(lambda: line in b.out[n1:], 3), n1
-        said, n_all = sound_to("tile sound every", "blik: tile sound: every tile (this session) (tile_sound_all)")
+        said, n_all = sound_to("tile sound every", "blik: tile sound: all tiles (this session) (tile_sound_all)")
         heard = []
         for k in range(2, 7):
             tap(b, "Tab")
@@ -2496,7 +2496,7 @@ def tiles_part(rig, kb, ptr):
               f"(tiles 2-6 {heard})", bool(said) and heard == [False] * 5 and not set_by_tab,
               (said, heard, set_by_tab))
         said, n1 = sound_to("tile sound focused",
-                            "blik: tile sound: the focused tile only (this session) (tile_sound_focused)")
+                            "blik: tile sound: active tile only (this session) (tile_sound_focused)")
         again = wait_for(lambda: "blik: tile 1 sound" in b.out[n1:], 2)
         check("`tile sound focused` + Enter: the sound follows the focus again (tile 1's sound line)",
               bool(said) and bool(again) and ipc.get("mute") is False, (said, again, ipc.get("mute")))
@@ -7503,7 +7503,7 @@ def baredge_part(rig, kb, ptr):
             wander(0.1)
             n0 = len(w.out)
             ipcs[0].cmd("blik", f"tiles_bar_{edge}")
-            line = f'tiles bar: {words[edge]} (this session; tiles_bar = "{edge}" in [video] keeps it)'
+            line = f'tile toolbar: {words[edge]} (this session; tiles_bar = "{edge}" in [video] keeps it)'
             told = wait_for(lambda: any(line in o for o in w.out[n0:]), 3)
             stands = wait_for(lambda: placed() and all(inside[edge](r) for r in placed().values())
                               and all(clear[edge](r) for r in tile_rects(w)[2]), 3)
@@ -8899,7 +8899,7 @@ def single_part(rig, kb, ptr):
         ptr.click("right")
         wait_for(lambda: places(n0), 2)
         got = list(places(n0))
-        want = ["Next", "Previous", "Mark", "Move to", "Copy to", "Video tools...", "Open with...", "Information", "Move to the trash"]
+        want = ["Next", "Previous", "Select", "Move to", "Copy to", "Video tools...", "Open with...", "Show info", "Move to trash"]
         check("single: a right click on the video opens blik's menu, with the video's tools and no picture's edits (T-507)",
               got == want, (got, w.out[n0:][-3:]))
         n0 = len(w.out)
@@ -9641,10 +9641,10 @@ def tilebar_part(rig, kb, ptr):
         check("tilebar: pause all pauses every tile, the view tile's video too, and plays them again",
               ok1 and ok2 and paused and played, (during, state()))
         n0, ok = click("sound")
-        to_all = wait_for(lambda: any("tile sound: every tile" in x for x in w.out[n0:]), 2)
+        to_all = wait_for(lambda: any("tile sound: all tiles" in x for x in w.out[n0:]), 2)
         heard = wait_for(lambda: [o.get("mute") for o in own] == [False, False, False], 3)
         n0, ok3 = click("sound")
-        back = wait_for(lambda: any("tile sound: the focused tile only" in x for x in w.out[n0:]), 2)
+        back = wait_for(lambda: any("tile sound: active tile only" in x for x in w.out[n0:]), 2)
         check("tilebar: sound flips tile_sound to every tile (all unmuted) and back to the focused one",
               ok and ok3 and to_all and heard and back, ([o.get("mute") for o in own], w.out[n0:][-3:]))
         n0, ok = click("grow")

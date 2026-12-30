@@ -57,8 +57,8 @@ impl Part {
     fn faces(self, playing: bool) -> (&'static str, &'static str, &'static str) {
         match self {
             Part::Prev => ("caret-left", "<", "previous"),
-            Part::Pause if playing => ("pause", "stop", "stop the slideshow"),
-            Part::Pause => ("play", "show", "start the slideshow"),
+            Part::Pause if playing => ("pause", "stop", "Stop slideshow"),
+            Part::Pause => ("play", "show", "Start slideshow"),
             Part::Next => ("caret-right", ">", "next"),
         }
     }
@@ -279,7 +279,7 @@ impl App {
             let resp = ui
                 .interact(r, salt.with("secs"), egui::Sense::click())
                 .on_hover_text(
-                    "the slideshow's seconds: the wheel changes them, a click starts or stops",
+                    "Delay between pictures: the wheel changes it, a click starts or stops",
                 );
             if resp.hovered() {
                 painter.rect_filled(r, 0.0, style::BAND_PLAYED);

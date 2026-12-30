@@ -71,7 +71,7 @@ impl Column {
         match self {
             Column::Name => "Name",
             Column::Type => "Type",
-            Column::Pixels => "Pixels",
+            Column::Pixels => "Dimensions",
             Column::Size => "Size",
             Column::Date => "Date",
             Column::Rating => "Rating",

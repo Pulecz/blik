@@ -388,7 +388,7 @@ impl App {
                 sizing = ui.is_sizing_pass();
                 ui.set_width(width);
                 let out = egui::TextEdit::singleline(&mut b.query)
-                    .hint_text("a command's words, a picture's number or a file's name")
+                    .hint_text("Command, picture number or file name")
                     .desired_width(f32::INFINITY)
                     .show(ui);
                 if !out.response.has_focus() {
@@ -518,7 +518,7 @@ impl App {
                     });
                 ui.label(
                     egui::RichText::new(format!(
-                        "{} of {} commands{files} - Up / Down pick, Enter runs, a click too, Esc closes",
+                        "{} of {} commands{files} - Up / Down select, Enter or a click runs, Esc closes",
                         b.shown.len(),
                         b.rows.len()
                     ))
@@ -817,9 +817,9 @@ impl App {
                 self.sharp_base = Some(self.own_order_all());
             }
             let (words, line) = if pick == OrderPick::Colour {
-                ("order: by colour", "order by colour")
+                ("sorted by colour", "order by colour")
             } else {
-                ("sharpest first", "order sharpest first")
+                ("sorted by sharpness", "order sharpest first")
             };
             self.sort_by = pick;
             self.apply_order();
@@ -906,7 +906,7 @@ impl App {
             t.bar_moved();
         }
         let line = format!(
-            "tiles bar: {} (this session; tiles_bar = \"{}\" in [video] keeps it)",
+            "tile toolbar: {} (this session; tiles_bar = \"{}\" in [video] keeps it)",
             bar.words(),
             bar.name()
         );
@@ -933,8 +933,8 @@ impl App {
         let line = format!(
             "tile sound: {} (this session)",
             match sound {
-                blik_core::config::TileSound::Focused => "the focused tile only",
-                blik_core::config::TileSound::All => "every tile",
+                blik_core::config::TileSound::Focused => "active tile only",
+                blik_core::config::TileSound::All => "all tiles",
             }
         );
         if self.verbose {

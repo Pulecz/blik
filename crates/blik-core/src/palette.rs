@@ -16,7 +16,7 @@ pub struct Row {
     pub phrase: &'static str,
     pub id: &'static str,
     pub keys: String,
-    /// The lower-cased words of the phrase and the id, for the match.
+    /// The lower-cased words of the phrase, of what it was before and of the id, for the match.
     words: Vec<String>,
 }
 
@@ -26,6 +26,7 @@ impl Row {
         let id = cmd.name();
         let mut words = words_of(phrase);
         words.extend(words_of(id));
+        words.extend(words_of(crate::names::before_command(id)));
         Row {
             cmd,
             phrase,
@@ -350,10 +351,10 @@ pub fn acts_in(cmd: Command, mode: Mode, videos: bool) -> bool {
         ..State::default()
     };
     let group = cmd.group();
-    let tree = group == "folders" && cmd.name().starts_with("tree_") && cmd != Command::TreeHop;
+    let tree = group == "Folders" && cmd.name().starts_with("tree_") && cmd != Command::TreeHop;
     let state = match mode {
-        Mode::Tree if group != "folders" && group != "app" => return false,
-        Mode::Tiles if group != "tiles" && group != "app" => return false,
+        Mode::Tree if group != "Folders" && group != "General" => return false,
+        Mode::Tiles if group != "Video tiles" && group != "General" => return false,
         Mode::Tree | Mode::Viewer => any,
         Mode::Grid => State { grid: true, ..any },
         Mode::Compare => State {
@@ -376,7 +377,7 @@ pub fn acts_in(cmd: Command, mode: Mode, videos: bool) -> bool {
     (!tree || mode == Mode::Tree)
         && (!grid || mode == Mode::Grid)
         && (!tiles || mode == Mode::Tiles)
-        && (videos || group != "tiles")
+        && (videos || group != "Video tiles")
         && refusal(cmd, &state, "").is_none()
 }
 
@@ -698,9 +699,11 @@ mod tests {
     fn word_prefixes_match_in_any_order_case_ignored() {
         let rows = plain_rows();
         let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
-        // DESIGN 36.5's example: `so sh` finds shift+o's "order: list, sharpest, ..." (sort_next)
+        // DESIGN 36.5's example: `so sh` finds "Sort by sharpness"; shift+o's command by what it was called before,
+        // "order: list, sharpest, ..."
+        assert!(matches("so sh", row("order_sharpest")));
         assert!(matches("so sh", row("sort_next")));
-        assert!(!matches("so sh", row("order_sharpest")));
+        assert!(!matches("so sh", row("order_time")));
         assert!(matches("SHARP ord", row("order_sharpest")));
         assert!(matches("rot", row("rotate_cw")));
         assert!(matches("rot", row("write_rotate_ccw")));
@@ -752,7 +755,7 @@ mod tests {
     #[test]
     fn blocked_rows_go_last_in_their_order() {
         let rows = plain_rows();
-        let blocked = |c: Command| c.group() == "compare";
+        let blocked = |c: Command| c.group() == "Compare";
         let got = order("", &rows, &[], &blocked);
         let first_blocked = got.iter().position(|&i| blocked(rows[i].cmd)).unwrap();
         assert!(got[first_blocked..].iter().all(|&i| blocked(rows[i].cmd)));

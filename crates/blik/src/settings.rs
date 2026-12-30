@@ -4,6 +4,7 @@
 
 mod editor;
 mod paint;
+mod words;
 
 use std::collections::HashSet;
 
@@ -560,8 +561,8 @@ impl Settings {
                 ("are", "them")
             };
             let again = match again {
-                Asked::Esc => format!("Esc again takes {them} back"),
-                Asked::Quit => format!("Closing blik again drops {them}"),
+                Asked::Esc => format!("Press Esc again to discard {them}"),
+                Asked::Quit => format!("Close blik again to discard {them}"),
             };
             return (format!("{} {is} not saved. {again}.", changes(n)), true);
         }
@@ -572,7 +573,7 @@ impl Settings {
             )
         {
             return (
-                "Your keys, folders, single colours and programs stay.".to_string(),
+                "Custom shortcuts, folders, colours and programs are kept.".to_string(),
                 false,
             );
         }
@@ -645,7 +646,7 @@ impl Settings {
             At::Own(spot) => {
                 let (own, changed) = self.own_marks(spot);
                 let changed = if changed { ", changed" } else { "" };
-                let own = if own { ", your own" } else { "" };
+                let own = if own { ", custom" } else { "" };
                 (self.own_is(spot), format!("{changed}{own}"))
             }
             _ => Default::default(),
@@ -673,7 +674,7 @@ impl Settings {
 /// Where a setting stands, for the line beside the buttons: its name in the file.
 fn place(row: &'static Row) -> String {
     match row.control {
-        Control::Door(Door::Icon) => "View, Icon in the menu".to_string(),
+        Control::Door(Door::Icon) => "The menu View, Icon".to_string(),
         _ => row.in_file(),
     }
 }
@@ -681,17 +682,17 @@ fn place(row: &'static Row) -> String {
 /// What is behind a door, in a few words.
 fn behind(door: Door, count: Option<usize>) -> String {
     let n = count.unwrap_or(0);
-    let one = |one: &str, many: &str| match n {
-        0 => "none of your own".to_string(),
+    let count = |none: &str, one: &str, many: &str| match n {
+        0 => none.to_string(),
         1 => format!("1 {one}"),
         n => format!("{n} {many}"),
     };
+    let custom = || count(words::DEFAULT, words::CUSTOM, words::CUSTOM);
     match door {
-        Door::Icon => blik_core::icon::picked().says().to_string(),
-        Door::Colors => one("colour", "colours"),
-        Door::Targets => one("folder", "folders"),
-        Door::Keys => one("key of your own", "keys of your own"),
-        Door::OpenWith => one("program", "programs"),
+        Door::Icon => blik_core::names::capital(blik_core::icon::picked().says()),
+        Door::Colors | Door::Keys => custom(),
+        Door::Targets => count(words::NONE, "folder", "folders"),
+        Door::OpenWith => count(words::NONE, "program", "programs"),
     }
 }
 
@@ -1072,7 +1073,7 @@ impl App {
         let none = step.as_ref().is_ok_and(|step| step.rows.is_empty());
         self.settings_step(s, step, ctx);
         if none && s.draft.unsaved() == before {
-            s.say("They are at their defaults already", false);
+            s.say("These settings are at their defaults already", false);
         }
     }
 
@@ -1092,10 +1093,10 @@ impl App {
         let rows = std::mem::take(&mut s.touched);
         self.settings_to(&rows, &s.before, ctx);
         if n > 0 {
-            self.status = Some(format!("settings: {} taken back", changes(n)));
+            self.status = Some(format!("settings: {} discarded", changes(n)));
         }
         if self.verbose {
-            println!("blik: settings closed, {n} taken back");
+            println!("blik: settings closed, {n} discarded");
         }
     }
 
@@ -1122,12 +1123,12 @@ impl App {
                         .split_once(" is not written: ")
                         .map_or(e.as_str(), |(_, w)| w);
                     let your = if n == 1 {
-                        "change stays"
+                        "change works"
                     } else {
-                        "changes stay"
+                        "changes work"
                     };
                     s.say(
-                        format!("Not saved: {why}. Your {n} {your} in force until blik ends."),
+                        format!("Not saved: {why}. Your {n} {your} until blik closes."),
                         true,
                     );
                     return true;
@@ -1136,8 +1137,8 @@ impl App {
             let what = if n == 1 { "setting" } else { "settings" };
             let from = match later {
                 0 => String::new(),
-                m if m == n => ", from the next start".to_string(),
-                m => format!(", {m} of them from the next start"),
+                m if m == n => ", after a restart".to_string(),
+                m => format!(", {m} of them after a restart"),
             };
             self.status = Some(format!("{n} {what} saved{from}"));
         }
@@ -1175,7 +1176,7 @@ impl App {
         } else if blik_core::icon::can_pick() {
             (s.cats, self.cats.pick) = (true, self.icon);
         } else {
-            s.say("The icon cannot be changed here", true);
+            s.say("The icon cannot be changed on this system", true);
         }
     }
 
@@ -1189,7 +1190,9 @@ impl App {
                 format!("your {n} changes")
             };
             s.say(
-                format!("Save or cancel first: the editor would show the file without {your}."),
+                format!(
+                    "Save or cancel first: the text editor would open the file without {your}."
+                ),
                 true,
             );
             return;
@@ -1207,12 +1210,12 @@ impl App {
         match opened {
             Ok(()) => s.say(
                 format!(
-                    "Your editor has the file: look for {}. blik reads it when it starts.",
+                    "Opened in your text editor: look for {}. blik reads the file at start.",
                     row.in_file()
                 ),
                 false,
             ),
-            Err(e) => s.say(format!("No editor: {e}"), true),
+            Err(e) => s.say(format!("Cannot open a text editor: {e}"), true),
         }
     }
 
@@ -1245,7 +1248,7 @@ impl App {
         let shown = style::modal(ctx, self.ui_id("settings_cats"), |ui| {
             egui::Frame::new().inner_margin(style::PAD).show(ui, |ui| {
                 let ink = style::text(&self.palette);
-                ui.heading(egui::RichText::new("Which cat?").color(ink));
+                ui.heading(egui::RichText::new("Application icon").color(ink));
                 ui.add_space(style::STEP);
                 pick = self.cats_row(ui).0.or(pick);
                 ui.add_space(style::PAD);
@@ -1254,7 +1257,7 @@ impl App {
                         .button(format!("Use {}", self.cats.pick.says()))
                         .clicked();
                     ui.add_space(style::PAD);
-                    ui.label("5 to 7 try one, Enter keeps it, Esc leaves it as it was.");
+                    ui.label("Keys 5 to 7 choose, Enter applies, Esc cancels.");
                 });
             });
         });
@@ -1265,7 +1268,7 @@ impl App {
         if keep {
             match self.keep_icon(self.cats.pick, ctx) {
                 Ok(said) => s.say(said, false),
-                Err(e) => s.say(format!("The icon is not written: {e}"), true),
+                Err(e) => s.say(format!("The icon could not be saved: {e}"), true),
             }
         }
         if keep || leave {
@@ -1316,7 +1319,9 @@ impl Settings {
                 (self.now, self.own.stale) = (self.draft.config(), true);
             }
             Err(e) => self.say(
-                format!("config.toml has an error: {e}. Nothing is saved before that is right."),
+                format!(
+                    "config.toml has an error: {e}. Fix it first, nothing can be saved until then."
+                ),
                 true,
             ),
         }
@@ -1472,11 +1477,11 @@ mod tests {
             s.line_said()
         };
         let one = change(&mut s, "view.sort", "size");
-        let words = "1 change is not saved. Esc again takes it back.";
+        let words = "1 change is not saved. Press Esc again to discard it.";
         assert_eq!(one, (words.to_string(), true));
         s.asked = Some(Asked::Quit);
         let two = change(&mut s, "ui.theme", "grey");
-        let words = "2 changes are not saved. Closing blik again drops them.";
+        let words = "2 changes are not saved. Close blik again to discard them.";
         assert_eq!(two, (words.to_string(), true));
         s.asked = None;
         s.at = At::Row("view.sort");
@@ -1496,8 +1501,8 @@ mod tests {
         let shown = s.shown();
         let shown: Vec<_> = shown.iter().map(|(h, r)| (&**h, r[0].key)).collect();
         let want = [
-            ("Pictures: Order", "view.sort"),
-            ("Speed and memory: Memory", "perf.cache_mb"),
+            ("Pictures: Sorting", "view.sort"),
+            ("Performance: Memory", "perf.cache_mb"),
         ];
         assert_eq!(shown, want);
     }

@@ -86,7 +86,7 @@ impl App {
                     short: "grid",
                     cmd: Command::TilesLayoutTo(Layout::Grid),
                     icon: "grid-four",
-                    words: "layout: grid",
+                    words: "Layout: grid",
                     lit: layout == Some(Layout::Grid),
                 },
                 Button {
@@ -94,7 +94,7 @@ impl App {
                     short: "centre",
                     cmd: Command::TilesLayoutTo(Layout::Centre),
                     icon: "columns",
-                    words: "layout: centre",
+                    words: "Layout: large in the centre",
                     lit: layout == Some(Layout::Centre),
                 },
                 Button {
@@ -102,7 +102,7 @@ impl App {
                     short: "best",
                     cmd: Command::TilesLayoutTo(Layout::Best),
                     icon: "layout",
-                    words: "layout: best",
+                    words: "Layout: best fit",
                     lit: layout == Some(Layout::Best),
                 },
                 Button {
@@ -110,7 +110,7 @@ impl App {
                     short: "mosaic",
                     cmd: Command::TilesLayoutTo(Layout::Mosaic),
                     icon: "wall",
-                    words: "layout: mosaic",
+                    words: "Layout: mosaic",
                     lit: layout == Some(Layout::Mosaic),
                 },
             ],
@@ -120,7 +120,7 @@ impl App {
                     short: "fewer",
                     cmd: Command::TilesFewer,
                     icon: "magnifying-glass-plus",
-                    words: "fewer tiles, larger",
+                    words: "Fewer tiles",
                     lit: zoomed,
                 },
                 Button {
@@ -128,7 +128,7 @@ impl App {
                     short: "more",
                     cmd: Command::TilesMore,
                     icon: "magnifying-glass-minus",
-                    words: "more tiles, up to all",
+                    words: "More tiles",
                     lit: false,
                 },
             ],
@@ -137,7 +137,7 @@ impl App {
                 short: "order",
                 cmd: Command::TilesReorder,
                 icon: "list-numbers",
-                words: "reorder the tiles: click them in their new order",
+                words: "Rearrange tiles: click them in the new order",
                 lit: reordering,
             }],
             &[
@@ -146,11 +146,7 @@ impl App {
                     short: if playing { "pause" } else { "play" },
                     cmd: Command::TilesPauseAll,
                     icon: if playing { "pause" } else { "play" },
-                    words: if playing {
-                        "pause every tile"
-                    } else {
-                        "play every tile"
-                    },
+                    words: if playing { "Pause all" } else { "Play all" },
                     lit: false,
                 },
                 Button {
@@ -159,9 +155,9 @@ impl App {
                     cmd: Command::TilesSound,
                     icon: "speaker-high",
                     words: if sound_all {
-                        "sound: every tile"
+                        "Sound: all tiles"
                     } else {
-                        "sound: the focused tile"
+                        "Sound: active tile only"
                     },
                     lit: sound_all,
                 },
@@ -172,7 +168,7 @@ impl App {
                     short: "larger",
                     cmd: Command::TileGrow,
                     icon: "arrows-out-simple",
-                    words: "the focused tile larger",
+                    words: "Enlarge tile",
                     lit: grown,
                 },
                 Button {
@@ -180,7 +176,7 @@ impl App {
                     short: "smaller",
                     cmd: Command::TileShrink,
                     icon: "arrows-in-simple",
-                    words: "the focused tile smaller",
+                    words: "Shrink tile",
                     lit: false,
                 },
             ],
@@ -202,7 +198,7 @@ impl App {
                 short: "close all",
                 cmd: Command::TilesCloseAll,
                 icon: "x-square",
-                words: "close every tile",
+                words: "Close all tiles",
                 lit: asked,
             }],
         ];
@@ -266,7 +262,7 @@ impl App {
                 let tip = if key.is_empty() {
                     b.words.to_string()
                 } else if matches!(b.cmd, Command::TilesLayoutTo(_)) {
-                    format!("{} ({key} cycles)", b.words)
+                    format!("{} ({key} for the next)", b.words)
                 } else {
                     format!("{} ({key})", b.words)
                 };

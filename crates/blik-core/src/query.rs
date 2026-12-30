@@ -214,11 +214,20 @@ fn unquote(s: &str) -> String {
     s.replace('"', "")
 }
 
-/// `key:value` taken apart, the key in small letters. Not a key: `12:30`, `"a:b"`.
+/// `key:value` taken apart, the key in small letters. Not a key: `12:30`, `"a:b"`. `marked:`, the word before 0.8.7, is
+/// `selected:`.
 fn keyed(word: &str) -> Option<(String, &str)> {
     let (key, value) = word.split_once(':')?;
     let is_key = !key.is_empty() && key.chars().all(|c| c.is_ascii_alphabetic());
-    is_key.then(|| (key.to_ascii_lowercase(), value))
+    let key = is_key.then(|| key.to_ascii_lowercase())?;
+    Some((
+        if key == "marked" {
+            "selected".into()
+        } else {
+            key
+        },
+        value,
+    ))
 }
 
 impl Query {
@@ -470,7 +479,7 @@ fn read_keyed(key: &str, value: &str, today: i64) -> Result<Expr, String> {
             Some((_, o)) => Test::Orient(*o),
             None => return Err(pick(&ORIENTS.map(|o| o.0))),
         },
-        "marked" => match v.as_str() {
+        "selected" => match v.as_str() {
             "yes" => Test::Marked(true),
             "no" => Test::Marked(false),
             _ => return Err(pick(&["yes", "no"])),
@@ -687,8 +696,8 @@ pub const WORDS: [Word; 14] = [
         tells: "a text anywhere in the path",
     },
     Word {
-        key: "marked",
-        example: "marked:yes",
+        key: "selected",
+        example: "selected:yes",
         tells: "yes, no",
     },
     Word {
@@ -746,7 +755,7 @@ pub fn suggest(line: &str) -> Vec<Suggestion> {
         "label" => LABELS.to_vec(),
         "kind" => KINDS.iter().map(|k| k.0).collect(),
         "orient" => ORIENTS.iter().map(|o| o.0).collect(),
-        "marked" => vec!["yes", "no"],
+        "selected" => vec!["yes", "no"],
         "has" | "no" => vec!["rating", "label"],
         _ => Vec::new(),
     };
@@ -1167,9 +1176,11 @@ mod tests {
         shot.shot = Some(true);
         assert!(shows("kind:screenshot", &shot) && !shows("-kind:screenshot", &shot));
         shot.marked = true;
-        assert!(shows("marked:yes", &shot) && !shows("marked:no", &shot));
+        assert!(shows("selected:yes", &shot) && !shows("selected:no", &shot));
         assert!(why("kind:film").starts_with("one of picture, video"));
-        assert_eq!(why("marked:maybe"), "one of yes, no");
+        assert!(shows("marked:yes", &shot), "the word before 0.8.7");
+        assert!(has_alternative("marked:yes", "selected", "yes"));
+        assert_eq!(why("selected:maybe"), "one of yes, no");
     }
 
     #[test]
@@ -1294,7 +1305,7 @@ mod tests {
         assert!(n("size:1kb").bytes && !n("size:1kb").taken && n("size:1kb").file());
         assert!(n("orient:square").dims && n("date:7d").taken && n("-kind:screenshot").screenshots);
         assert!(!n("rating:3").file());
-        assert!(n("-marked:yes").marks && !n("coast").marks);
+        assert!(n("-selected:yes").marks && !n("coast").marks);
         let both = n("size:1kb rating:3").with_file_of(n("date:7d"));
         assert!(both.bytes && both.taken && both.sidecars && !both.dims);
     }
@@ -1318,8 +1329,8 @@ mod tests {
         assert_eq!(l, "coast label:blue");
         assert_eq!(with_alternative(&l, "label", "blue"), "coast");
         assert_eq!(
-            with_value("\"a b\" -c", "marked", Some("yes")),
-            "\"a b\" -c marked:yes"
+            with_value("\"a b\" -c", "selected", Some("yes")),
+            "\"a b\" -c selected:yes"
         );
     }
 

@@ -124,19 +124,12 @@ impl Own {
 /// The title of the editor behind `door`, and what puts everything in it back.
 fn title(door: Door) -> (&'static str, Option<&'static str>) {
     match door {
-        Door::Colors => ("Single colours", Some("All from the theme")),
-        Door::Targets => ("Folders behind the keys 1 to 9", None),
-        Door::Keys => ("All keys", Some("All as at first")),
-        Door::OpenWith => ("Your programs", None),
+        Door::Colors => ("Custom colours", Some(words::RESET_ALL)),
+        Door::Targets => ("Folders for keys 1 to 9", None),
+        Door::Keys => ("Keyboard shortcuts", Some(words::RESET_ALL)),
+        Door::OpenWith => ("Programs", None),
         Door::Icon => ("", None),
     }
-}
-
-/// `words` with a capital at the start.
-fn capital(words: &str) -> String {
-    let mut signs = words.chars();
-    let first = signs.next().map(|c| c.to_uppercase());
-    first.into_iter().flatten().chain(signs).collect()
 }
 
 /// Where things of these widths go, side by side with `gap` between them, in lines at most `most` wide: the line and the
@@ -429,10 +422,19 @@ impl Settings {
                 (format!("[open_with] {}", self.program_name(at)), false)
             }
             Spot::More => ("[open_with]".to_string(), false),
-            Spot::File => ("Your editor opens it".to_string(), false),
+            Spot::File => ("Opens in your text editor".to_string(), false),
             _ => (String::new(), false),
         }
     }
+}
+
+/// Each colour of the file and its name.
+#[cfg(test)]
+pub(super) fn colour_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    colours::GROUPS
+        .iter()
+        .flat_map(|(_, rows)| rows.iter())
+        .map(|(key, name, _)| (*key, *name))
 }
 
 impl App {
@@ -525,7 +527,7 @@ impl App {
             Spot::AllFirst => {
                 let step = s.draft.as_first(s.own.door?);
                 if step.as_ref().is_ok_and(|step| step.rows.is_empty()) {
-                    s.say("Nothing here is your own", false);
+                    s.say("Everything here is at its default already", false);
                 }
                 return Some(step);
             }
@@ -670,7 +672,10 @@ impl Settings {
             vec2(r.width() - 24.0, FIELD_H),
         );
         let mut right = line.right() - GAP;
-        let buttons = [(Spot::File, Some("Open the file")), (Spot::AllFirst, first)];
+        let buttons = [
+            (Spot::File, Some(words::OPEN_FILE)),
+            (Spot::AllFirst, first),
+        ];
         for (spot, words) in buttons {
             let Some(words) = words else { continue };
             let w = wide(ui, words, style::BODY) + 24.0;
@@ -1206,11 +1211,5 @@ mod tests {
         let (at, lines) = flow(&[40.0, 40.0, 40.0, 200.0, 10.0], 8.0, 100.0);
         assert_eq!(at, [(0, 0.0), (0, 48.0), (1, 0.0), (2, 0.0), (3, 0.0)]);
         assert_eq!(lines, [88.0, 40.0, 200.0, 10.0]);
-    }
-
-    #[test]
-    fn a_name_begins_with_a_capital() {
-        assert_eq!(capital("next picture"), "Next picture");
-        assert_eq!(capital(""), "");
     }
 }

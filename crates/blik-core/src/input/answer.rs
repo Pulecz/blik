@@ -30,14 +30,14 @@ impl Command {
             C::ZoomIn | C::CollageMore => Shown("the largest zoom"),
             C::ZoomOut | C::CollageFewer => Shown("the smallest zoom"),
             C::Fit => Shown("it fits already"),
-            C::ScaleFit => Shown("scale: fit"),
-            C::ScaleFill => Shown("scale: fill"),
-            C::ScaleActual => Shown("scale: 100 %"),
-            C::ScaleWidth => Shown("scale: the width"),
-            C::ScaleHeight => Shown("scale: the height"),
-            C::ScaleCycleNext | C::ScaleCyclePrev => Shown("scale: the same size"),
-            C::RotateCW | C::RotateCCW => Shown("nothing to turn"),
-            C::PanLeft | C::PanRight | C::PanUp | C::PanDown => Shown("nothing to move"),
+            C::ScaleFit => Shown("zoom: fit to window"),
+            C::ScaleFill => Shown("zoom: fill window"),
+            C::ScaleActual => Shown("zoom: actual size"),
+            C::ScaleWidth => Shown("zoom: fit width"),
+            C::ScaleHeight => Shown("zoom: fit height"),
+            C::ScaleCycleNext | C::ScaleCyclePrev => Shown("zoom: the same size"),
+            C::RotateCW | C::RotateCCW => Shown("nothing to rotate"),
+            C::PanLeft | C::PanRight | C::PanUp | C::PanDown => Shown("nothing to scroll"),
 
             C::GridUp | C::GridPageUp => Shown("the top row"),
             C::GridDown | C::GridPageDown => Shown("the bottom row"),
@@ -48,7 +48,7 @@ impl Command {
 
             C::CompareSwap => Shown("both panes show the same"),
             C::ComparePromote => Shown("it is the reference already"),
-            C::CompareFlip => Shown("the panes have one layout here"),
+            C::CompareFlip => Shown("only one layout here"),
             C::CompareNextPane => Shown("one pane"),
 
             C::TileNext | C::TilePrev => Shown("one tile"),
@@ -56,8 +56,8 @@ impl Command {
             C::TileRight | C::TileMoveRight => Shown("no tile on the right"),
             C::TileUp | C::TileMoveUp => Shown("no tile above"),
             C::TileDown | C::TileMoveDown => Shown("no tile below"),
-            C::TileFill => Shown("one tile, it fills the window already"),
-            C::TileBig => Shown("it has the big place already"),
+            C::TileFill => Shown("one tile, already maximized"),
+            C::TileBig => Shown("already the large tile"),
             C::ClipScreenNext => Shown("the last clip screen"),
             C::ClipScreenPrev => Shown("the first clip screen"),
 
@@ -65,13 +65,13 @@ impl Command {
             C::TreeDown | C::TreePageDown | C::TreeEnd => Shown("the last folder"),
             C::TreeExpand | C::TreeToggleExpand => Shown("no folders in it"),
             C::TreeCollapse => Shown("the top folder"),
-            C::TreeHop => Shown("the folder tree is off"),
-            C::TreeOpen | C::TreeOpenRecursive | C::SetTarget(_) => Shown("no folder chosen"),
+            C::TreeHop => Shown("the folder tree is hidden"),
+            C::TreeOpen | C::TreeOpenRecursive | C::SetTarget(_) => Shown("no folder selected"),
             C::ViewPicture => Shown("the picture already"),
             C::ViewTo(FolderView::Grid) => Shown("the grid already"),
             C::ViewTo(FolderView::Rows) => Shown("the rows already"),
             C::ViewTo(FolderView::Details) => Shown("the details already"),
-            C::SetChrome(_) => Shown("these bars are on screen already"),
+            C::SetChrome(_) => Shown("these toolbars are shown already"),
 
             C::ToggleInfo
             | C::VideoStats
@@ -216,7 +216,7 @@ mod tests {
     fn what_was_done_to_a_file_is_always_said() {
         // whatever takes or writes a file is `File`, so `key_answers = false` never hides it
         for c in Command::all() {
-            if ["edit the file", "export copies"].contains(&c.group()) || c.destroys() {
+            if ["Edit", "Export"].contains(&c.group()) || c.destroys() {
                 assert!(
                     matches!(c.answer(), Answer::File | Answer::Panel),
                     "{}",

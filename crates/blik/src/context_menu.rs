@@ -60,10 +60,10 @@ pub(crate) fn right_press_ctrl(events: &[egui::Event]) -> Option<bool> {
     })
 }
 
-/// "Move to", or whose move it is when marked pictures go instead of the one under the pointer.
-fn whose(verb: &str, rest: &str, marked: Option<usize>) -> String {
-    match marked {
-        Some(n) => format!("{verb} the {n} marked {rest}"),
+/// "Move to", or whose move it is when selected pictures go instead of the one under the pointer.
+fn whose(verb: &str, rest: &str, selected: Option<usize>) -> String {
+    match selected {
+        Some(n) => format!("{verb} {n} selected {rest}"),
         None => format!("{verb} {rest}"),
     }
 }
@@ -198,9 +198,9 @@ impl App {
                         Command::ToggleGrid => "Open".to_string(),
                         Command::MarkToggle => {
                             let on = m.of.is_some_and(|id| self.playlist.is_marked(id));
-                            if on { "Unmark" } else { "Mark" }.to_string()
+                            if on { "Unselect" } else { "Select" }.to_string()
                         }
-                        Command::Trash => whose("Move", "to the trash", marked),
+                        Command::Trash => whose("Move", "to trash", marked),
                         c => c.label(),
                     };
                     self.context_row(ui, *cmd, words, m, rows, pick);
@@ -221,7 +221,7 @@ impl App {
                     let r = ui.menu_button(words.as_str(), |ui| {
                         for i in items {
                             let Item::Cmd(Some(s), cmd) = i else { continue };
-                            // a slot without a folder is no row here: `Choose a folder...` stands for it
+                            // a slot without a folder is no row here: `Choose folder...` stands for it
                             if s == sub && (!sends || self.entry_refused(*cmd).is_none()) {
                                 let words = match self.entry_label(*cmd).split_once(": ") {
                                     Some((n, name)) => format!("{n}  {name}"),
@@ -234,8 +234,8 @@ impl App {
                             if !inner.is_empty() {
                                 ui.separator();
                             }
-                            let r = ui.button("Choose a folder...");
-                            inner.push(("Choose a folder...".to_string(), r.rect, true));
+                            let r = ui.button("Choose folder...");
+                            inner.push(("Choose folder...".to_string(), r.rect, true));
                             if r.clicked() {
                                 *pick = Some(Pick::Folder(copy));
                                 ui.close();
@@ -302,7 +302,7 @@ impl App {
             }
             r
         };
-        let open_all = "Open with its folders".to_string();
+        let open_all = "Open with subfolders".to_string();
         row(
             ui,
             "Open".into(),
@@ -321,7 +321,7 @@ impl App {
             row(ui, words.into(), k, false, TreePick::Toggle);
         }
         ui.separator();
-        ui.label(egui::RichText::new("Make it a target").size(style::SMALL));
+        ui.label(egui::RichText::new("Use for key").size(style::SMALL));
         for n in 1..=9u8 {
             let held = self.targets[usize::from(n) - 1].as_deref();
             let words = match held {
@@ -387,12 +387,12 @@ mod tests {
     }
 
     #[test]
-    fn a_row_says_when_it_acts_on_the_marked_ones() {
+    fn a_row_says_when_it_acts_on_the_selected_ones() {
         assert_eq!(whose("Move", "to", None), "Move to");
-        assert_eq!(whose("Move", "to", Some(3)), "Move the 3 marked to");
+        assert_eq!(whose("Move", "to", Some(3)), "Move 3 selected to");
         assert_eq!(
-            whose("Move", "to the trash", Some(1)),
-            "Move the 1 marked to the trash"
+            whose("Move", "to trash", Some(1)),
+            "Move 1 selected to trash"
         );
     }
 }

@@ -559,7 +559,7 @@ pub fn plan_targets(
 ) -> Result<CullJob, Outcome> {
     let Some(dir) = target_dir(targets, slot) else {
         return Err(Outcome::stay(format!(
-            "target {slot} not set (bind it under [targets] in config)"
+            "no folder for key {slot} yet (set one in the settings or in the folder tree)"
         )));
     };
     plan_send(
@@ -567,7 +567,7 @@ pub fn plan_targets(
         ids,
         &dir,
         copy,
-        &format!("slot {slot}, u to undo"),
+        &format!("folder {slot}, u to undo"),
         companions,
     )
 }
@@ -1892,12 +1892,12 @@ mod tests {
     #[test]
     fn status_line_shapes() {
         assert_eq!(
-            status("moved", Some("a.png"), 1, 0, 0, None, "slot 1, u to undo"),
-            "moved a.png  (slot 1, u to undo)"
+            status("moved", Some("a.png"), 1, 0, 0, None, "folder 1, u to undo"),
+            "moved a.png  (folder 1, u to undo)"
         );
         assert_eq!(
-            status("moved", Some("a.png"), 1, 2, 0, None, "slot 1, u to undo"),
-            "moved a.png +2 companions  (slot 1, u to undo)"
+            status("moved", Some("a.png"), 1, 2, 0, None, "folder 1, u to undo"),
+            "moved a.png +2 companions  (folder 1, u to undo)"
         );
         assert_eq!(
             status(
@@ -1907,9 +1907,9 @@ mod tests {
                 0,
                 1,
                 Some("boom"),
-                "slot 1, u to undo"
+                "folder 1, u to undo"
             ),
-            "moved 3 images (1 failed: boom)  (slot 1, u to undo)"
+            "moved 3 images (1 failed: boom)  (folder 1, u to undo)"
         );
         assert_eq!(
             status(
@@ -1919,7 +1919,7 @@ mod tests {
                 0,
                 1,
                 Some("boom"),
-                "slot 1, u to undo"
+                "folder 1, u to undo"
             ),
             "nothing moved (1 failed: boom)"
         );
@@ -1967,7 +1967,7 @@ mod tests {
         );
         assert_eq!(ids(&pl), vec![0, 1, 2, 3, 4], "the list waits for apply");
         let (o, _) = apply(&mut pl, &mut undo, done);
-        assert_eq!(o.status, "moved img_1.png  (slot 1, u to undo)");
+        assert_eq!(o.status, "moved img_1.png  (folder 1, u to undo)");
         assert_eq!(
             ids(&pl),
             vec![0, 2, 3, 4],

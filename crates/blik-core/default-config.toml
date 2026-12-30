@@ -44,12 +44,12 @@
 ##   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink tiles_fewer tiles_more clip_screen_next
 ##   clip_screen_prev clip_pick clip_pick_same) |
 ##   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
-##   grid_larger grid_smaller (grid mode: the cells' size) | grid_names (the names under them) |
-##   burst_fold (grid mode: every burst in one cell, or all open) burst_swap_marks (the marks inside one burst) |
+##   grid_larger grid_smaller (grid mode: thumbnail size) | grid_names (file names under them) |
+##   burst_fold (grid mode: group burst photos) burst_swap_marks (invert the selection in one burst) |
 ##   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear
 ##   mark_range mark_invert |
-##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or capture time, mark the
-##   less sharp, mark near duplicates but the sharpest; all but the time order need the assess plugin) |
+##   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, colour or date taken, select the
+##   less sharp, select near duplicates but the sharpest; all but the date need the assess plugin) |
 ##   group_next group_prev (in the time order: the next / previous time group's first picture) |
 ##   filter_bar (stars, labels, kinds, typed words) filter_stars (1 .. 5 stars or more, then all) | rename_marked (by [organize] rename_pattern, Enter to apply) |
 ##   datefolders_marked (into [organize] folder_pattern folders; its count line, then Enter to move) |
@@ -70,7 +70,7 @@
 ##   theme_dark theme_black theme_grey theme_high_contrast (a shipped theme for the session; [colors] stays
 ##   over it) |
 ##   colour_management_toggle tile_sound_focused tile_sound_all ([view] / [video] below, for the session) |
-##   stats_report (blik stats's report of the marked, else the list, on a plate) |
+##   stats_report (statistics of the selected, else the whole list, on a plate) |
 ##   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
 ## Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
@@ -150,7 +150,7 @@
 ## focus peaking: in-focus edges green, blown highlights red, crushed shadows blue; a preview never
 ## saved ([plugins] peaking)
 # "shift+f" = "peaking_toggle"
-## the loupe: the pixels under the pointer 16 times, with the place and the colour in numbers ([view] loupe)
+## the magnifying lens: the pixels under the pointer 16 times, with the place and the colour in numbers ([view] loupe)
 # "shift+z" = "loupe"
 
 ## slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
@@ -160,9 +160,9 @@
 # "]" = "slideshow_faster"
 # "shift+s" = "slideshow_shuffle"
 
-## collage: the folder (or the marked pictures) several to a page; its keys are under [keys.collage]
+## collage: the folder (or the selected pictures) several to a page; its keys are under [keys.collage]
 # w = "collage"
-## video tiles: the marked videos (else the folder's videos from the cursor on), each its own mpv in a
+## video tiles: the selected videos (else the folder's videos from the cursor on), each its own mpv in a
 ## tile of this window; their keys are under [keys.tiles]
 # "shift+w" = "tiles"
 
@@ -199,34 +199,34 @@
 
 ## cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes
 ## the newest action, shift+u redoes (history depth: [undo] below).
-## m toggles the mark on the current image; shift+m clears all marks. A cull op (move/copy/trash) acts on
-## every MARKED image if any are marked, else just the current one.
+## m selects the current picture, and unselects it; shift+m selects none. Move, copy and trash act on
+## every SELECTED picture if any are selected, else just the current one.
 # delete = "trash"
 # "shift+delete" = "delete_permanent"
 # u = "undo"
 # "shift+u" = "redo"
 # m = "mark_toggle"
 # "shift+m" = "mark_clear"
-## T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
-## invert the marks of the shown list (pictures a filter hides keep theirs)
+## T-329: select every picture from the last selected one to the shown one (shift+click in the grid);
+## invert the selection of the shown list (pictures a filter hides stay as they are)
 # "alt+shift+m" = "mark_range"
 # "ctrl+shift+m" = "mark_invert"
-## T-463: swap the marks inside the shown picture's burst: mark the ones to keep, then this
+## T-463: invert the selection in the shown picture's burst: select the ones to keep, then this
 # "ctrl+g" = "burst_swap_marks"
-## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
-## once); mark every picture less sharp than the shown one
+## T-164, T-232, T-327: sort by sharpness, by colour, by date taken, and back (the folder is measured
+## once); select every picture less sharp than the shown one
 # "shift+o" = "sort_next"
 # "alt+m" = "mark_below"
-## T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+## T-328: sorted by date taken, the first picture of the next / previous time group ([cull] group_gap_s)
 # "ctrl+right" = "group_next"
 # "ctrl+left" = "group_prev"
-## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+## T-101: of each near-duplicate group keep the sharpest, select the rest (the same pass as shift+o)
 # "alt+d" = "mark_dupes_keep_sharpest"
-## T-462: the filter's bar: stars, labels, kinds and typed words; once more shows all again
+## T-462: the filter bar: stars, labels, kinds and typed words; once more shows all again
 # "ctrl+f" = "filter_bar"
 ## T-330: the filter asks for one star more, 1+ to 5+, then for none
 # "alt+f" = "filter_stars"
-## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
+## T-227: rename the selected (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
 # f2 = "rename_marked"
 ## T-459: read the shown picture from the disk again
@@ -268,7 +268,7 @@
 # "ctrl+r" = "recent"
 ## a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
 # "alt+up" = "leave_book"
-## two-page spreads for the session, in a book or a folder (off at every start): b on / off, shift+b on a
+## double pages for the session, in a book or a folder (off at every start): b on / off, shift+b on a
 ## pair shows its first page alone and moves the pairing after it by one page; alt+b reads right to left
 ## (a book whose ComicInfo.xml says Manga = Yes opens that way)
 # b = "spread_toggle"
@@ -290,7 +290,7 @@
 # escape = "quit"
 
 ## Video tiles keymap (T-161, D-226): ONLY these keys stay blik's while the tiles are open; every other
-## key goes to the focused tile's mpv (its arrows seek, space pauses, m mutes, < > its own playlist), as
+## key goes to the active tile's mpv (its arrows seek, space pauses, m mutes, < > its own playlist), as
 ## [keys.video] above does for one video. Tab / shift+tab and alt+arrows move the focus, a click focuses
 ## a tile (and goes to its mpv), a double click or alt+enter fills the window with it and back; q closes
 ## the focused tile as q closes an mpv window, the last one quits blik (or, opened with shift+w, goes back
@@ -309,21 +309,21 @@
 # "alt+enter" = "tile_fill"
 # q = "tile_close"
 # "alt+l" = "tiles_layout"
-## the order (D-275): alt+b gives the focused tile the big place (best's first cell, centre's middle,
+## the order (D-275): alt+b makes the active tile the large one (best's first cell, centre's middle,
 ## grid's first); alt+shift+arrows swap it with its neighbour that way
 # "alt+b" = "tile_big"
 # "alt+shift+left" = "tile_move_left"
 # "alt+shift+right" = "tile_move_right"
 # "alt+shift+up" = "tile_move_up"
 # "alt+shift+down" = "tile_move_down"
-## the size (D-276): alt+] the focused tile larger beside a column of the others, alt+[ back
+## the size (D-276): alt+] the active tile larger beside a column of the others, alt+[ back
 # "alt+]" = "tile_grow"
 # "alt+[" = "tile_shrink"
 ## the zoom (T-604, D-497): the first 12, 8, 6, 4, 3 or 2 tiles, larger, the others paused and muted until they
 ## come back; alt+wheel over the tiles does the same
 # "alt+pageup" = "tiles_fewer"
 # "alt+pagedown" = "tiles_more"
-## the bar's buttons (T-364, D-363): every tile paused / played, the sound on every tile / the focused one
+## the tile toolbar's buttons (T-364, D-363): pause / play all, sound from all tiles / the active one
 # "alt+p" = "tiles_pause_all"
 # "alt+a" = "tiles_sound"
 ## the reorder mode (T-365, D-359): click the tiles in their new order, a right click undoes, Esc cancels
@@ -336,7 +336,7 @@
 # y = "clip_pick"
 # equals = "clip_pick_same"
 # "shift+w" = "tiles"
-## a tile's info as a single video's (D-278): blik's panel on the focused tile, mpv's stats page
+## a tile's info as a single video's (D-278): blik's panel on the active tile, mpv's stats page
 # i = "toggle_info"
 # "shift+i" = "video_stats"
 # f10 = "menu_bar"
@@ -353,7 +353,7 @@
 
 ## Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
 ## (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
-## selected cell. Cull keys mirror the viewer and act on the marked-or-current set (bare digit MOVES into
+## selected cell. The file keys are the viewer's and act on the selected pictures, else the current one (bare digit MOVES into
 ## slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
 # [keys.grid]
 # enter = "toggle_grid"
@@ -369,14 +369,14 @@
 # j = "grid_down"
 # pageup = "grid_page_up"
 # pagedown = "grid_page_down"
-## T-307: the cells larger / smaller, x1.25 a step inside [grid] cell's 96 .. 512; ctrl+wheel and a
+## T-307: thumbnails larger / smaller, x1.25 a step inside [grid] cell's 96 .. 512; ctrl+wheel and a
 ## touchpad pinch do the same
 # plus = "grid_larger"
 # equals = "grid_larger"
 # minus = "grid_smaller"
 ## T-514: the names under the pictures, as [grid] name_format says
 # "shift+n" = "grid_names"
-## T-463: every burst (pictures taken right after each other) in one cell, or all open again
+## T-463: group burst photos (taken right after each other) in one thumbnail, or show them all again
 # "alt+g" = "burst_fold"
 # home = "first"
 # g = "first"
@@ -396,28 +396,28 @@
 # "shift+u" = "redo"
 # m = "mark_toggle"
 # "shift+m" = "mark_clear"
-## T-329: mark every picture from the last marked one to the shown one (shift+click in the grid);
-## invert the marks of the shown list (pictures a filter hides keep theirs)
+## T-329: select every picture from the last selected one to the shown one (shift+click in the grid);
+## invert the selection of the shown list (pictures a filter hides stay as they are)
 # "alt+shift+m" = "mark_range"
 # "ctrl+shift+m" = "mark_invert"
-## T-463: swap the marks inside the shown picture's burst: mark the ones to keep, then this
+## T-463: invert the selection in the shown picture's burst: select the ones to keep, then this
 # "ctrl+g" = "burst_swap_marks"
-## T-164, T-232, T-327: sharpest first, by colour, by capture time, and back (the folder is measured
-## once); mark every picture less sharp than the shown one
+## T-164, T-232, T-327: sort by sharpness, by colour, by date taken, and back (the folder is measured
+## once); select every picture less sharp than the shown one
 # "shift+o" = "sort_next"
 # "alt+m" = "mark_below"
-## T-328: in the time order, the first picture of the next / previous time group ([cull] group_gap_s)
+## T-328: sorted by date taken, the first picture of the next / previous time group ([cull] group_gap_s)
 # "ctrl+right" = "group_next"
 # "ctrl+left" = "group_prev"
-## T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+## T-101: of each near-duplicate group keep the sharpest, select the rest (the same pass as shift+o)
 # "alt+d" = "mark_dupes_keep_sharpest"
 ## T-106: the selected picture's info panel, as [info] shows says
 # i = "toggle_info"
-## T-462: the filter's bar: stars, labels, kinds and typed words; once more shows all again
+## T-462: the filter bar: stars, labels, kinds and typed words; once more shows all again
 # "ctrl+f" = "filter_bar"
 ## T-330: the filter asks for one star more, 1+ to 5+, then for none
 # "alt+f" = "filter_stars"
-## T-227: rename the marked (else the shown) pictures by [organize] rename_pattern: the plan on the
+## T-227: rename the selected (else the shown) pictures by [organize] rename_pattern: the plan on the
 ## status line, Enter renames, Esc cancels, u undoes
 # f2 = "rename_marked"
 # f5 = "reload"
@@ -515,7 +515,7 @@
 ## seek, space / p / right click pause, m mute, 9 / 0 volume, , / . step a frame, [ / ] speed, l the
 ## A-B loop, the wheel the volume (and anything in ~/.config/blik/mpv/input.conf). Right at the end of
 ## a video goes to the next file. The digits move / copy only while the cull is armed (c); unarmed they
-## are mpv's. m is mpv's mute here, so the mark is ctrl+m; to swap, bind `m = "mark_toggle"` here and
+## are mpv's. m is mpv's mute here, so select is ctrl+m; to swap, bind `m = "mark_toggle"` here and
 ## put `ctrl+m cycle mute` in that input.conf. A key unbound here (`x = "none"`) goes to mpv.
 ## w opens the collage, as on a picture (D-264); mpv's own w (panscan) is given up, `w = "none"`
 ## gives it back.
@@ -582,8 +582,8 @@
 ## Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
 ## content underneath). Each folder is read when you open its branch; where it starts is [tree] start.
 ## j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
-## space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
-## TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
+## space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. A DIGIT MAKES THE
+## FOLDER under the cursor the folder of key N (they never move images from here); `n` makes a new folder,
 ## (shift+Enter loads the folder WITH its subfolders), `.` shows dot-folders, `c` toggles the per-folder
 ## image counts, `r` opens the recent folders, tab / escape
 ## hop back to the content, t hides the panel.
@@ -633,7 +633,7 @@
 # "ctrl+," = "settings"
 # q = "quit"
 
-## Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
+## The folders for keys 1 to 9. A leading `~` expands to $HOME.
 ## An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
 ## Slots can also be set at RUNTIME from the folder tree (a digit or the row menu on a folder); when you
 ## quit with changed slots blik asks Save / Forget / Stay - "save" writes them to
@@ -768,7 +768,7 @@
 #                 "hwdec", "colour"]
 
 ## Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
-##   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
+##   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "KEYS 1-9 ON" plate
 ##     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9
 ##     works and `c` locks again. Trash (Delete) and Undo are never gated by this.
 ##   true: the digits move immediately from startup (no arming step) - the fast-cull flow, if you accept the
@@ -781,7 +781,7 @@
 ##   its own sidecars travel with it.
 ## `companion_exts`: which extensions count. The default list is below; replace it to add your own
 ##   sidecar types (an image type in the list is ignored with a warning).
-## `group_gap_s` (default 3, 0 .. 86400): in shift+o's time order ("order: by time"), a pause of more
+## `group_gap_s` (default 3, 0 .. 86400): sorted by date taken (shift+o), a pause of more
 ##   than this many seconds between two pictures starts a new group; ctrl+right / ctrl+left go to the
 ##   next / previous group's first picture and the grid draws a bar before each group. Equal times never
 ##   split; pictures without a time are one group, last.
@@ -845,13 +845,13 @@
 ## that is not a hex color warns and keeps the theme's.
 ##   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
 ##   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
-##   mark: marked images (rings, the marked count) and a target's number in the tree.
+##   mark: selected pictures (rings, their count) and the numbers of keys 1 to 9 in the tree.
 ##   alert: a failure or refusal on the status line (it stays until your next key); information lines
 ##     are in text. Both sit on a dark plate, so they read over any picture.
 ##   text: the words on a plate or panel (the status line, the i panel, the grid's labels, the icons).
 ##   dim_text: a line in the middle of the canvas (an empty list, a picture on its way).
 ##   faint_text: the tree's header and counts while the tree is not focused, plain labels in dialogs.
-##   ok: the SLIDESHOW badge.   armed: the CULL ARMED badge (the 1-9 keys move files).
+##   ok: the SLIDESHOW badge.   armed: the KEYS 1-9 ON plate (they move files).
 ##   tree_other_fs: a disk's mark in the tree.   tree_unreadable: a folder the
 ##     tree cannot read.   tree_gone: a recent folder that is gone (the r list).
 ##   tree_cursor_idle: the tree cursor's frame while the tree is not focused.
@@ -884,7 +884,7 @@
 ## jpeg_lossy_fallback = true (default): a JPEG that cannot be rotated losslessly first WARNS in the
 ##   status line; pressing the same key again decodes, rotates and re-encodes it (a real but one-time
 ##   quality loss; EXIF and other metadata are kept). Set false to refuse such files outright and
-##   never re-encode a JPEG. With images marked, the keys turn all of them: one prompt with counts
+##   never re-encode a JPEG. With pictures selected, the keys rotate all of them: one prompt with counts
 ##   (Enter all / s lossless only / Esc) when some would re-encode; `u` turns the whole set back.
 ## jpeg_fallback_quality = 95 (1-100): the re-encode quality of that fallback. 95 is visually lossless
 ##   for a single generation; repeated re-encodes of the same file still add up.
@@ -892,7 +892,7 @@
 ##   no mtime key: a crop changes WHAT the photo is, so the mtime always updates.
 ## crop_aspect_ratios = ["1:1", "4:3", "3:2", "16:9"]: the ratios Shift snaps a crop to while
 ##   dragging (each also turned, 3:2 -> 2:3; the nearest wins). [] = Shift does not snap.
-## crop_thirds = true: two lines each way inside the crop's frame, at its thirds.
+## crop_thirds = true: rule of thirds, two lines each way inside the crop's frame.
 ## undo = "trash" (default): `u` undoes on-disk edits, in the same history as cull ([undo] below).
 ##   A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes to the trash first (on
 ##   the same disk that is a rename: instant, no copy) and undo brings it back, sending the edited
@@ -930,7 +930,7 @@
 # text_command = ["wl-copy"]
 
 ## Links (T-620): a web page that lists files on this computer can ask blik to show one of them:
-##   blik://show?path=/whole/path opens its folder in the file manager, the file marked. blik opens no
+##   blik://show?path=/whole/path opens its folder in the file manager, the file selected. blik opens no
 ##   file for it, shows no window of its own, and tells the page nothing.
 ##   Any page can ask, so blik does nothing until you name the folders a link may lead into, their
 ##   subfolders too: folders = ["~/Pictures", "/srv/media"].
@@ -946,7 +946,7 @@
 ##   "menus":   a menu bar on top; every entry shows its key.
 ##   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
 ##   "full":    the menu bar and the toolbar.
-##   The bars hide in full screen. View > Bars (or chrome_minimal / chrome_menus / chrome_toolbar /
+##   The toolbars hide in full screen. View > Toolbars (or chrome_minimal / chrome_menus / chrome_toolbar /
 ##   chrome_full) switches for the session; this key keeps it. The first start without a config file
 ##   asks once and writes this file with the answer.
 ## picker_path_line (default true): File > Open... and Open folder... open the file picker with its path
@@ -1044,22 +1044,22 @@
 ##   tile, and a click) or "click" (a click only; T-271, D-313).
 ##   `tile_fill` what a tile filling the window (alt+enter, a double click) does to the others: "pause"
 ##   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
-##   `tile_outline_secs` hides the focused tile's outline after that many seconds without a focus
+##   `tile_outline_secs` hides the active tile's outline after that many seconds without a focus
 ##   change, a key or a pointer move; the next one shows it again (T-344, D-336; 0 = always shown,
 ##   the default). The outline sits outside the tile, so it never covers a tile's picture (D-335).
-##   `tiles_bar` is where the tiles window's bar sits (T-364, D-358): "bottom" (default), "top", "left",
+##   `tiles_bar` is where the tile toolbar sits (T-364, D-358): "bottom" (default), "top", "left",
 ##   "right" or "off". `tiles_bar_hide_secs` (default 3; T-391, D-371): the tiles take the whole
 ##   window and the bar is drawn over their edge, shown at the open, while the pointer is within its
 ##   36 px of the edge or over it and while its more list or the close-all question is open, hidden that
 ##   many seconds after the pointer leaves it; it waits while the pointer is on a tile's buttons (D-503).
 ##   tiles_bar_bottom, _top, _left, _right and _off are commands that move it for the session (D-505).
 ##   `tiles_bar_hide_secs = 0` keeps it a strip of its own beside the tiles, always shown. Its buttons: the four
-##   layouts, fewer / more tiles (alt+pageup / alt+pagedown), pause / play every tile (alt+p), sound on every tile / the focused one (alt+a), the focused tile
+##   layouts, fewer / more tiles (alt+pageup / alt+pagedown), pause / play all (alt+p), sound from all tiles / the active one (alt+a), the active tile
 ##   larger / smaller (alt+] / alt+[), the reorder mode (alt+o), the window's fullscreen (f11) and
 ##   close every tile (alt+q).
 ##   `tiles_close_all_confirm` (default true; T-388, D-375): close every tile asks on the status plate
 ##   first (alt+q or the button again closes them, any other key keeps them); false closes at once.
-##   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
+##   alt+] makes the active tile the large one beside a column of the others and steps its share of the
 ##   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
 ##   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
 ##   (default: a late frame shows late, never skipped, as a compare by eye wants) or "vo" (mpv's own).
@@ -1099,12 +1099,12 @@
 ##   name_format is text with {name} {ext} {size} {dims} {date} {time} {rating} {label}, one line, cut at
 ##   its end: "{name}" (default), "{name} {size}", "{date} {time}". date and time are when the picture was
 ##   taken, without EXIF the file's.
-## The line (D-422): below the grid the place, the name, the marked ones with their size, the filter and the
-##   order. false: none. The minimal chrome and full screen show it only while something is marked or
+## The status bar (D-422): below the grid the place, the name, the selected ones with their size, the filter and
+##   how it is sorted. false: none. The minimal chrome and full screen show it only while something is selected or
 ##   filtered.
 ## The bursts (D-424): three or more pictures taken at most burst_gap_s seconds after each other (default 1,
-##   0 .. 10), in the order by name or by time. "line" (default) joins them with a line and says how many
-##   they are, "folded" starts with one cell for each, "off" looks for none. alt+g folds or opens all.
+##   0 .. 10), while sorted by name or by date taken. "line" (default) joins them with a line and says how many
+##   they are, "folded" starts with one thumbnail for each, "off" looks for none. alt+g groups them or shows all.
 ##   Without EXIF the file's time counts, the line is dashed then; more than 50, or ten a second, are a copy.
 ## The stars (T-330, D-341 R2): a cell whose XMP sidecar (`photo.jpg.xmp`, as the `i` panel reads) holds a
 ##   rating of 1 to 5 shows a star and the number in its top-left corner; the sidecars are read once
@@ -1197,9 +1197,9 @@
 ##   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
 ##     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click
 ##     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you:
-##     a RIGHT click then opens the menu (mark, move, copy, edit, open with, information, trash).
+##     a RIGHT click then opens the menu (select, move, copy, edit, open with, information, trash).
 ##   ctrl + right click opens that menu whatever `click_navigates` says, in the grid too.
-##   grid: click selects a cell, double-click opens it in the viewer, right-click toggles its mark.
+##   grid: a click moves the cursor there, a double click opens it in the viewer, a right click selects it.
 # [mouse]
 # click_navigates = true
 

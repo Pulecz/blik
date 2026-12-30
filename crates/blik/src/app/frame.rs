@@ -685,7 +685,7 @@ impl App {
                 match chord.key {
                     Key::Esc => {
                         self.bulk_prompt = None;
-                        self.status = Some("bulk rotate / flip cancelled".to_string());
+                        self.status = Some("rotating cancelled".to_string());
                     }
                     Key::Enter if self.jpeg_lossy_fallback => self.confirm_bulk(true, ctx),
                     Key::Char('s') if !chord.mods.ctrl && !chord.mods.alt => {
