@@ -59,9 +59,11 @@ the code without being told what its author claims. Nobody outside has reviewed 
 - A link in a web page (`blik://show?path=...`, 0.8.4, journal 0589) shows a file in the file manager and does nothing else.
   blik follows none until you name folders, looks at nothing outside of them, and answers the page nothing. auditer has not
   read this yet.
-- The settings window (0.8.5, journals 0590 and 0594) writes `config.toml` when you press Save, and nothing else does after
-  the first start. The new text is read back and held against the old one before it takes its place, beside the file and
-  renamed over it, with the file's own rights. It starts one program, the text editor your desktop has, with that file.
+- The settings window (0.8.5, journals 0590, 0594 and 0595) writes `config.toml` when you press Save, and nothing else does
+  after the first start. The new text is read back and held against the old one before it takes its place, beside the file and
+  renamed over it, with the file's own rights. It starts one program, the text editor your desktop has, with that file. Since
+  0.8.6 it also writes your own programs for `o` and `e`, from what the system lists for pictures or as you type them; it starts
+  none of them.
   auditer has not read this yet.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
   its lines, before the reply; a line that is not understood refuses the whole menu.

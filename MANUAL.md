@@ -524,7 +524,7 @@ keeps one.
 3. `:` and "theme: mine" shows it. Pick it again after an edit; blik need not restart.
 4. `[ui] theme = "mine"` starts with it.
 
-One colour alone goes under `[colors]` in the config file, over any theme:
+One colour alone: Settings, Look, Single colours. In the config file it goes under `[colors]`, over any theme:
 
 | role | what it colours |
 |---|---|
@@ -558,8 +558,28 @@ One colour alone goes under `[colors]` in the config file, over any theme:
   the default back. "next start": blik reads this one only when it starts.
 - **"Only what I changed"** beside the search shows every setting that is not blik's default, from all pages.
 - **Defaults of this page** and **All defaults** are changes like any other. Your keys, folders, colours and programs stay.
-- **Keys, single colours, target folders and your own programs** are counted there. A click opens the file in your text
-  editor; blik reads it when it starts.
+- **Keys, single colours, the folders behind 1 to 9 and your own programs** each have an editor of their own. A click on their
+  row, or Enter, opens it in the page's place; the arrow at its top, or `Esc`, leads back. What you change there is a change
+  like any other: it shows at once, and `Save` writes it.
+
+**Single colours** (Look): a click on a colour opens three sliders, for the colour, its strength and its light. Or type
+it as `#rrggbb`. blik says so when words get hard to read; it is your choice.
+
+**All keys** (Keys and mouse): what a key does depends on what you see, so the picture, the grid, the folders and the
+others have a list each. `+` behind a command waits for your key: press it. A key that has a command already is asked
+about first. Click a key to change it or take it away. Letters search the commands. `Ctrl+V` cannot be a key: it only
+ever pastes.
+
+**Folders behind the keys 1 to 9** (Move and undo): type a folder or choose it from the list. A folder you gave a key in
+the folder tree is shown too, and what you save here takes its place.
+
+**Your programs** (Other programs): `e` starts the first one, `o` lists them all. Add one from the programs that say
+they open pictures (Linux), or write it by hand: its name, and the words that start it with `{path}` for the picture. A
+program gets the file itself or a copy. A click on a program opens it: `Up` and `Down` are there for its place, and
+`Take it out`.
+
+"Open the file" in each of the four opens `config.toml` in your text editor, once everything is saved; blik reads it
+when it starts.
 
 Only the changed values change in the file: your comments and your order of lines stay, and a setting at its default has no
 line. Where a new line has no place, as in a table written in one line (`view = { sort = "size" }`), blik says so and leaves
@@ -579,7 +599,8 @@ Only the settings window changes this file, when you save. When an upgrade bring
 `[keys.compare]`, `[keys.collage]`, `[keys.video]` or `[keys.tiles]`. The command names are in chapter
 16, and `"none"` frees a key. Press a key that does nothing and the status line shows how it is
 written. On a video a freed key goes to mpv. Letters, digits and the signs , . ; : / ? ' \ ` | ! [ ] { } < > - = stand for
-themselves, `+` is `plus`. Another sign is written as the key it is on: `#` on a US keyboard is `shift+3`.
+themselves, `+` is `plus`. Another sign is written as the key it is on: `#` on a US keyboard is `shift+3`. The settings window
+writes these lines for you: there you only press the key.
 
 **Targets** are lines such as `1 = "~/pictures/keep"` under `[targets]`.
 
