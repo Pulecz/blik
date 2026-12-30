@@ -191,7 +191,7 @@ impl<'a> Drawing<'a> {
         let shown = style::modal_list(ctx, id, pos2(from.left(), y), pad, |ui, around| {
             ui.set_width(from.width() - around.x);
             let sizing = ui.is_sizing_pass();
-            let listed = list_box::list(ui, lines, on, None, Some(on), high, self.p);
+            let listed = list_box::list(ui, lines, on, None, on, high, self.p);
             (listed, sizing)
         });
         let (listed, sizing) = shown.inner;

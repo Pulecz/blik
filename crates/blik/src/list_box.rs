@@ -29,14 +29,15 @@ pub(crate) struct Listed {
 }
 
 /// `lines` over the box's width, the one the keyboard is on filled; the words start in one column, `names_w`
-/// wide for the names, or right after each name. Longer than `high` it scrolls, to line `to` when a key
-/// moved the mark there. Only the lines in sight are drawn: a tile's menu has up to 5,000 (T-552).
+/// wide for the names, or right after each name. Longer than `high` it scrolls; line `to` is the one the
+/// mark needs in sight. The list says itself when it goes there, so no caller can hold it fast against the
+/// wheel (T-634). Only the lines in sight are drawn: a tile's menu has up to 5,000 (T-552).
 pub(crate) fn list(
     ui: &mut egui::Ui,
     lines: &[Line],
     on: usize,
     names_w: Option<f32>,
-    to: Option<usize>,
+    to: usize,
     high: f32,
     p: &Palette,
 ) -> Listed {
@@ -65,11 +66,37 @@ pub(crate) fn list(
                     out.clicked = Some(i);
                 }
             }
-            if let Some(rect) = to.and_then(|i| out.rects.get(i)) {
-                ui.scroll_to_rect(*rect, None);
+            if goes_to(ui, to, lines.len()) {
+                if let Some(rect) = out.rects.get(to) {
+                    ui.scroll_to_rect(*rect, None);
+                }
             }
         });
     out
+}
+
+/// Whether line `to` has to come into sight now: the list has just opened, the mark is on another line, there are other lines, or
+/// a key was pressed. Between these the wheel has the list.
+fn goes_to(ui: &egui::Ui, to: usize, lines: usize) -> bool {
+    if ui.is_sizing_pass() {
+        return false;
+    }
+    let id = ui.scope_id().with("in sight");
+    let ctx = ui.ctx();
+    let frame = ctx.cumulative_frame_nr();
+    // egui takes some keys away from its own list before a widget sees them
+    let key = |e: &egui::Event| {
+        matches!(
+            e,
+            egui::Event::Text(_) | egui::Event::Key { pressed: true, .. }
+        )
+    };
+    let keyed = ctx.input(|i| i.raw.events.iter().any(key));
+    ctx.data_mut(|d| {
+        let last: Option<(usize, usize, u64)> = d.get_temp(id);
+        d.insert_temp(id, (to, lines, frame));
+        keyed || last.is_none_or(|(t, n, f)| (t, n) != (to, lines) || f + 1 < frame)
+    })
 }
 
 fn draw(
@@ -135,7 +162,6 @@ pub(crate) struct ListBox<'a> {
     pub(crate) lines: &'a [Line],
     pub(crate) on: usize,
     pub(crate) names_w: Option<f32>,
-    pub(crate) moved: bool,
     pub(crate) below: &'a str,
     pub(crate) width: f32,
 }
@@ -157,9 +183,8 @@ impl ListBox<'_> {
                     let title = egui::RichText::new(self.title).size(style::TITLE);
                     ui.label(title.color(style::text(p)));
                     ui.add_space(6.0);
-                    let to = self.moved.then_some(self.on);
                     let high = ui.ctx().content_rect().height() * 0.6;
-                    let r = list(ui, self.lines, self.on, self.names_w, to, high, p);
+                    let r = list(ui, self.lines, self.on, self.names_w, self.on, high, p);
                     ui.add_space(8.0);
                     ui.label(egui::RichText::new(self.below).size(style::SUB));
                     r
@@ -195,5 +220,70 @@ impl ListBox<'_> {
             println!("blik: list {line}");
             ctx.data_mut(|d| d.insert_temp(id, line));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-634: the wheel moves a list away from its mark, and only a key, another mark or a new opening takes it back.
+    #[test]
+    fn the_wheel_has_the_list() {
+        let ctx = egui::Context::default();
+        let lines: Vec<Line> = (0..40)
+            .map(|n| Line {
+                name: format!("line {n}"),
+                ..Line::default()
+            })
+            .collect();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 400.0));
+        let mut time = 0.0;
+        // where line 0 is after `frames` frames, the first of them with `events`
+        let mut at = |on: usize, events: Vec<egui::Event>, frames: usize, shown: bool| {
+            let mut top = f32::NAN;
+            let mut events = Some(events);
+            for _ in 0..frames {
+                time += 0.05;
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    events: events.take().unwrap_or_default(),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    if shown {
+                        let p = Palette::default();
+                        top = list(ui, &lines, on, None, on, 200.0, &p).rects[0].top();
+                    }
+                });
+                out.textures_delta.clear();
+            }
+            top
+        };
+        let first = at(0, Vec::new(), 3, true);
+        let over = egui::Event::PointerMoved(egui::pos2(100.0, 100.0));
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let away = at(0, vec![over, wheel], 40, true);
+        assert!(away < first - 250.0, "the wheel moves it: {first} {away}");
+        assert_eq!(at(0, Vec::new(), 40, true), away, "and it stays there");
+        let down = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let back = at(0, vec![down(egui::Key::Home)], 40, true);
+        assert_eq!(back, first, "a key brings the mark back");
+        assert!(at(39, Vec::new(), 40, true) < away, "so does another mark");
+        at(0, Vec::new(), 2, false);
+        assert_eq!(at(0, Vec::new(), 40, true), first, "and a new opening");
     }
 }

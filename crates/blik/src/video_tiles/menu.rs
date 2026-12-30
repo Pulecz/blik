@@ -30,8 +30,6 @@ pub(crate) struct OpenMenu {
     id: egui::Id,
     query: String,
     lines: Vec<Line>,
-    /// A key or a letter moved the mark: the list scrolls to it.
-    moved: bool,
     /// The box's height without its list, as last drawn.
     around: f32,
     said: String,
@@ -48,7 +46,6 @@ impl OpenMenu {
             id: egui::Id::unique(("blik-tile-menu", nr)),
             query: String::new(),
             lines: Vec::new(),
-            moved: false,
             around: 0.0,
             said: String::new(),
         };
@@ -109,7 +106,6 @@ impl OpenMenu {
         ] {
             if hit(key) {
                 self.menu.step(by);
-                self.moved = true;
             }
         }
         let size = egui::AreaState::load(ctx, self.id).and_then(|s| s.size);
@@ -142,7 +138,6 @@ impl OpenMenu {
             if find.changed() {
                 self.menu.find(&self.query);
                 self.fill();
-                self.moved = true;
             }
             ui.add_space(style::STEP);
             let from = ui.next_widget_position().y;
@@ -151,7 +146,6 @@ impl OpenMenu {
             let space = ui.spacing().item_spacing.y;
             // the heading over the first entry comes back with it
             let to = if self.menu.at_first() { 0 } else { on };
-            let to = std::mem::take(&mut self.moved).then_some(to);
             let listed = list_box::list(ui, &self.lines, on, None, to, list_h, p);
             clicked = listed.clicked;
             ui.spacing_mut().item_spacing.y = space;

@@ -44,8 +44,6 @@ struct RecentPicker {
     dirs: Vec<PathBuf>,
     exists: Vec<bool>,
     cursor: usize,
-    /// A key moved the cursor since the last frame: the list scrolls to it.
-    moved: bool,
 }
 
 /// What a recent folder's line says when the folder is gone.
@@ -168,7 +166,6 @@ impl Panel {
             dirs,
             exists,
             cursor: 0,
-            moved: false,
         });
         Ok(())
     }
@@ -188,7 +185,6 @@ impl Panel {
             K::Char(c @ '1'..='9') => (c as usize - '1' as usize).min(last + 1),
             _ => picker.cursor,
         };
-        picker.moved = true;
         match key {
             K::Down | K::Char('j') => picker.cursor = (picker.cursor + 1).min(last),
             K::Up | K::Char('k') => picker.cursor = picker.cursor.saturating_sub(1),
@@ -433,15 +429,11 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
         lines: &lines,
         on: picker.cursor,
         names_w: None,
-        moved: picker.moved,
         below: "1 to 9 opens, arrows and Enter too, Esc closes",
         width: 460.0,
     };
     let (picked, close) = list.show(ctx, &app.palette, app.tree.verbose);
     let chosen = picked.map(|i| picker.dirs[i].clone());
-    if let Some(picker) = app.tree.recent.as_mut() {
-        picker.moved = false;
-    }
     if let Some(dir) = chosen {
         app.tree.recent = None;
         app.open_folder(dir, false);

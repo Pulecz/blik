@@ -1020,7 +1020,6 @@ impl App {
             lines: &lines,
             on: usize::MAX,
             names_w: None,
-            moved: false,
             below: "A click or its key opens it, Esc closes",
             width: 360.0,
         };
@@ -1072,7 +1071,6 @@ impl App {
             lines: &lines,
             on,
             names_w: Some(120.0),
-            moved: false,
             below: &format!("{n} picture{s} into {to}"),
             width: 360.0,
         };

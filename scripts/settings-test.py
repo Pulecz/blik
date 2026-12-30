@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -853,6 +854,56 @@ def programs(k):
     w.stop()
 
 
+def lists(k):
+    """T-634: a list longer than the window stays where the wheel left it, until a key moves the mark."""
+    def many(env):
+        apps = Path(env["XDG_DATA_HOME"]) / "applications"
+        apps.mkdir(parents=True)
+        for n in range(60):
+            (apps / f"p{n:02}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Program {n:02}\nExec=/usr/bin/true %f\nMimeType=image/png;\n")
+        env["XDG_DATA_DIRS"] = str(lt.fresh(k.rig, "lists-none"))
+    # beside the config file
+    themes = SCRATCH / "themes"
+    themes.mkdir(exist_ok=True)
+    for n in range(60):
+        (themes / f"mine{n:02}.toml").write_text("")
+    w = Window(k, "lists", "", picture(k, "lists"), before=many)
+    ptr = k.pointer()
+
+    def stays(what):
+        top = wait_for(lambda: "line3" in w.places() and w.places()["line0"][1], 5)
+        k.move(w.b, ptr, *w.at("line3"))
+        ptr.scroll(8)
+        lt.drawing_stopped(w.b, 0.2, 3)
+        away = w.places()["line0"][1]
+        # ten frames and more: the pointer goes over the list
+        for n in range(12):
+            x, y = w.at("line3")
+            k.move(w.b, ptr, x + n, min(max(y, top + 40), top + 200) + n)
+        lt.drawing_stopped(w.b, 0.2, 3)
+        still = w.places()["line0"][1]
+        w.keys("Down")
+        lt.drawing_stopped(w.b, 0.2, 3)
+        back = w.places()["line1"][1]
+        check(f"lists: {what} stays where the wheel left it, and a key brings the mark back", away < top - 100 and still == away and top - 30 <= back <= top + 60,
+              f"{top} {away} {still} {back}")
+        w.keys("Escape")
+    try:
+        w.editor("open_with")
+        w.to("more")
+        w.keys("Return")
+        stays("the programs to add")
+        w.keys("Escape")
+        w.click(ptr, "page:look")
+        w.click(ptr, "control:ui.theme")
+        stays("the themes")
+    finally:
+        ptr.close()
+        shutil.rmtree(themes)
+    w.keys("Escape")
+    w.stop()
+
+
 def file(k):
     """Somebody else has the file too."""
     w = Window(k, "file", "[view]\nsort = \"size\"\n", picture(k, "file"))
@@ -977,9 +1028,9 @@ def whole(k):
 
 
 PARTS = {"every": every, "ways": ways, "mouse": mouse, "door": door, "colours": colours, "folders": folders, "keys": keys,
-         "programs": programs, "file": file, "whole": whole}
+         "programs": programs, "lists": lists, "file": file, "whole": whole}
 # side by side, as near in time as the parts allow
-HALVES = (("every",), ("ways", "mouse", "door", "file", "whole"), ("colours", "folders", "keys", "programs"))
+HALVES = (("every",), ("ways", "mouse", "door", "file", "whole"), ("colours", "folders", "keys", "programs", "lists"))
 
 
 def halves():
