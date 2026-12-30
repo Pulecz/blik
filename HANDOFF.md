@@ -6,8 +6,10 @@ first; if any item fails, stop and fix your understanding before touching anythi
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
 0.8.6 is built, and all suites are green on the Arch package (docs/HISTORY.md). In this order:
 1. **GitHub's five packages and its Mac.** The code of b27cc111 was pushed to the private trial repo at 18:27 on 2026-12-30,
-   runs 52802388557 and 52802388593; they waited for a machine. `~/.cache/blik/github-trial/watch.sh RUN...` waits for them.
-   The code of the package has not changed since.
+   runs 52802388557 and 52802388593; at 20:17 they still waited for a machine, without an error, while GitHub says that all
+   works. The billing page is the owner's to look at. `~/.cache/blik/github-trial/watch-day.sh RUN...` waits up to 22 hours;
+   GitHub drops a queued job after 24. The code of the package has not changed since. Nix is done: it builds and
+   starts (testpc, 414 s).
 2. **The Windows test** on the zip that comes out of it: `~/.cache/blik/run-0.8.6/win/win86.sh`, the zip in `target/windows/`.
    The part `settings` has never run there; that a `.toml` without a program brings Windows' own question is a guess.
 3. **The standard's kit 2.43.2,** not out yet on 2026-12-30: auditer found five more rows in the scripts of 2.43.1 (its
