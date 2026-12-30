@@ -17,6 +17,13 @@ switch of its own that said "the mark has just moved". The settings window was n
 repair is not a fifth switch. The list itself knows now when it has to go to the mark, and the callers only say which
 line is marked.
 
+## 0.8.6 on Windows, from GitHub's own zip
+GitHub gave machines at 21:43, after more than three hours: five packages and the Mac, all ten jobs green. The Windows
+zip it built is the one tested: 490 steps in 21 parts, 86 s, no fail. Two faults first, both in the test. The part
+`settings` waited for the text editor after Enter on the row of the keys, which since 0.8.6 opens blik's own editor; it
+clicks the button for the file now. And it saved "backwards" into the config that the parts behind it read, so three of
+them met the folder in the wrong order; it has a file of its own.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps

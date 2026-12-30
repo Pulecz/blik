@@ -384,8 +384,10 @@ said chrome toolbar
 icon other
 quit
 """
+# it saves: in a file of its own, for the parts behind it read the plain one
 PARTS["settings"] = rf"""
-start -v --config {THERE}\plain.toml {THERE}\pics\p1.png
+copy {THERE}\plain.toml {THERE}\saved.toml
+start -v --config {THERE}\saved.toml {THERE}\pics\p1.png
 title p1.png (1/4)
 key ctrl+,
 then settings open on look
@@ -395,18 +397,20 @@ click settings places|control:view.sort_reverse
 then at=view.sort_reverse is="on" marks=", changed, not the default" unsaved=1
 key ctrl+s
 then settings saved 1
-holds {THERE}\plain.toml sort_reverse = true
-holds {THERE}\plain.toml chrome = "minimal"
+holds {THERE}\saved.toml sort_reverse = true
+holds {THERE}\saved.toml chrome = "minimal"
 title p1.png (4/4)
 key ctrl+,
 type one of your own
 key down
 then at=keys is="none of your own"
 key enter
+then page=keys at=place
+click settings places|file
 then settings editor [keys]
 came OpenWith
 key esc
-then search=""
+then at=keys is="none of your own"
 key esc
 then settings closed, 0 taken back
 quit
