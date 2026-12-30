@@ -272,12 +272,12 @@ impl App {
         } else if resp.secondary_clicked() {
             // T-384: the undo said on the plate, a number dimmed alone went unseen (H-168)
             self.status = Some(match t.reorder_undo(verbose) {
-                Some(place) => format!("reorder: place {place} taken back"),
-                None => "reorder: nothing to take back; Esc cancels".to_string(),
+                Some(place) => format!("rearrange tiles: place {place} taken back"),
+                None => "rearrange tiles: nothing to take back; Esc cancels".to_string(),
             });
         }
         if applied {
-            self.status = Some("reorder: the new order applied".to_string());
+            self.status = Some("rearrange tiles: the new order applied".to_string());
         }
     }
 }

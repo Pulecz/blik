@@ -986,8 +986,7 @@ pub fn confirm_line(op: &Op, files: usize, dest: &str) -> String {
         Op::Shrink { .. } | Op::Convert => "copies",
     };
     format!(
-        "{} {files} file{}: {what}, into {dest}  (u deletes the copies)  Enter runs, Esc cancels",
-        op.name(),
+        "export {files} file{}: {what}, into {dest}  (u deletes the copies)  Enter runs, Esc cancels",
         if files == 1 { "" } else { "s" }
     )
 }
@@ -1700,10 +1699,10 @@ mod tests {
         assert_eq!(gui_fix_op("shrink"), None);
         assert_eq!(
             confirm_line(&gui_fix_op("strip").unwrap(), 3, "/p/export"),
-            "strip 3 files: copies without metadata (the ICC profile kept), into /p/export  \
+            "export 3 files: copies without metadata (the ICC profile kept), into /p/export  \
              (u deletes the copies)  Enter runs, Esc cancels"
         );
-        assert!(confirm_line(&gui_fix_op("orient").unwrap(), 1, "x").starts_with("orient 1 file: "));
+        assert!(confirm_line(&gui_fix_op("orient").unwrap(), 1, "x").starts_with("export 1 file: "));
     }
 
     #[test]

@@ -44,6 +44,13 @@ that read a word off the screen.
 menu than in a list, and what they change is 0.8.7-2. GitHub, the Mac and the public copy wait for their answer, so those
 builds run once.
 
+**One reading was not enough.** The package's suite found "compare is off" where the rest says "closed", and behind it
+stood more: "CULL ARMED" over the picture (only the grid's plate had been changed), "read again", "a spread". The quick
+build used for the first check had no JPEG XL library beside it, so that suite had stopped before it came to the line; two
+failures "only because of the build" were taken as harmless. A script now lists every text of the window, 2,238, and they were
+read again: about 20 leftovers. The largest was no word but a habit: a refusal began with the command's id from the config
+("compare_swap: compare is closed"). The plate says the name now, the log keeps the id.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps

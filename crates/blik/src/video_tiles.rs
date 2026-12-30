@@ -716,7 +716,7 @@ impl Tiles {
             return "tiles: a clip screen shows all its clips".to_string();
         }
         if self.reorder.is_some() {
-            return "tiles: first finish the reorder, or Esc".to_string();
+            return "tiles: finish rearranging them first, or Esc".to_string();
         }
         if self.filled {
             if !more {
@@ -1485,7 +1485,7 @@ impl App {
         let verbose = self.verbose;
         let Some(t) = self.video_tiles.as_mut() else {
             return self.alert(format!(
-                "{}: the tiles are off (shift+w opens them)",
+                "{}: the video tiles are closed (shift+w opens them)",
                 cmd.name()
             ));
         };
@@ -1544,7 +1544,7 @@ impl App {
                 }
                 let line = match t.share {
                     Some(i) => format!(
-                        "tiles: the big tile {:.0} % of the width",
+                        "tiles: the large tile {:.0} % of the width",
                         collage::BIG_SHARES[i] * 100.0
                     ),
                     None => format!("tiles: layout {}", t.layout.name()),
@@ -1590,10 +1590,10 @@ impl App {
             Command::TilesReorder => {
                 let on = t.reorder_toggle(verbose);
                 self.status = Some(if on {
-                    "reorder: click the tiles in their new order; right click undoes, Esc cancels"
+                    "rearrange tiles: click them in their new order; right click undoes, Esc cancels"
                         .to_string()
                 } else {
-                    "reorder: off, the order unchanged".to_string()
+                    "rearrange tiles: off, the order unchanged".to_string()
                 });
                 ctx.request_repaint();
                 return;
@@ -1810,7 +1810,7 @@ impl App {
         if verbose {
             println!("blik: tiles reorder cancelled");
         }
-        self.status = Some("reorder: cancelled, the order unchanged".to_string());
+        self.status = Some("rearrange tiles: cancelled, the order unchanged".to_string());
         true
     }
 

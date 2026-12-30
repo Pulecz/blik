@@ -5975,6 +5975,9 @@ take it from one place each: `input/command.rs` (`phrase`, and `short` in `chrom
 `settings/words.rs`. Sentence case for names; a message in the status line stays in small letters. "Current" is the
 picture under the cursor, "selected" is one that `m` took; the key `m` stays.
 
+**No id on screen.** A refusal is written with the command's id ("compare_swap: compare is closed"), and so the log has it;
+`names::said` puts the name in its place before the plate shows it. A menu leaves both out, its row says the name.
+
 **What does not change:** the ids of commands, the words of `config.toml` and the lines of `--verbose`, but for those
 that repeat a message. A file or a script of a user goes on working. The one word users type that changed, the filter's
 `marked:yes`, is `selected:yes`; blik reads the old one too.

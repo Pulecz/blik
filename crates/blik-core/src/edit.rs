@@ -91,10 +91,10 @@ impl Orient {
         self.quarters % 2 == 1
     }
 
-    /// `turned 90 degrees, mirrored`; nothing without a turn.
+    /// `rotated 90 degrees, mirrored`; nothing without a turn.
     pub fn words(self) -> Option<String> {
         let turned = (self.quarters > 0)
-            .then(|| format!("turned {} degrees", u32::from(self.quarters) * 90));
+            .then(|| format!("rotated {} degrees", u32::from(self.quarters) * 90));
         let words: Vec<String> = turned
             .into_iter()
             .chain(self.flip.then(|| "mirrored".to_string()))
@@ -1467,7 +1467,7 @@ mod tests {
         let words = |o: u32| Orient::from_exif(o).words();
         assert_eq!(words(1), None);
         assert_eq!(words(2).unwrap(), "mirrored");
-        assert_eq!(words(5).unwrap(), "turned 90 degrees, mirrored");
+        assert_eq!(words(5).unwrap(), "rotated 90 degrees, mirrored");
     }
 
     /// T-553: a write bakes in what is seen: the camera's turn, the list's, then the key's.

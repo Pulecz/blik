@@ -101,7 +101,7 @@ impl App {
             } else if self.collage_on() {
                 "not in the collage"
             } else if self.video_shown().is_some() {
-                "on a picture only"
+                "only on a picture"
             } else {
                 ""
             };

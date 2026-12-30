@@ -289,7 +289,7 @@ impl App {
         if enter {
             self.start_export(op, None, false, ctx);
         } else {
-            self.status = Some(format!("{} cancelled", op.name()));
+            self.status = Some("export cancelled".to_string());
             if self.verbose {
                 println!("blik: {} cancelled", op.name());
             }
@@ -339,7 +339,7 @@ impl App {
         });
         let rotated = self.mode == Mode::Viewer && self.view.rotation_quarters != 0;
         self.status = Some(format!(
-            "{op} 0/{total} ...{}",
+            "exporting 0/{total} ...{}",
             if rotated {
                 "  (the rotation on screen is not applied - alt+r rotates the file)"
             } else {
@@ -371,12 +371,12 @@ impl App {
                     } else {
                         ""
                     };
-                    let status = format!("{} {}/{} ...{then}", run.op, run.done, run.total);
+                    let status = format!("exporting {}/{} ...{then}", run.done, run.total);
                     self.status = Some(status);
                 }
                 Ok(ExportMsg::Finished(done)) => {
                     let (summary, export) = *done;
-                    let mut status = summary.line(run.op);
+                    let mut status = summary.line("export");
                     if let Some((first, _)) = export.made.first() {
                         if let Some(dir) = first.parent() {
                             status = format!("{status}  -> {}  (u to undo)", dir.display());
@@ -400,7 +400,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.alert(format!("{}: the export worker stopped", run.op));
+                    self.alert("export: the worker stopped");
                     return;
                 }
             }

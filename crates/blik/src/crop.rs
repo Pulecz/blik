@@ -153,7 +153,7 @@ impl App {
             return;
         }
         if self.mode != Mode::Viewer {
-            self.alert("crop: in the picture view only");
+            self.alert("crop: only in the picture view");
             return;
         }
         let Some(item) = self.playlist.current() else {

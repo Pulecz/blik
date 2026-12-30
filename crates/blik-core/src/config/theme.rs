@@ -30,7 +30,7 @@ pub struct Palette {
     pub faint_text: [u8; 3],
     /// A state that is on and harmless: the SLIDESHOW badge (T-309).
     pub ok: [u8; 3],
-    /// The CULL ARMED badge: the 1-9 keys move files (T-309).
+    /// The KEYS 1-9 ON plate: the 1-9 keys move files (T-309).
     pub armed: [u8; 3],
     /// The tree: a folder on another file system (T-320).
     pub tree_other_fs: [u8; 3],

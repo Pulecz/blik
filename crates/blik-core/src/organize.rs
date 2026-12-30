@@ -776,7 +776,7 @@ pub fn rename_words(plan: &Plan) -> Option<RenameWords> {
     })
 }
 
-/// The palette's datefolders plan on the status line (T-338): `datefolders 12 (+3 companions) into
+/// The palette's datefolders plan on the status line (T-338): `move 12 files (+3 companions) into
 /// 2 folders: 2026/2026-05-03 ...  Enter moves, Esc cancels`, the first folder named as the pattern
 /// made it under the file's own folder, with what was skipped; `None` when nothing would move.
 pub fn datefolders_line(plan: &Plan) -> Option<String> {
@@ -805,8 +805,9 @@ pub fn datefolders_line(plan: &Plan) -> Option<String> {
         format!(", {skipped}")
     };
     Some(format!(
-        "datefolders {}{with} into {n} folder{}: {shown}{more}{skipped}  Enter moves, Esc cancels",
+        "move {} file{}{with} into {n} folder{}: {shown}{more}{skipped}  Enter moves, Esc cancels",
         plan.images,
+        if plan.images == 1 { "" } else { "s" },
         if n == 1 { "" } else { "s" }
     ))
 }
@@ -1191,7 +1192,7 @@ mod tests {
         ]);
         assert_eq!(
             datefolders_line(&plan).as_deref(),
-            Some("datefolders 3 (+1 companions) into 2 folders: 2026/2026-05-03 ...  Enter moves, Esc cancels")
+            Some("move 3 files (+1 companions) into 2 folders: 2026/2026-05-03 ...  Enter moves, Esc cancels")
         );
         plan.undated = 1;
         plan.in_place = 1;
@@ -1201,7 +1202,7 @@ mod tests {
         let one = plan_of(vec![mv("/d/a.jpg", "/d/2026/2026-05-03/a.jpg", false)]);
         assert_eq!(
             datefolders_line(&one).as_deref(),
-            Some("datefolders 1 into 1 folder: 2026/2026-05-03  Enter moves, Esc cancels")
+            Some("move 1 file into 1 folder: 2026/2026-05-03  Enter moves, Esc cancels")
         );
         assert_eq!(datefolders_line(&Plan::default()), None);
     }

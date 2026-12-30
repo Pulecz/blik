@@ -125,7 +125,7 @@ impl App {
         if self.verbose {
             println!("blik: alert {msg}");
         }
-        self.status = Some(msg);
+        self.status = Some(blik_core::names::said(&msg));
         self.status_alert = true;
     }
 
@@ -594,7 +594,7 @@ impl App {
             v.command_soon(&["script-binding", "stats/display-stats-toggle"]);
             return;
         }
-        self.alert("video_stats: on a video only".to_string());
+        self.alert("video_stats: only on a video".to_string());
     }
 
     /// The slideshow on, from a whole interval, or off.
@@ -622,7 +622,7 @@ impl App {
     fn grid_cell_size(&mut self, cmd: Command, ctx: &egui::Context) {
         let larger = cmd == Command::GridLarger;
         if self.mode != Mode::Grid {
-            self.alert(format!("{}: in the grid only", cmd.name()));
+            self.alert(format!("{}: only in the grid", cmd.name()));
             return;
         }
         // the cursor's cell keeps its top where it is; the next frame scrolls it into view

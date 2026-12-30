@@ -414,13 +414,13 @@ impl App {
             );
         }
 
-        // --- cull-armed badge (top-center): the 1-9 keys are live and will move files ---
+        // --- the plate of the keys 1 to 9 (top-center): the 1-9 keys are live and will move files ---
         if self.cull_armed {
             style::plated(
                 painter,
                 rect.center_top() + egui::vec2(0.0, 12.0),
                 egui::Align2::CENTER_TOP,
-                "CULL ARMED",
+                "KEYS 1-9 ON",
                 style::prop(style::BODY),
                 color(self.palette.armed),
                 &self.palette,

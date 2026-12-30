@@ -239,17 +239,17 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
         return Some(format!("{id}: the whole window has them, not one tile"));
     }
     if cmd == Loupe && (s.compare || s.collage || s.spread || s.grid || s.video) {
-        return Some(format!("{id}: on one picture only"));
+        return Some(format!("{id}: only on one picture"));
     }
     let tone = matches!(
         cmd,
         ContrastDown | ContrastUp | BrightnessDown | BrightnessUp | ToneReset
     );
     if tone && (s.grid || s.collage) {
-        return Some(format!("{id}: on a picture, a video or in compare"));
+        return Some(format!("{id}: only on a picture, a video or in compare"));
     }
     if s.grid && turns_the_view(cmd) {
-        return Some(format!("{id}: on the picture, not in the grid"));
+        return Some(format!("{id}: only in the picture view"));
     }
     // the collage's own toggle said the same before the guard moved here
     if s.compare
@@ -285,7 +285,7 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
             || export
             || matches!(cmd, OpenWithMenu | OpenWith(_) | CopyImage | SaveCopy))
     {
-        return Some(format!("{id}: a spread shows two pages - b shows one"));
+        return Some(format!("{id}: not on double pages - b turns them off"));
     }
     if s.book && (edit || export || matches!(cmd, CopyImage | SaveCopy)) {
         return Some(format!("{id}: {book} is a comic book, not a picture"));
@@ -301,11 +301,11 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     }
     match cmd {
         GridNames if s.grid && s.details => {
-            return Some(format!("{id}: every line of the list has its name"));
+            return Some(format!("{id}: the details show every name already"));
         }
         BurstFold | BurstSwapMarks if s.grid && s.details => {
             return Some(format!(
-                "{id}: the list has a line for every file, the grid and the rows show bursts"
+                "{id}: the details have a line for every file, the grid and the rows group bursts"
             ));
         }
         OrderTo(OrderPick::Sharpest) if !s.sharp => {
@@ -323,17 +323,19 @@ pub fn refusal(cmd: Command, s: &State, book: &str) -> Option<String> {
     // a command of a mode that is not open, in the words its own handler used
     match need(cmd) {
         Need::Any => None,
-        Need::Compare if !s.compare => Some(format!("{id}: compare is off (d opens it)")),
-        Need::Collage if !s.collage => Some(format!("{id}: the collage is off (w opens it)")),
-        Need::Tiles if !s.tiles => Some(format!("{id}: the tiles are off (shift+w opens them)")),
+        Need::Compare if !s.compare => Some(format!("{id}: compare is closed (d opens it)")),
+        Need::Collage if !s.collage => Some(format!("{id}: the collage is closed (w opens it)")),
+        Need::Tiles if !s.tiles => Some(format!(
+            "{id}: the video tiles are closed (shift+w opens them)"
+        )),
         Need::ClipScreens if !s.clip_screens => Some(format!(
             "{id}: clip screens: none open (blik --clip-screens FILE)"
         )),
-        Need::Grid if !s.grid => Some(format!("{id}: in the grid only")),
+        Need::Grid if !s.grid => Some(format!("{id}: only in the grid")),
         Need::Book if !s.book_return => Some(format!("{id}: not inside a comic book")),
-        Need::Video if !s.video => Some(format!("{id}: on a video only")),
+        Need::Video if !s.video => Some(format!("{id}: only on a video")),
         Need::TimeOrder if !s.time_order => Some(format!(
-            "{id}: in the time order only (shift+o until \"order: by time\")"
+            "{id}: only when sorted by date taken (shift+o until \"sorted by date taken\")"
         )),
         _ => None,
     }
@@ -918,21 +920,21 @@ mod tests {
         };
         assert_eq!(
             refusal(Command::CompareSwap, &none, "").as_deref(),
-            Some("compare_swap: compare is off (d opens it)")
+            Some("compare_swap: compare is closed (d opens it)")
         );
         assert_eq!(
             refusal(Command::CollageMore, &none, "").as_deref(),
-            Some("collage_more: the collage is off (w opens it)")
+            Some("collage_more: the collage is closed (w opens it)")
         );
         assert_eq!(
             refusal(Command::TileNext, &none, "").as_deref(),
-            Some("tile_next: the tiles are off (shift+w opens them)")
+            Some("tile_next: the video tiles are closed (shift+w opens them)")
         );
         // the grid's moves step the cursor anywhere; its cell size is the grid's own
         assert_eq!(refusal(Command::GridDown, &none, ""), None);
         assert_eq!(
             refusal(Command::GridLarger, &none, "").as_deref(),
-            Some("grid_larger: in the grid only")
+            Some("grid_larger: only in the grid")
         );
         let grid = State { grid: true, ..none };
         assert_eq!(refusal(Command::GridLarger, &grid, ""), None);
@@ -940,10 +942,7 @@ mod tests {
         for c in [Command::ZoomIn, Command::Fit, Command::RotateCW] {
             assert_eq!(refusal(c, &none, ""), None);
             let line = refusal(c, &grid, "").unwrap();
-            assert_eq!(
-                line,
-                format!("{}: on the picture, not in the grid", c.name())
-            );
+            assert_eq!(line, format!("{}: only in the picture view", c.name()));
         }
         assert_eq!(refusal(Command::WriteRotateCW, &grid, ""), None);
         // ipc-test's book: case waits for this line (T-189)
@@ -953,7 +952,7 @@ mod tests {
         );
         assert_eq!(
             refusal(Command::VideoStats, &none, "").as_deref(),
-            Some("video_stats: on a video only")
+            Some("video_stats: only on a video")
         );
         assert_eq!(
             refusal(

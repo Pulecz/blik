@@ -1064,7 +1064,7 @@ def run(rig, kb):
         kb.tap("Right")
         check("spread: in a folder, two portraits pair (2-3/4)",
               wait_for(lambda: "blik: spread 2-3/4" in sq.out, timeout=5), str(sq.out[-3:]))
-        line = "a spread shows two pages - b shows one"
+        line = "not on double pages - b turns them off"
         for key in ("Delete", "shift+Delete"):
             before = sum(line in x for x in sq.out)
             kb.tap(key)

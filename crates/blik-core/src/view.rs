@@ -25,8 +25,8 @@ impl ScaleMode {
             ScaleMode::Fit => "fit",
             ScaleMode::Fill => "fill",
             ScaleMode::Actual => "actual size",
-            ScaleMode::Width => "the width",
-            ScaleMode::Height => "the height",
+            ScaleMode::Width => "fit width",
+            ScaleMode::Height => "fit height",
         }
     }
 

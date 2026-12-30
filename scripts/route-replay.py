@@ -391,7 +391,7 @@ def route_a(rig, kb, env):
     line = r.said("Return", r"^blik: datefolders line ")
     check(f"A9 m, Right, m, 'date folders', Enter: the count line, nothing moved ({line})",
           bool(ok) and bool(got) and got[3] == "datefolders_marked" and bool(line)
-          and line.startswith("blik: datefolders line datefolders 2 into 2 folders: 2018/2018-03-01")
+          and line.startswith("blik: datefolders line move 2 files into 2 folders: 2018/2018-03-01")
           and (dated / "a-2018.jpg").exists(), r.b.out[-3:])
     moved = r.said("Return", r"^blik: datefolders applied 2 moved 0 failed$")
     check("A9 Enter: the two moved into their date folders", bool(moved)
@@ -410,7 +410,7 @@ def route_a(rig, kb, env):
     ok = r.said("m", r"^blik: marked 1$") and r.step("Right", 1) and r.said("m", r"^blik: marked 2$")
     r.said("shift+semicolon", r"^blik: palette opens in viewer")
     got = r.typed("strip copies")
-    line = r.said("Return", r"^blik: strip confirm strip 2 files: ")
+    line = r.said("Return", r"^blik: strip confirm export 2 files: ")
     check(f"A10 m, Right, m, 'strip copies', Enter: the confirm line, nothing written ({got})",
           bool(ok) and bool(got) and got[3] == "strip_marked" and bool(line) and not (pics / "export").exists(),
           r.b.out[-3:])
@@ -422,7 +422,7 @@ def route_a(rig, kb, env):
     r.settle()
     r.said("shift+semicolon", r"^blik: palette opens in viewer")
     got = r.typed("recompress jpeg")
-    line = r.said("Return", r"^blik: recompress confirm recompress 2 files: ")
+    line = r.said("Return", r"^blik: recompress confirm export 2 files: ")
     done = line and r.said("Return", r"^blik: export done recompress: 2 written", 60)
     jx = sorted(x.name for x in (pics / "export").glob("*.jxl")) if (pics / "export").is_dir() else []
     check(f"A10 'recompress jpeg', Enter, Enter: 2 JPEG XL copies in export/ ({jx})",
@@ -650,7 +650,7 @@ def route_h165(rig, kb, env):
     got = r.typed("recompress")
     check(f"H165 copies 4-5. `:`, 'recompress': recompress_marked on top ({got})",
           bool(ok) and bool(got) and got[3] == "recompress_marked")
-    ok = r.said("Return", r"^blik: recompress confirm recompress 2 files")
+    ok = r.said("Return", r"^blik: recompress confirm export 2 files")
     check("H165 copies 6. Enter: the confirm line counts 2", bool(ok), r.b.out[-3:])
     ok = r.said("Return", r"^blik: export done recompress: 2 written", 60)
     jxl = sorted(p.name for p in (run / "pics" / "export").glob("*.jxl"))
@@ -793,7 +793,7 @@ def route_b(rig, kb, env):
     r.said("m", r"^blik: marked 1$")
     r.said("shift+semicolon", r"^blik: palette opens in viewer")
     r.typed("orient copies")
-    ok = r.said("Return", r"^blik: orient confirm orient 1 file: ") and r.said("Return", r"^blik: export done orient: ", 30)
+    ok = r.said("Return", r"^blik: orient confirm export 1 file: ") and r.said("Return", r"^blik: export done orient: ", 30)
     check("B2 m, 'orient copies', Enter, Enter: its copy in export/",
           bool(ok) and bool(wait_for(lambda: (b2 / "export" / "c-2017-04.jpg").exists(), 5)), r.b.out[-3:])
     r.settle()

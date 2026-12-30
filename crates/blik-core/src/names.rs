@@ -1,6 +1,7 @@
 //! What commands and settings were called before 0.8.7 (D-526, DESIGN sec 65). Who knows an old name still finds the thing by it, in
 //! the command palette and in the search of the settings. The names of today, and whose words they are: docs/names.md.
 
+use crate::input::Command;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -24,6 +25,16 @@ pub fn capital(words: &str) -> String {
     first.into_iter().chain(rest).collect()
 }
 
+/// A line about a command as the window says it: "compare_swap: compare is closed" starts with the command's name there. The log keeps
+/// the id.
+pub fn said(line: &str) -> String {
+    let named = line.split_once(": ").and_then(|(id, why)| {
+        let name = id.parse::<Command>().ok()?.phrase();
+        Some(format!("{}: {why}", name.trim_end_matches("...")))
+    });
+    named.unwrap_or_else(|| line.to_string())
+}
+
 fn before(id: &str) -> &'static str {
     static ALL: LazyLock<HashMap<&str, &str>> =
         LazyLock::new(|| BEFORE.lines().filter_map(|l| l.split_once(": ")).collect());
@@ -35,7 +46,6 @@ mod tests {
     use super::*;
     use crate::chrome::{items, Item, Menu};
     use crate::config::pages::{self, Control, PAGES};
-    use crate::input::Command;
     use std::collections::BTreeSet;
 
     /// The table people read, its lines cut into cells: the part under the heading `of`.
@@ -66,6 +76,24 @@ mod tests {
         }
         let cut = |r: &Vec<&str>| r[..n].iter().map(ToString::to_string).collect();
         rows.iter().map(cut).collect()
+    }
+
+    #[test]
+    fn a_line_on_screen_starts_with_the_name_and_not_the_id() {
+        for (line, shown) in [
+            (
+                "compare_swap: compare is closed",
+                "Swap pictures: compare is closed",
+            ),
+            (
+                "shrink_prompt: a: b",
+                "Export resized copies, choose size: a: b",
+            ),
+            ("nothing to undo", "nothing to undo"),
+            ("cannot open: a.jpg", "cannot open: a.jpg"),
+        ] {
+            assert_eq!(said(line), shown);
+        }
     }
 
     #[test]

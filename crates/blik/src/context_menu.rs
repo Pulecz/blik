@@ -259,7 +259,7 @@ impl App {
         rows: &mut Rows,
         pick: &mut Option<Pick>,
     ) {
-        let refused = self.refusal(cmd);
+        let refused = self.entry_refused(cmd);
         // a target's row starts with its digit: the same digit as its key would only say it twice
         let key = self.keys.of(m.mode, cmd);
         let twice = words.split_once("  ").is_some_and(|(n, _)| n == key);

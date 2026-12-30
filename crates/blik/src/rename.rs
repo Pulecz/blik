@@ -39,6 +39,14 @@ pub(crate) enum Waits {
 pub(crate) const RENAME: &str = "rename";
 pub(crate) const DATEFOLDERS: &str = "datefolders";
 
+/// The kind as the window names it; `blik datefolders` and the log keep their word.
+fn shown(kind: &'static str) -> &'static str {
+    match kind {
+        DATEFOLDERS => "move into date folders",
+        _ => kind,
+    }
+}
+
 /// A kind's words on the plate: (doing, done), "renaming" / "renamed N files".
 fn words(kind: &str) -> (&'static str, &'static str) {
     if kind == DATEFOLDERS {
@@ -85,7 +93,10 @@ impl App {
     /// Plan an organize run of `kind` on the marked (else the shown) pictures on a worker.
     fn organize_marked(&mut self, kind_name: &'static str, ctx: &egui::Context) {
         if self.rename.is_some() {
-            self.alert(format!("{kind_name}: still busy with the last one"));
+            self.alert(format!(
+                "{}: still busy with the last one",
+                shown(kind_name)
+            ));
             return;
         }
         if self.disk_busy() || self.batch_busy() {
@@ -95,7 +106,7 @@ impl App {
         let paths = self.playlist.files_of(&targets);
         if paths.is_empty() {
             self.alert(if kind_name == DATEFOLDERS {
-                "datefolders: nothing to move (it moves files on disk)"
+                "move into date folders: nothing to move (it moves files on disk)"
             } else {
                 "rename: nothing to rename (it renames files on disk)"
             });
@@ -139,10 +150,14 @@ impl App {
             });
         match spawned {
             Ok(_) => {
-                self.status = Some(format!("{kind_name}: planning {} ...", targets.len()));
+                self.status = Some(format!(
+                    "{}: planning {} ...",
+                    shown(kind_name),
+                    targets.len()
+                ));
                 self.rename = Some(RenameRun::Planning(rx, kind_name));
             }
-            Err(e) => self.alert(format!("{kind_name}: cannot start: {e}")),
+            Err(e) => self.alert(format!("{}: cannot start: {e}", shown(kind_name))),
         }
     }
 
@@ -157,7 +172,7 @@ impl App {
             return;
         };
         if !enter {
-            self.status = Some(format!("{kind} cancelled"));
+            self.status = Some(format!("{} cancelled", shown(kind)));
             if self.verbose {
                 println!("blik: {kind} cancelled");
             }
@@ -170,7 +185,8 @@ impl App {
     fn rename_apply(&mut self, plan: Plan, redo: bool, kind: &'static str, ctx: &egui::Context) {
         let Some(dir) = organize::log_dir() else {
             self.alert(format!(
-                "{kind}: no state folder for the undo log (set XDG_STATE_HOME or HOME)"
+                "{}: no state folder for the undo log (set XDG_STATE_HOME or HOME)",
+                shown(kind)
             ));
             return;
         };
@@ -197,7 +213,7 @@ impl App {
                 self.status = Some(format!("{} ...", words(kind).0));
                 self.rename = Some(RenameRun::Working(rx));
             }
-            Err(e) => self.alert(format!("{kind}: cannot start: {e}")),
+            Err(e) => self.alert(format!("{}: cannot start: {e}", shown(kind))),
         }
     }
 
@@ -213,7 +229,7 @@ impl App {
         if self.rename.is_some() {
             self.history
                 .push_back_failed(Action::Renamed { log, moves, kind }, attached);
-            self.alert(format!("{kind}: still busy with the last one"));
+            self.alert(format!("{}: still busy with the last one", shown(kind)));
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
@@ -237,10 +253,10 @@ impl App {
             });
         match spawned {
             Ok(_) => {
-                self.status = Some(format!("undoing the {kind} ..."));
+                self.status = Some(format!("undoing the {} ...", shown(kind)));
                 self.rename = Some(RenameRun::Working(rx));
             }
-            Err(e) => self.alert(format!("{kind}: cannot start the undo: {e}")),
+            Err(e) => self.alert(format!("{}: cannot start the undo: {e}", shown(kind))),
         }
     }
 
@@ -253,7 +269,7 @@ impl App {
     ) {
         if self.rename.is_some() {
             self.history.push_redo(Redo::Renamed(moves, kind));
-            self.alert(format!("{kind}: still busy with the last one"));
+            self.alert(format!("{}: still busy with the last one", shown(kind)));
             return;
         }
         self.rename_apply(organize::plan_of(moves), true, kind, ctx);
@@ -277,7 +293,7 @@ impl App {
                     self.rename = Some(RenameRun::Planning(rx, kind));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.alert(format!("{kind}: the plan stopped"));
+                    self.alert(format!("{}: the plan stopped", shown(kind)));
                 }
             },
             Some(RenameRun::Working(rx)) => match rx.try_recv() {
@@ -359,7 +375,7 @@ impl App {
         let Some(waits) = waits else {
             let skipped = organize::skipped_line(&plan);
             let what = if kind == DATEFOLDERS {
-                "datefolders: nothing to move"
+                "move into date folders: nothing to move"
             } else {
                 "rename: nothing to rename"
             };
@@ -469,7 +485,7 @@ impl App {
                         self.alert(line);
                     }
                 }
-                Err(e) => self.alert(format!("{kind}: {e}")),
+                Err(e) => self.alert(format!("{}: {e}", shown(kind))),
             },
             Done::Undone {
                 log,
@@ -495,7 +511,8 @@ impl App {
                     }
                     if undone.complete {
                         self.history.push_redo(Redo::Renamed(moves, kind));
-                        self.status = Some(format!("{kind} undone: {} back", undone.restored));
+                        self.status =
+                            Some(format!("{} undone: {} back", shown(kind), undone.restored));
                     } else {
                         let why = undone
                             .refused
@@ -504,7 +521,8 @@ impl App {
                         self.history
                             .push_back_failed(Action::Renamed { log, moves, kind }, attached);
                         self.alert(format!(
-                            "{kind} undone in part: {} back, {} refused{why}; u tries again",
+                            "{} undone in part: {} back, {} refused{why}; u tries again",
+                            shown(kind),
                             undone.restored,
                             undone.refused.len()
                         ));
@@ -513,7 +531,7 @@ impl App {
                 Err(e) => {
                     self.history
                         .push_back_failed(Action::Renamed { log, moves, kind }, attached);
-                    self.alert(format!("{kind} undo: {e}"));
+                    self.alert(format!("{} undo: {e}", shown(kind)));
                 }
             },
         }

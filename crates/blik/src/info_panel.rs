@@ -477,7 +477,7 @@ mod tests {
             (Of::Picture(P::Size), "7.2 MiB"),
             (Of::Picture(P::MTime), "2026-12-22 10:00:00 UTC"),
             (Of::Picture(P::Zoom), "19 % (fit)"),
-            (Of::Picture(P::Rotation), "turned 90 degrees"),
+            (Of::Picture(P::Rotation), "rotated 90 degrees"),
             (Of::Picture(P::Camera), "Panasonic DMC-FZ1000"),
             (Of::Picture(P::Exposure), "1/400 s"),
             (Of::Picture(P::Aperture), "f/8"),
@@ -508,7 +508,7 @@ mod tests {
                 ],
                 vec![
                     row("size", "4864 x 3648, 7.2 MiB, JPG"),
-                    row("shown at", "19 % (fit), turned 90 degrees"),
+                    row("shown at", "19 % (fit), rotated 90 degrees"),
                     row("colour", "no profile"),
                     row("quality", "sharp 446, noise 3 / 3 / 3, BRISQUE\u{a0}12"),
                     row("light", "mean 118, blown 0.3 %, crushed 1.2 %"),

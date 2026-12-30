@@ -1076,7 +1076,7 @@ def datefolders_cases(rig, kb, drv):
               bool(first) and plan == "blik: datefolders plan 2 images 1 companions: p1.jpg -> 2026/2026-10-07/p1.jpg",
               str(b.out[-3:]))
         check(f"DF: the count line names the images, the companion and the folders, nothing moved yet ({line})",
-              line == "blik: datefolders line datefolders 2 (+1 companions) into 2 folders: 2026/2026-10-07 ...  "
+              line == "blik: datefolders line move 2 files (+1 companions) into 2 folders: 2026/2026-10-07 ...  "
                       "Enter moves, Esc cancels" and files() == before, str(files()))
         gone = after("Escape", "blik: datefolders cancelled")
         check("DF: Esc drops the plan, nothing moved", gone is not None and files() == before, str(files()))
@@ -1168,7 +1168,7 @@ def fix_cases(rig, kb, drv):
                 continue
             found, line = palette_row(words, f"{verb}_marked", f"blik: {verb} confirm ")
             check(f"FX {verb}: its row's Enter shows the confirm line, nothing written yet ({line})",
-                  found and line is not None and line.startswith(f"blik: {verb} confirm {verb} 2 files: ")
+                  found and line is not None and line.startswith(f"blik: {verb} confirm export 2 files: ")
                   and line.endswith(f"into {export}  (u deletes the copies)  Enter runs, Esc cancels")
                   and made() == [], str(made()))
             done = after("Return", "blik: export done ", 30)
@@ -1429,7 +1429,7 @@ def time_cases(rig, kb, drv):
         def pos():
             return (ipc(sock, "get_property", "playlist-pos") or {}).get("data")
 
-        got = key("ctrl+Right", "blik: alert group_next: in the time order only")  # T-332: the id first
+        got = key("ctrl+Right", "blik: alert group_next: only when sorted by date taken")  # T-332: the id first
         check(f"TG: ctrl+right outside the time order says it needs it ({got})", got is not None, str(b.out[-3:]))
         done = key("shift+o", "blik: time pass", 10)
         got = names_of(sock)
