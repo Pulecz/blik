@@ -75,7 +75,7 @@ are out.
 5. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
 6. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
 7. A clone as a stranger, and the answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
-The commands with the addresses are in the standard's private notes for the day of the push.
+The commands with the addresses are in `bench/local/release-day.md`, which git does not track.
 
 ## The rehearsal (2026-12-23, journal 0541)
 On a clone in a scratch folder; blik's own repository was not touched. Three runs of `scrub-history`, 5 minutes each for 1746
