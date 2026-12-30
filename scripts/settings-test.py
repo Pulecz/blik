@@ -90,7 +90,7 @@ class Window:
             suite_waits.key_done(self.b, n0, 5, 0.003)
 
     def type(self, text):
-        self.keys(*(SIGN.get(c, c) for c in text))
+        self.keys(*(SIGN.get(c, f"shift+{c.lower()}" if c.isupper() else c) for c in text))
 
     def opened(self):
         self.keys("ctrl+comma")
@@ -797,11 +797,11 @@ def programs(k):
     check("programs: it is the first now", s["at"] == "program:0" and s["is"].startswith("Beta viewer"), f"{s}")
     w.to("more")
     w.keys("Return", "End", "Return")
-    w.type("by hand")
+    w.type("By Hand")
     s = w.state()
     w.keys("Return", "ctrl+s")
     s2 = w.state()
-    check("programs: one by hand begins with its name, and is not saved before it is whole", (s["at"], s["typed"]) == ("name", "by hand") and s2 and s2["at"] == "starts" and s2["loud"] == "true"
+    check("programs: one by hand begins with its name, and is not saved before it is whole", (s["at"], s["typed"]) == ("name", "By Hand") and s2 and s2["at"] == "starts" and s2["loud"] == "true"
           and w.file.read_text() == text, f"{s} {s2}")
     w.keys("Return")
     w.type(f"{d}/hand -x")
@@ -809,12 +809,12 @@ def programs(k):
     s = w.state()
     w.saved()
     conf = w.read()["open_with"]
-    want = {"Beta viewer": {"command": [f"{d}/beta", "{path}"], "copy": True}, "first": [f"{d}/first", "{path}"], "by hand": [f"{d}/hand", "-x", "{path}"]}
+    want = {"Beta viewer": {"command": [f"{d}/beta", "{path}"], "copy": True}, "first": [f"{d}/first", "{path}"], "By Hand": [f"{d}/hand", "-x", "{path}"]}
     check("programs: the file has all three in their order", s["is"] == f"{d}/hand -x {{path}}" and list(conf.items()) == list(want.items()), f"{s} {conf}")
     n0 = len(w.b.out)
     w.keys("o")
     row = wait_for(lambda: next((x for x in w.b.out[n0:] if x.startswith("blik: list Open with")), None), 5)
-    check("programs: o lists all, one taken over from the system once", row and [row.count(f" {n};") for n in ("Beta viewer", "first", "by hand", "Alpha viewer")] == [1] * 4, f"{row}")
+    check("programs: o lists all, one taken over from the system once", row and [row.count(f" {n};") for n in ("Beta viewer", "first", "By Hand", "Alpha viewer")] == [1] * 4, f"{row}")
     w.keys("Escape", "e")
     got = told(said)
     check("programs: e starts the new first one with a copy", got[:1] == ["beta"] and len(got) == 2 and got[1].endswith("a (edit).png"), f"{got}")
