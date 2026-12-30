@@ -811,7 +811,11 @@ def programs(k):
     conf = w.read()["open_with"]
     want = {"Beta viewer": {"command": [f"{d}/beta", "{path}"], "copy": True}, "first": [f"{d}/first", "{path}"], "by hand": [f"{d}/hand", "-x", "{path}"]}
     check("programs: the file has all three in their order", s["is"] == f"{d}/hand -x {{path}}" and list(conf.items()) == list(want.items()), f"{s} {conf}")
-    w.keys("e")
+    n0 = len(w.b.out)
+    w.keys("o")
+    row = wait_for(lambda: next((x for x in w.b.out[n0:] if x.startswith("blik: list Open with")), None), 5)
+    check("programs: o lists all, one taken over from the system once", row and [row.count(f" {n};") for n in ("Beta viewer", "first", "by hand", "Alpha viewer")] == [1] * 4, f"{row}")
+    w.keys("Escape", "e")
     got = told(said)
     check("programs: e starts the new first one with a copy", got[:1] == ["beta"] and len(got) == 2 and got[1].endswith("a (edit).png"), f"{got}")
     w.stop()

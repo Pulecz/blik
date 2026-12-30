@@ -384,10 +384,20 @@ pub fn desktop_apps() -> Vec<Entry> {
 pub fn menu(config: &[Entry]) -> Vec<Entry> {
     let mut all = config.to_vec();
     if cfg!(not(windows)) {
-        all.extend(desktop_apps());
+        all.extend(not_yours(desktop_apps(), config));
     }
     all.extend(default_apps());
     all
+}
+
+/// `apps` without those that one of the user's own entries starts with the same words: the settings window takes them over from
+/// the desktop, and what they get, the file or a copy, is settled there (T-632).
+fn not_yours(apps: Vec<Entry>, config: &[Entry]) -> Vec<Entry> {
+    let words = |e: &Entry| e.argv_for(Path::new("/"));
+    let yours: Vec<_> = config.iter().map(words).collect();
+    let mut apps = apps;
+    apps.retain(|a| !yours.contains(&words(a)));
+    apps
 }
 
 /// An image application from a `.desktop` file's `[Desktop Entry]`: Type=Application, an
@@ -917,6 +927,24 @@ mod tests {
             .collect();
         assert_eq!(names, ["Mine", "Zed Paint"]);
         crate::testutil::remove_tree(&root);
+    }
+
+    /// T-632: one taken over from the desktop, as it was or with a copy, stood in the list a second time.
+    #[test]
+    fn a_program_of_your_own_is_not_offered_again() {
+        let one = |name: &str, argv: &[&str], copy| Entry {
+            name: name.into(),
+            argv: argv.iter().map(|a| a.to_string()).collect(),
+            copy,
+        };
+        let apps = ["alpha", "beta", "gamma"].map(|n| one(n, &[n, PATH], EditCopy::Off));
+        let own = [
+            one("Alpha", &["alpha"], EditCopy::Same),
+            one("beta", &["beta", "--new", PATH], EditCopy::Off),
+        ];
+        let left = not_yours(apps.to_vec(), &own);
+        let names: Vec<_> = left.iter().map(|e| &*e.name).collect();
+        assert_eq!(names, ["beta", "gamma"]);
     }
 
     #[test]
