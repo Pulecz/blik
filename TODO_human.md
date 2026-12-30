@@ -8,8 +8,8 @@ done item, as soon as the owner reports it, in the commit that writes its result
 journal or DESIGN (rule 21); the owner never has to delete one. Results never go back into
 this file; `git log` is the history.
 
-Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn`) | one
-line of what and why | numbered steps, each printed in chat as `Step N of M`: the action first,
+Item shape: `- **H-n** (date added, unblocks T-nnn) what and why in one line`, what it unblocks being a
+`T-nnn`, `Q-n`, `O-n` or `Sn`; below it numbered steps, each printed in chat as `Step N of M`: the action first,
 the command or text alone in its own fenced block (a long one split with ` \` continuation lines;
 key names inline; standard 2.23.0), then `you should see:` and what shows, an earlier step it
 needs named (standard 2.33.0); only what the owner's hands must do, never a pointer to a spike
@@ -92,15 +92,4 @@ session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
 
-- **H-215** (2026-12-29, T-632) Is this how you want the four new parts of the settings window, for colours, folders, keys and
-  programs? They are drawn, not built. Look at these four pictures, the others beside them show details:
-  - Colours: a click on a colour opens three sliders. a private page#artboard-Colours
-  - Folders of the keys 1 to 9: a field and `Choose` for each.
-    a private page#artboard-Folders9
-  - Keys: `+` waits for the new key; a key in use is named first.
-    a private page#artboard-Keys
-  - Programs: picked from what your system has, or written.
-    a private page#artboard-Programs
-  - a) Yes, build all four so. b) Yes, with changes: say which. c) No. Against a: most programs pick a colour in a square, not
-    with sliders; `Esc` can be given to something else only in the file. Done when: you answer a, b or c.
-
+Nothing now.
