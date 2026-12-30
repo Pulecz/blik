@@ -91,16 +91,3 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
 
 ## Decide
-- **H-218** (2026-12-30, unblocks T-633 and the release of 0.8.7) Which of the names that no other program has do you want
-  different? About ten minutes of reading. The other 464 of 672 names are the ones XnView, nomacs, Geeqie, VLC, KDE and
-  others use.
-  1. Open this page in your browser:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && xdg-open bench/local/names-0.8.7.html
-     ```
-     you should see: a numbered list of 161 rows, the name in 0.8.7 at the left, the one before at the right.
-  2. Decide the one word above the list: "picture" (kept; it is in every sentence of blik, and XnView, darktable and KDE have
-     it too; against it: most viewers say "image") or "image" (against it: about 15 minutes more, and every text changes
-     once more).
-  Report back: the numbers you want different, each with your word, or "all fine"; and "picture" or "image". Done when both
-  are answered.

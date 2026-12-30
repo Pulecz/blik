@@ -51,6 +51,9 @@ failures "only because of the build" were taken as harmless. A script now lists 
 read again: about 20 leftovers. The largest was no word but a habit: a refusal began with the command's id from the config
 ("compare_swap: compare is closed"). The plate says the name now, the log keeps the id.
 
+**The owner read the 161 rows the same evening:** "I don't see anything wrong, good changes". None changed, "picture" stays.
+So 0.8.7-2 has the leftovers repaired and nothing else.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 **In immediate mode "do it once" has to be remembered.** The code that draws a list runs in every frame. A wish such as
 "scroll there" is right in one frame and wrong in all others, so something has to remember that it was done. egui keeps

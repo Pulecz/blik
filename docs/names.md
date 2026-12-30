@@ -3,7 +3,8 @@
 Every command, setting, choice, heading and button that blik shows has its name here, and whose word it is (D-526, DESIGN
 sec 65). A name is taken from programs people know: two that agree win over one, and the menus of picture viewers come first,
 then video players, then the desktops. The last column says who calls it so; where a program has other words for it, they
-stand in quotes. "-": no program has it, the owner has read it.
+stand in quotes. "-": no program has it; the owner read all of those on 2026-12-30, and a new one waits for
+the owner again.
 
 Two tests read this file: a command, a setting, a choice or a button without a line here fails, and so does one that is called
 something else in the program. What a thing was called before stays in `crates/blik-core/src/before.txt`, so that the command

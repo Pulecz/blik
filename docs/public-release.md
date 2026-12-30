@@ -3,8 +3,8 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
 
-**The release is 0.8 (D-508), and 0.8.7 is what goes out** (names people know, D-526; what the owner still changes
-there is 0.8.7-2). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
+**The release is 0.8 (D-508), and 0.8.7 is what goes out** (names people know, D-526; the owner has read those that
+no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
 the repairs of a read by a friend of the owner (T-621 to T-626), the link that shows a file (D-516) and the settings
 window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
 
