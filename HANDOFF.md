@@ -4,21 +4,20 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
-0.8.6 is built, and all suites are green on the Arch package (docs/HISTORY.md). In this order:
-1. **GitHub's five packages and its Mac.** The code of b27cc111 was pushed to the private trial repo at 18:27 on 2026-12-30,
-   runs 52802388557 and 52802388593; at 20:17 they still waited for a machine, without an error, while GitHub says that all
-   works. The billing page is the owner's to look at. `~/.cache/blik/github-trial/watch-day.sh RUN...` waits up to 22 hours;
-   GitHub drops a queued job after 24. The code of the package has not changed since. Nix is done: it builds and
-   starts (testpc, 414 s).
-2. **The Windows test** on the zip that comes out of it: `~/.cache/blik/run-0.8.6/win/win86.sh`, the zip in `target/windows/`.
-   The part `settings` has never run there; that a `.toml` without a program brings Windows' own question is a guess.
-3. **The standard's kit 2.43.2,** not out yet on 2026-12-30: auditer found five more rows in the scripts of 2.43.1 (its
-   T-246). It comes as `standard_handoff.md`, is one commit here, and then the public copy grows by it; auditer reads blik
-   after that.
+0.8.6 is built and installed, all suites green on the Arch package and Nix (docs/HISTORY.md). The owner ran h199 and
+found the names invented and a list that jumps, so 0.8.7 comes before the release (D-526, T-633 to T-636). In this
+order:
+1. **0.8.6 on GitHub and on Windows:** runs 52802388557 (five packages) and 52802388593 (Mac) began at 21:43 on
+   2026-12-30. The zip goes into `target/windows/`, then `~/.cache/blik/run-0.8.6/win/win86.sh`. The part `settings` has
+   never run there; that a `.toml` without a program brings Windows' own question is a guess.
+2. **0.8.7:** the table `docs/names.md`, then the program, then the package, the suites, GitHub once more, Windows only
+   `settings`.
+3. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
+   `standard_handoff.md` and is one commit here. When it and 0.8.7 are in and tested, the public copy grows by both, and
+   one line with the two commits goes to auditer; it then asks the owner for the go (45 calls, 11.0M new tokens).
 4. **The release day:** docs/public-release.md, "The day".
-- H-217 asks whether blik's names are held against other programs before the release (T-633).
-- The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30 leaves it
-  out by name, and the owner approved that.
+- The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30
+  leaves it out by name, and the owner approved that.
 - Scripts with their paths and the version set: `~/.cache/blik/run-0.8.6/` (commit.sh, chain86.sh, suites86both.sh, nix86.sh,
   win/win86.sh). The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need `bench/scratch/s22/clips`.
 
