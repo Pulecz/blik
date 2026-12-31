@@ -50,6 +50,8 @@ pub(crate) fn list(
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
         .max_height(high)
+        // the box around it has the height it had in the last frame (T-640)
+        .min_scrolled_height(high)
         .show(ui, |ui| {
             let size = egui::vec2(ui.available_width(), LINE_H * lines.len() as f32);
             let (whole, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -226,6 +228,39 @@ impl ListBox<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-640: a box with more lines than fit grew by a line with each frame, and stood still when none was drawn.
+    #[test]
+    fn a_long_list_opens_at_its_full_height() {
+        let ctx = egui::Context::default();
+        let lines: Vec<Line> = (0..40).map(|_| Line::default()).collect();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 800.0));
+        let id = egui::Id::unique("long");
+        let mut high = Vec::new();
+        for _ in 0..12 {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let list = ListBox {
+                    id,
+                    title: "Open with...",
+                    lines: &lines,
+                    on: usize::MAX,
+                    names_w: None,
+                    below: "keys",
+                    width: 360.0,
+                };
+                list.show(ui.ctx(), &Palette::default(), false);
+            });
+            out.textures_delta.clear();
+            high.extend(ctx.memory(|m| m.area_rect(id)).map(|r| r.height()));
+        }
+        // the first frame only measures
+        assert!(high[1] >= 800.0 * 0.6, "{high:?}");
+        assert!(high[2..].iter().all(|h| *h == high[1]), "{high:?}");
+    }
 
     /// T-634: the wheel moves a list away from its mark, and only a key, another mark or a new opening takes it back.
     #[test]
