@@ -10,11 +10,11 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.8.7, 2026-11-14 .. 2026-12-31)
+## What has been checked (0.6.104 .. 0.8.8, 2026-11-14 .. 2026-12-31)
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
-**auditer has read blik up to 0.7.0 (2026-12-25), and nothing that came after.** 0.8.0 to 0.8.7 added about 28,000 lines of code
+**auditer has read blik up to 0.7.0 (2026-12-25), and nothing that came after.** 0.8.0 to 0.8.8 added about 30,000 lines of code
 and tests, among them the settings window, the links from web pages, the list view and the macOS version. What is said of those
 versions below was checked by blik's own tests alone. The first release waits for auditer to read them.
 
@@ -22,7 +22,7 @@ versions below was checked by blik's own tests alone. The first release waits fo
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 418 sites (0.8.7, those for macOS among them) carries a SAFETY note, listed in
+- `unsafe`: each of the 419 sites (0.8.8, those for macOS among them) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation

@@ -74,7 +74,7 @@ is new since 0.7.0 (`SECURITY.md`). Until then blik is built from its source.
 blik is made for Wayland. On a desktop with X11 it works too, but videos are decoded by the processor and there is no HDR.
 
 **Arch Linux and what is built on it.** These lines make a package, run its tests and install it. That
-took 6 minutes on a PC with 16 cores (0.8.7, 2026-12-31), and it needs 5 GB of disk:
+took 6 minutes on a PC with 16 cores (0.8.8, 2026-12-31), and it needs 5 GB of disk:
 
     sudo pacman -S --needed base-devel git just
     git clone --depth 1 https://github.com/Pulecz/blik.git

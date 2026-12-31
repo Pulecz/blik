@@ -4,26 +4,26 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
-0.8.7 is what goes out, and it is tried everywhere: the Arch package 0.8.7-2, Nix, GitHub's five packages and Mac, Windows
-(29 steps of the part `settings`; all 490 on 0.8.6). The names in it are the ones people know (D-526); the owner read the
-161 that no program has and changed none. The public copy holds everything up to it.
+0.8.8 is what goes out: 0.8.7 with everything repaired that auditer found on 2026-12-31 (T-638, T-639, D-528 to D-530; journals
+0598 to 0600). Where it was tried: docs/HISTORY.md. The names in it are the ones people know (D-526); the owner read the 161
+that no program has and changed none.
 **The source is public since 2026-12-31, `main` alone and without a tag (D-527): https://github.com/Pulecz/blik. The release
 waits for auditer.** The session pushes each update of the copy itself, in this order: `just public-copy`, read what is new in
 the copy, the read-through row in `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in
-the copy `git push origin main && git push github main`, then `~/.cache/blik/run-0.8.7/after-push.sh look`. What is left, in
+the copy `git push origin main && git push github main`, then `~/.cache/blik/run-0.8.8/after-push.sh look`. What is left, in
 this order:
-1. **auditer reads blik now,** without waiting for the kit (the owner, 2026-12-31; the letter of that day lies there):
-   6b3614f6 to the head of `../blik_public`, 45 calls, about 11.0M new tokens, on the owner's go in its chat.
-2. **The standard's kit with auditer's stamp** (2.43.6 is with auditer) comes as `standard_handoff.md` and goes in with the
-   repairs: one commit here, then the copy.
-3. **What auditer finds** is repaired, and a repair in the code means one more round: `~/.cache/blik/run-0.8.7/`.
-4. **The release day:** docs/public-release.md, "The release". The README gets its table of packages
-   back in the last commit before auditer's last look.
+1. **auditer looks once more** at what changed since b63973c3 of the copy, on the owner's go in its chat; it says the price
+   first. The letter with a commit for each of its rows lies there.
+2. **Its stamp** comes as a letter, and SECURITY.md then says what was read.
+3. **What it still finds** is repaired; a LOW does not hold up the stamp (the owner, 2026-12-31). `~/.cache/blik/run-0.8.8/`.
+4. **The release day:** docs/public-release.md, "The release". The README's table of packages
+   is back in a commit that lies in the local copy alone, for auditer to read; it is pushed on that day.
 - `origin` is the private repo of this one, not the public one. The owner was asked three times whether `main` goes there, and
   did not answer: no push. The plan of 2026-12-30
   leaves it out by name, and the owner approved that.
-- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.7/` (commit.sh, chain87.sh, suites87both.sh, nix87.sh;
-  Windows: `win/fetch-and-test.sh RUN` there takes GitHub's zip and tests it). GitHub: `~/.cache/blik/github-trial/rehearse.sh
+- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.8/` (commit.sh, publish.sh, chain88.sh, suites88both.sh,
+  boxgate.sh; Windows: `win/fetch-and-test.sh RUN` there takes GitHub's zip and tests it).
+  GitHub: `~/.cache/blik/github-trial/rehearse.sh
   push` takes the code alone, and docs/names.md, which a test reads.
   The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need `bench/scratch/s22/clips`.
 
