@@ -8,7 +8,8 @@
 #   "blik: WHERE ..."; pick and over want a line said since the last act, click and hold take an older one too.
 # What a part changes in the account (the bin, who answers blik:// links) is written down before it is changed, and put back by the
 # next part, at the end, and when the run breaks off. `windows-drive.ps1 FOLDER -Back` does that for a run that was ended from
-# outside: it ends the driver and what it started first.
+# outside: it ends the driver and what it started first, and says in FOLDER\back.txt how it went. It needs no more rights than
+# the driver, and gets none.
 param([string]$Folder, [switch]$Back)
 $ErrorActionPreference = "Stop"
 $kept = "$Folder\before.txt"; $user = [Microsoft.Win32.Registry]::CurrentUser
@@ -40,6 +41,10 @@ function PutBack {
 # a program of this run, by its number and the moment it began: the number alone may be another program's by then
 function Mine($process) { Add-Content "$Folder\mine.txt" "$($process.Id) $($process.StartTime.Ticks)" }
 if ($Back) {
+    trap {
+        Set-Content "$Folder\back.part" "not put back: $($_.Exception.Message)" -Encoding UTF8
+        Move-Item -Force "$Folder\back.part" "$Folder\back.txt"; exit 1
+    }
     foreach ($line in @(Get-Content "$Folder\mine.txt" -ErrorAction SilentlyContinue)) {
         $id, $ticks = $line -split " "
         Get-Process -Id $id -ErrorAction SilentlyContinue | Where-Object { $_.StartTime.Ticks -eq [long]$ticks } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
@@ -47,6 +52,9 @@ if ($Back) {
     # blik starts itself anew for some of its work
     Get-Process blik -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$Folder\blik\blik.exe" } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
     PutBack
+    # written beside and renamed, so the reader never sees half a file
+    Set-Content "$Folder\back.part" "put back" -Encoding UTF8
+    Move-Item -Force "$Folder\back.part" "$Folder\back.txt"
     exit 0
 }
 # what goes wrong outside a step ends the run, and the reader hears it

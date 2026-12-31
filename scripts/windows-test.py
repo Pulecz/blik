@@ -694,19 +694,31 @@ def session(folder, steps, fill, shots=None):
                     "if ($k) { foreach ($n in $p[1..9]) { '[' + $k.GetValue($n) + ']' } } else { 'no key' } }")
         return got.stdout.split() if got.returncode == 0 and got.stdout.strip() else None
 
-    # of a run that was ended from outside, this one or an earlier one: its programs end, and what it changed is put back
-    back = (rf"if (Test-Path {THERE}\windows-drive.ps1) {{ powershell.exe -NoProfile -ExecutionPolicy Bypass "
-            rf"-File {THERE}\windows-drive.ps1 {THERE} -Back }}")
-    clean = f"if (Test-Path {THERE}) {{ Remove-Item -Recurse -Force {THERE} }}"
+    # of a run that was ended from outside, this one or an earlier one: its programs end, and what it changed is put back. A program
+    # without rights may write in that folder, so what lies there is started as one, never by this shell, which has all of them
+    back = (rf'if (Test-Path {THERE}\windows-drive.ps1) {{ if (Test-Path {THERE}\back.txt) {{ Remove-Item -Force {THERE}\back.txt }}; '
+            rf'C:\exarch\bin\open.ps1 powershell.exe "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File {THERE}\windows-drive.ps1 {THERE} -Back" C:\exarch\work; '
+            rf'$end = (Get-Date).AddSeconds(60); while (-not (Test-Path {THERE}\back.txt) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; '
+            rf'if (-not (Test-Path {THERE}\back.txt)) {{ "not put back: no answer"; exit 1 }}; Get-Content {THERE}\back.txt }}')
+    # rd takes a folder that leads elsewhere away and leaves alone what is there
+    clean = f"if (Test-Path {THERE}) {{ cmd.exe /d /c rd /s /q {THERE}; if (Test-Path {THERE}) {{ exit 1 }} }}"
     # what the test left in the bin, by the notes there; the rest of the bin is not ours
     emptied = (rf"$bin = 'C:\$Recycle.Bin\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
                rf"foreach ($note in Get-ChildItem -Force -LiteralPath $bin -Filter '$I*') {{ $b = [IO.File]::ReadAllBytes($note.FullName); "
                rf"if ($b[0] -eq 2 -and [Text.Encoding]::Unicode.GetString($b, 28, $b.Length - 28).StartsWith('{THERE}\')) "
                rf"{{ Remove-Item -Force -LiteralPath $note.FullName, ($bin + '\$R' + $note.Name.Substring(2)) }} }}")
     said, before = [], None
+    def put_back():
+        """Whether the script there said that all is as it was."""
+        got = there(back)
+        if got.returncode or "not put back" in got.stdout:
+            said.append(f"FAIL {(got.stdout + got.stderr).strip()}")
+            print(said[-1], file=sys.stderr)
+
     try:
-        there(back)
-        there(clean)
+        put_back()
+        if there(clean).returncode:
+            refuse(f"{THERE} is still there")
         before = account()
         if before is None:
             refuse(f"{HOST} does not say how its account is")
@@ -726,10 +738,10 @@ def session(folder, steps, fill, shots=None):
             if got.returncode == 0:
                 (shots / name).write_bytes(base64.b64decode(got.stdout))
         changed = "\nstall" in steps and account() != before
-        said = [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
+        said += [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
         said += ["stalled in the middle"] if changed else []
     finally:
-        there(back)
+        put_back()
         if before is not None and account() != before:
             said.append("FAIL the account is not as it was: the bin or who answers blik:// links")
             print(said[-1], file=sys.stderr)
