@@ -700,5 +700,10 @@ A window with all 130 settings (T-627, D-518) = 0.8.5 (2026-12-29, one Arch pack
 screen; no suite ran on it, they run on 0.8.6).
 Keys, single colours, the folders of the keys 1 to 9 and own programs have an editor each in the settings window (T-632, D-524)
 = 0.8.6 (2026-12-30, one Arch package, its own 1,329 tests; testpc's suites on it ipc with window 479, look 341, plugin 174,
-video's tile, grid and slideshow parts 123, chrome 119, settings 108, compare 80, collage 61, dialog 40, answer 12, no fail).
-No tag for any of the seven before auditer has read them.
+video's tile, grid and slideshow parts 123, chrome 119, settings 108, compare 80, collage 61, dialog 40, answer 12, no fail;
+GitHub's five packages and Mac, Nix; Windows 490 steps, no fail).
+Names people know, and lists that stay where they are scrolled (T-633 to T-636, D-526) = 0.8.7 (2026-12-31, as 0.8.7-2, one Arch
+package, its own 1,336 tests; testpc's suites on it ipc with window 479, look 341, video's tile, grid and slideshow parts 232,
+plugin 174, chrome 119, settings 110, compare 80, collage 61, dialog 40, answer 12, no fail; GitHub's five packages and
+Mac, Nix; Windows the part `settings`, 29 steps, no fail).
+No tag for any of the eight before auditer has read them.

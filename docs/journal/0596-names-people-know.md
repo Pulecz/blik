@@ -82,7 +82,7 @@ unchanged program cannot both pass. The price: whoever builds the tests needs th
 
 ## Trade-offs
 - "Picture" stays, where most programs say "image": it is blik's word in every sentence, and XnView, darktable and KDE have
-  it beside "image". The owner is asked.
+  it beside "image". The owner read it so and keeps it.
 - The messages are not in the table. A line for each of some 900 texts would be read by nobody; the rule for them is that
   they use the table's names.
 - A key that means nothing to the list brings the mark back into sight as well. It is what a text editor does.

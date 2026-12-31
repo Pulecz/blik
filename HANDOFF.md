@@ -4,22 +4,21 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
-0.8.6 is tried everywhere: the Arch package, Nix, GitHub's five packages and Mac, Windows (490 steps). The owner ran h199
-and found the names invented and a list that jumps, so 0.8.7 comes before the release (D-526, T-633 to T-636). In this order:
-1. **0.8.7 for Arch** is the names and the list. The owner read the 161 names no program has (2026-12-30) and changed none;
-   "picture" stays. 0.8.7-1 still had about 20 old texts and was never installed; 0.8.7-2 is the one.
-2. **Then, once:** GitHub (five packages and the Mac), Windows only the part `settings`, Nix.
-   The README's six pictures and the film show 0.8.2's words ("done", "zoom together"): `just demo` on the package.
-   `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone, and docs/names.md, which a test reads.
-3. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
-   `standard_handoff.md` and is one commit here. When it and 0.8.7 are in and tested, the public copy grows by both, and
-   one line with the two commits goes to auditer; it then asks the owner for the go (45 calls, 11.0M new tokens).
+0.8.7 is what goes out, and it is tried everywhere: the Arch package 0.8.7-2, Nix, GitHub's five packages and Mac, Windows
+(29 steps of the part `settings`; all 490 on 0.8.6). The names in it are the ones people know (D-526); the owner read the
+161 that no program has and changed none. The public copy holds everything up to it. In this order:
+1. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
+   `standard_handoff.md` and is one commit here; then `python -I scripts/public_copy.py`.
+2. **One line to auditer,** in its handoff file, with two commits: the one with the kit, and the last one of 0.8.7. It then asks
+   the owner for the go (45 calls, 11.0M new tokens).
+3. **What auditer finds** is repaired, and a repair in the code means one more round: `~/.cache/blik/run-0.8.7/`.
 4. **The release day:** docs/public-release.md, "The day".
 - The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30
   leaves it out by name, and the owner approved that.
 - Scripts with their paths and the version set: `~/.cache/blik/run-0.8.7/` (commit.sh, chain87.sh, suites87both.sh, nix87.sh;
-  Windows: `~/.cache/blik/run-0.8.6/win/`). The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py).
-  The suites need `bench/scratch/s22/clips`.
+  Windows: `win/fetch-and-test.sh RUN` there takes GitHub's zip and tests it). GitHub: `~/.cache/blik/github-trial/rehearse.sh
+  push` takes the code alone, and docs/names.md, which a test reads.
+  The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need `bench/scratch/s22/clips`.
 
 ## What blik is
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland.
