@@ -152,6 +152,11 @@ mod tests {
             assert!(crate::os::bytes(&p.sent).ends_with(crate::os::bytes(&given)));
             assert_eq!(as_given(p.sent), given);
         }
+        // T-639: whether it is an address is asked of the bytes, once
+        let p = playable(&name(b"http://h/\xe9.mp4")).unwrap();
+        assert_eq!(p.address, None, "a file, whatever it reads like");
+        let p = playable("http://h/e.mp4".as_ref()).unwrap();
+        assert_eq!(p.address.as_deref(), Some("http://h/e.mp4"));
     }
 
     #[test]

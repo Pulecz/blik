@@ -669,6 +669,29 @@ mod tests {
         assert_eq!((d.unsaved(), d.programs().len()), (3, 0));
     }
 
+    /// T-639: the editor takes no program whose shell would read a file's name. One that the file has already is not listed,
+    /// and its line stays.
+    #[test]
+    fn a_program_that_gives_a_shell_the_name_is_refused() {
+        let mut d = of("[open_with]\nold = [\"sh\", \"-c\", \"tool {path}\"]\n");
+        let new = |argv: &[&str]| Program {
+            was: None,
+            name: "new".into(),
+            argv: argv.iter().map(|a| a.to_string()).collect(),
+            copy: EditCopy::Same,
+        };
+        assert!(d.programs().is_empty());
+        let try_it = |d: &mut Draft, argv: &[&str]| d.set_programs(vec![new(argv)]).err();
+        let why = try_it(&mut d, &["sh", "-c", "tool '{path}'"]).unwrap();
+        assert!(why.starts_with("new: ") && why.contains("shell"), "{why}");
+        // the picture comes last when no word names it: here that is the shell's text
+        assert!(try_it(&mut d, &["sh", "-c"]).is_some());
+        assert_eq!(d.unsaved(), 0);
+        assert_eq!(try_it(&mut d, &["tool", "--file={path}"]), None);
+        assert_eq!(d.unsaved(), 1);
+        assert!(d.now.text.contains("old = [\"sh\""), "{}", d.now.text);
+    }
+
     #[test]
     fn what_is_behind_the_doors_is_saved_with_the_rest() {
         let dir = scratch("own-save");
