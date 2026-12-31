@@ -994,8 +994,7 @@ mod tests {
 
         /// A fresh scratch folder for one test (pid + name: parallel tests never collide).
         fn scratch(test: &str) -> PathBuf {
-            let d =
-                std::env::temp_dir().join(format!("blik_archive_{}_{test}", std::process::id()));
+            let d = crate::testutil::temp_root().join(format!("archive_{test}"));
             if d.exists() {
                 std::fs::remove_dir_all(&d).unwrap();
             }

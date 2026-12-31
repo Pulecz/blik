@@ -93,6 +93,8 @@ pub mod strip;
 mod svg_cost;
 pub mod svg_helper;
 #[cfg(test)]
+mod temp_root;
+#[cfg(test)]
 mod testutil;
 pub mod thumb_cache;
 pub mod thumbs;

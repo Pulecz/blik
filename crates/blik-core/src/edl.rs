@@ -559,7 +559,7 @@ mod tests {
     /// auditer 3f382f61: a list with a video's name inside an EDL would be followed by libmpv.
     #[test]
     fn an_edl_naming_a_list_is_refused() {
-        let d = std::env::temp_dir().join(format!("blik-edl-list-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("edl-list");
         std::fs::create_dir_all(&d).unwrap();
         let edl = d.join("e.edl");
         let named = |name: &str, bytes: &[u8]| {
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn the_cap_and_a_missing_file() {
-        let d = std::env::temp_dir().join(format!("blik-edl-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("edl");
         std::fs::create_dir_all(&d).unwrap();
         let big = d.join("big.edl");
         let mut t = format!("{HEADER}\n").into_bytes();

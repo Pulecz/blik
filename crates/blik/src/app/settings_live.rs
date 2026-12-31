@@ -627,7 +627,7 @@ mod tests {
 
     /// Files of 5, 1 and 3 bytes, open as their folder is, by name.
     fn app_on_a_folder(name: &str) -> (App, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("blik-live-{}-{name}", std::process::id()));
+        let dir = crate::temp_root::temp_root().join(format!("live-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
         for (file, bytes) in [("x1.jpg", 5), ("x2.jpg", 1), ("y3.jpg", 3)] {
             std::fs::write(dir.join(file), vec![0u8; bytes]).unwrap();

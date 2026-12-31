@@ -2,6 +2,8 @@
 #![cfg(unix)]
 
 mod common;
+#[path = "../../blik-core/src/temp_root.rs"]
+mod temp_root;
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -10,7 +12,7 @@ use std::process::{Command, Stdio};
 const BLIK: &str = env!("CARGO_BIN_EXE_blik");
 
 fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("blik-svg-{}-{name}", std::process::id()));
+    let d = temp_root::temp_root().join(format!("svg-{name}"));
     common::remove_tree(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

@@ -2006,8 +2006,8 @@ def fresh(rig):
     root.mkdir(parents=True)
     running = []
 
-    def start(name, first):
-        b = Blik(env, Path(env["XDG_RUNTIME_DIR"]) / f"blik-fresh-{name}.sock", str(first))
+    def start(name, first, *more):
+        b = Blik(env, Path(env["XDG_RUNTIME_DIR"]) / f"blik-fresh-{name}.sock", str(first), *map(str, more))
         running.append(b)
         c = Client(b.sock)
         wait_for(lambda: b.showing(first))
@@ -2183,6 +2183,23 @@ def fresh(rig):
         c.ok("fresh: near duplicates, of which there is one", "blik", "mark_dupes_keep_sharpest")
         got = wait_for(lambda: next((x for x in b.out if "mark_dupes_keep_sharpest 1 marked in 1 groups" in x), None), 5)
         check("fresh: the new near duplicate is found", got, str([x for x in b.out if "dupes" in x]))
+        b.stop()
+
+        # --- a file of a given list that is gone: one pass tries it, and no second one comes for it (T-639)
+        d = root / "tried"
+        d.mkdir()
+        for i in range(3):
+            small.save(d / f"{i}.jpg")
+        b, c = start("tried", d / "0.jpg", d / "1.jpg", d / "2.jpg")
+        wait_for(lambda: b.showing(d / "0.jpg"))
+        (d / "2.jpg").unlink()
+        c.ok("fresh: a list with a file that is gone, the sharpest first", "blik", "order_sharpest")
+        passes = lambda: sum(x.startswith("blik: sharpness pass") for x in b.out)
+        wait_for(passes, 10)
+        for i in range(12):  # each has frames of its own, and every frame looks for what no pass has read
+            c.cmd("blik", "next" if i % 2 else "first")
+            wait_for(lambda: b.showing(d / f"{i % 2}.jpg") or b.showing(d / f"{1 - i % 2}.jpg"), 3)
+        check("fresh: one pass is enough for a file that is gone", passes() == 1, f"{passes()} passes")
         b.stop()
 
         # --- 18: the folder goes while blik is held and the kernel's queue runs over; an empty one has its name then

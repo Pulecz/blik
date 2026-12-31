@@ -40,10 +40,10 @@ fn bucket(px: u32) -> Option<&'static str> {
 /// The cache's root folder, `<XDG_CACHE_HOME or ~/.cache>/thumbnails`; on Windows, which has no shared one,
 /// `%LOCALAPPDATA%/blik/thumbnails`. Unit tests use a scratch folder
 /// for the whole test binary, so no test reads or deletes in the real cache.
+#[cfg_attr(test, allow(unreachable_code))]
 pub fn root() -> Option<PathBuf> {
-    if cfg!(test) {
-        return Some(std::env::temp_dir().join(format!("blik-thumb-cache-{}", std::process::id())));
-    }
+    #[cfg(test)]
+    return Some(crate::testutil::temp_root().join("thumb-cache"));
     let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
         None if cfg!(windows) => {

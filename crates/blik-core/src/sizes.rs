@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn the_size_comes_from_the_first_bytes_and_turned() {
-        let dir = std::env::temp_dir().join(format!("blik-sizes-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("sizes");
         crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let img = crate::DecodedImage {

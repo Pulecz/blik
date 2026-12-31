@@ -323,6 +323,8 @@ impl Watching {
     fn take(&mut self, events: &[Event]) {
         let now = Instant::now();
         let mut paired = std::collections::HashSet::new();
+        // where each renamed file lies now, looked for once: with a thousand renames in a batch, not a thousand times
+        let mut renamed = None;
         for e in events {
             if e.flags & MUST_SCAN != 0 {
                 // the stream hears the whole disk, and what was lost elsewhere on it is no news
@@ -348,13 +350,9 @@ impl Watching {
             // under this name lies another file now, or none
             let left = there != Some(e.ino);
             if e.flags & RENAMED != 0 && left && !paired.contains(&e.ino) {
-                let to = events.iter().find(|to| {
-                    to.flags & RENAMED != 0
-                        && to.ino == e.ino
-                        && to.path != e.path
-                        && lies_at(&to.path) == Some(e.ino)
-                });
-                if let Some(to) = to.and_then(|to| self.below(&to.path)) {
+                let places = renamed.get_or_insert_with(|| places_now(events));
+                let to = places.get(&e.ino).filter(|to| **to != e.path);
+                if let Some(to) = to.and_then(|to| self.below(to)) {
                     paired.insert(e.ino);
                     // a half in a dot-folder is not told on, and the other must not wait for it
                     let whole = !in_dot_folder(below) && !in_dot_folder(to);
@@ -387,6 +385,17 @@ impl Watching {
         let depth = below.components().count();
         (depth == 1 || depth > 1 && self.recursive).then_some(below)
     }
+}
+
+/// The renamed files of `events` by their numbers, each with the first name it lies under.
+fn places_now(events: &[Event]) -> std::collections::HashMap<u64, &Path> {
+    let mut out = std::collections::HashMap::new();
+    for e in events.iter().filter(|e| e.flags & RENAMED != 0) {
+        if !out.contains_key(&e.ino) && lies_at(&e.path) == Some(e.ino) {
+            out.insert(e.ino, &*e.path);
+        }
+    }
+    out
 }
 
 /// The number of the file whose name is `path` to the letter.

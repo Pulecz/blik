@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn load_dir_reads_the_cube_files_by_name() {
-        let d = std::env::temp_dir().join(format!("blik-lut-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("lut");
         if d.exists() {
             std::fs::remove_dir_all(&d).unwrap();
         }

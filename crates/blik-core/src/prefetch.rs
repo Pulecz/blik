@@ -928,7 +928,7 @@ mod tests {
     /// returned to the worker loop instead of unwinding through it; the next file decodes.
     #[test]
     fn a_decoder_panic_is_the_file_s_error() {
-        let dir = std::env::temp_dir().join(format!("blik_prefetch_panic_{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("prefetch_panic");
         std::fs::create_dir_all(&dir).expect("scratch dir");
         let planted = dir.join("planted.jpg");
         std::fs::write(&planted, crate::decode::PLANTED_PANIC).expect("write the planted file");
@@ -955,7 +955,7 @@ mod tests {
     #[test]
     fn a_turned_picture_fills_its_room_as_it_is_seen() {
         use crate::edit::Orient;
-        let dir = std::env::temp_dir().join(format!("blik_prefetch_turned_{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("prefetch_turned");
         std::fs::create_dir_all(&dir).expect("scratch dir");
         // 640 x 320 as stored, its left half red; the camera says a quarter turn: red on top, 320 x 640
         let img = DecodedImage {
@@ -1085,7 +1085,7 @@ mod tests {
             avif_speed: 10,
             webp_lossless: false,
         };
-        let jpg = std::env::temp_dir().join(format!("blik_colour_{}.jpg", std::process::id()));
+        let jpg = crate::testutil::temp_root().join("colour.jpg");
         let bytes =
             crate::encode::encode(&img, crate::encode::Format::Jpeg, s, Some(&meta)).unwrap();
         std::fs::write(&jpg, bytes.bytes).unwrap();

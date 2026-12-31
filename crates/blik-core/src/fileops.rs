@@ -1019,7 +1019,7 @@ mod tests {
     /// A unique empty scratch dir under the system temp dir (no tempfile crate). Removed by the caller.
     fn scratch() -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("blik-fileops-{}-{}", std::process::id(), n));
+        let dir = crate::testutil::temp_root().join(format!("fileops-{n}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1405,8 +1405,8 @@ mod tests {
         );
         assert_eq!(trashinfo_path("Path=/a%2", None), None);
         // a path that does not exist keeps its missing names on its nearest existing parent
-        let gone = std::env::temp_dir().join("blik-t162-gone/x/y.jpg");
-        let base = std::env::temp_dir().canonicalize().unwrap();
+        let gone = crate::testutil::temp_root().join("blik-t162-gone/x/y.jpg");
+        let base = crate::testutil::temp_root().canonicalize().unwrap();
         assert_eq!(
             canonical_or_parents(&gone),
             Some(base.join("blik-t162-gone/x/y.jpg"))

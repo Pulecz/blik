@@ -2,6 +2,9 @@
 //! pictures (T-623, the audit's entry 15): 10,000 files moved and undone, or renamed, deleted and made by another
 //! program.
 
+#[path = "../src/temp_root.rs"]
+mod temp_root;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -19,7 +22,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let d = std::env::temp_dir().join(format!("blik-big-{}-{name}", std::process::id()));
+        let d = temp_root::temp_root().join(format!("big-{name}"));
         std::fs::create_dir(&d).unwrap();
         Folder(d)
     }

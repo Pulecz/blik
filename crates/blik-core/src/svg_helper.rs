@@ -602,7 +602,7 @@ mod tests {
 
     #[test]
     fn a_helper_that_hangs_or_babbles_costs_one_picture() {
-        let dir = std::env::temp_dir().join(format!("blik-svg-helper-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("svg-helper");
         std::fs::create_dir_all(&dir).unwrap();
         let ask = |program: &std::path::Path, ms: u64| {
             ask(program, b"<svg/>", (64, 64), Duration::from_millis(ms))

@@ -866,7 +866,7 @@ mod tests {
 
     #[test]
     fn a_socket_answers_only_while_a_server_listens_on_it() {
-        let dir = std::env::temp_dir().join(format!("blik-t318-{}", std::process::id()));
+        let dir = crate::temp_root::temp_root().join("t318");
         std::fs::create_dir_all(&dir).unwrap();
         let sock = dir.join("pipewire-0");
         if sock.exists() {
@@ -998,7 +998,7 @@ mod tests {
     /// D-369: blik's uosc bar stays out when the folder's uosc.conf picks a style itself.
     #[test]
     fn uosc_conf_names_reads_the_folders_uosc_conf() {
-        let d = std::env::temp_dir().join(format!("blik-uosc-conf-{}", std::process::id()));
+        let d = crate::temp_root::temp_root().join("uosc-conf");
         drop(std::fs::remove_dir_all(&d));
         // no folder, or a folder without the file: not set, blik's bar goes in
         assert!(!uosc_conf_names(None, "timeline_style"));
@@ -1035,7 +1035,7 @@ mod tests {
     #[test]
     fn the_folders_scripts_are_counted_as_mpv_loads_them() {
         assert_eq!(folder_scripts(None), 0);
-        let dir = std::env::temp_dir().join(format!("blik-scripts-{}", std::process::id()));
+        let dir = crate::temp_root::temp_root().join("scripts");
         assert_eq!(folder_scripts(Some(&dir)), 0, "no folder");
         let s = dir.join("scripts");
         std::fs::create_dir_all(s.join("uosc")).unwrap();

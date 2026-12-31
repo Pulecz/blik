@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn the_first_run_write_never_replaces_a_config_and_advances_the_marker() {
-        let dir = std::env::temp_dir().join(format!("blik-first-run-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("first-run");
         crate::testutil::remove_tree(&dir);
         let file = dir.join("config").join("config.toml");
         let marker = dir.join("state").join("config-template-id");
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn targets_state_roundtrips_and_overlays_slot_by_slot() {
-        let dir = std::env::temp_dir().join(format!("blik-targets-state-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("targets-state");
         crate::testutil::remove_tree(&dir);
         let file = dir.join("targets.toml");
         let mut saved = no_targets();

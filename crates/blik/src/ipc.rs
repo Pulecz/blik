@@ -1599,7 +1599,7 @@ mod tests {
 
     /// Under the temp dir like main's tests: a socket path must stay under 108 bytes.
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-ipc-{}-{name}", std::process::id()));
+        let d = crate::temp_root::temp_root().join(format!("ipc-{name}"));
         remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

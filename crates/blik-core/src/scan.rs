@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn an_image_set_lists_its_files_relative_to_itself() {
-        let d = std::env::temp_dir().join(format!("blik-set-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("set");
         std::fs::create_dir_all(&d).unwrap();
         let set = d.join("SET.toml");
         std::fs::write(
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn scan_recursive_prunes_dot_dirs_and_orders_folder_files_first() {
-        let dir = std::env::temp_dir().join(format!("blik_scan_rec_{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("scan_rec");
         crate::testutil::remove_tree(&dir);
         for d in ["b", "a/sub10", "a/sub2", ".git"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
@@ -627,7 +627,7 @@ mod tests {
 
     #[test]
     fn sort_paths_by_size_stats_files() {
-        let dir = std::env::temp_dir().join(format!("blik_sort_{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("sort");
         std::fs::create_dir_all(&dir).unwrap();
         let big = dir.join("big.png");
         let small = dir.join("small.png");

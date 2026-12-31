@@ -581,7 +581,7 @@ mod tests {
 
     #[test]
     fn aggregates_without_names() {
-        let dir = std::env::temp_dir().join(format!("blik-stats-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("stats");
         crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = exif(

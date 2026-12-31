@@ -1,5 +1,6 @@
 //! Helpers for the unit tests (T-112).
 
+pub use crate::temp_root::temp_root;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -57,15 +58,13 @@ pub fn remove_tree(dir: &Path) {
 pub struct Scratch(PathBuf);
 
 impl Scratch {
-    /// `<temp>/blik-<area>-<pid>-<n>-<name>`, emptied first: a killed run may have left one. The number keeps two tests of
-    /// one name apart: one emptied the other's folder in every fourth run.
+    /// `<area>-<n>-<name>` in [`temp_root`]. The number keeps two tests of one name apart: one emptied the other's folder in
+    /// every fourth run.
     pub fn new(area: &str, name: &str) -> Scratch {
         static MADE: AtomicUsize = AtomicUsize::new(0);
         let n = MADE.fetch_add(1, Ordering::Relaxed);
-        let own = format!("blik-{area}-{}-{n}-{name}", std::process::id());
-        let d = std::env::temp_dir().join(own);
-        remove_tree(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = temp_root().join(format!("{area}-{n}-{name}"));
+        std::fs::create_dir(&d).unwrap();
         Scratch(d)
     }
 }
@@ -179,4 +178,30 @@ mod tests {
         assert!(kept.is_dir());
         remove_tree(&kept);
     }
+}
+
+/// auditer 0450be2c (T-639): some fifty tests wrote below the shared temp folder under a name with the program's number in it,
+/// which another user of the computer can guess and lay a link under.
+#[test]
+fn no_test_writes_where_others_can_wait() {
+    // blik's own run folder, asked who it belongs to; a self-test that stops at a folder which is there; one that writes nothing
+    let known = ["temp_root.rs", "os.rs", "selftests.rs", "no_home.rs"];
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let (mut dirs, mut read, mut found) = (vec![crates.to_path_buf()], 0, Vec::new());
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            let name = entry.file_name().unwrap().to_string_lossy().into_owned();
+            if entry.is_dir() {
+                dirs.push(entry);
+            } else if name.ends_with(".rs") {
+                read += 1;
+                let text = std::fs::read_to_string(&entry).unwrap();
+                if text.contains(concat!("temp_", "dir()")) && !known.contains(&&*name) {
+                    found.push(entry);
+                }
+            }
+        }
+    }
+    assert!(read > 100, "the source is not there: {read} files");
+    assert!(found.is_empty(), "temp_root() instead: {found:?}");
 }

@@ -330,7 +330,7 @@ mod tests {
     }
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("blik-counts-{}-{tag}", std::process::id()));
+        let dir = crate::testutil::temp_root().join(format!("counts-{tag}"));
         crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.jpg"), b"").unwrap();

@@ -32,7 +32,7 @@ pub fn send<T>(tx: &std::sync::mpsc::Sender<T>, msg: T) -> bool {
 mod tests {
     #[test]
     fn remove_file_takes_a_missing_file_and_removes_a_present_one() {
-        let dir = std::env::temp_dir().join(format!("blik-besteffort-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("besteffort");
         crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("a");

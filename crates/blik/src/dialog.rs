@@ -662,9 +662,7 @@ mod tests {
     #[test]
     fn a_real_folder_named_tilde_is_not_home() {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into()));
-        let real = std::env::temp_dir()
-            .join(format!("blik-tilde-{}", std::process::id()))
-            .join("~");
+        let real = crate::temp_root::temp_root().join("tilde").join("~");
         std::fs::create_dir_all(&real).unwrap();
         let inside = expand_home(&real.join("x.jpg"));
         let folder = expand_home(&real);

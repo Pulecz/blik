@@ -29,7 +29,7 @@ pub(crate) fn loadfile(
     let mut all = Vec::new();
     {
         let mut logins = logins.lock().unwrap_or_else(PoisonError::into_inner);
-        if logins.queue(&file.to_string_lossy(), fields, how == "replace") {
+        if logins.queue(p.address.as_deref(), fields, how == "replace") {
             p.options = Some(ONLY_THIS.to_string());
         }
         // what libmpv opens ahead, it opens with the options of the file before (T-578)
@@ -674,11 +674,11 @@ mod tests {
             with_login(&m, &words, || ())
         };
         assert!(ask("sub-add http://evil/a.srt").is_ok(), "no login");
-        let queue = |file: &str, alone: bool| m.logins.lock().unwrap().queue(file, &key, alone);
-        assert!(queue("http://h/a.mp4", true));
+        let queue = |url, alone| m.logins.lock().unwrap().queue(url, &key, alone);
+        assert!(queue(Some("http://h/a.mp4"), true));
         *m.held.lock().unwrap() = key.clone();
         // a new list is in the queue, the core still plays the old one
-        queue("/v/b.mp4", true);
+        queue(None, true);
         for ok in [
             "sub-add http://h/a.srt",
             "seek 5",
@@ -693,7 +693,7 @@ mod tests {
         ] {
             assert!(ask(no).is_err(), "{no}");
         }
-        queue("http://h/c.mp4", false);
+        queue(Some("http://h/c.mp4"), false);
         assert!(
             ask("set prefetch-playlist yes").is_err(),
             "a file and a login"

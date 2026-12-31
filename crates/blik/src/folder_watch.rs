@@ -257,6 +257,12 @@ impl App {
         let names = change.renamed.iter();
         let names: Vec<(&Path, &Path)> = names.map(|(a, b)| (a.as_path(), b.as_path())).collect();
         self.names_follow(&names);
+        for back in &change.appeared {
+            self.sharp_results.came(back);
+            if self.cap_times.get(back) == Some(&None) {
+                self.cap_times.remove(back);
+            }
+        }
         let shown = self.playlist.current_id();
         let done = watch::apply(
             &mut self.playlist,

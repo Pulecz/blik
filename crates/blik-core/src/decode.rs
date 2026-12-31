@@ -1281,7 +1281,7 @@ mod tests {
 
     #[test]
     fn an_svg_reads_no_outside_file() {
-        let dir = std::env::temp_dir().join(format!("blik-svg-href-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("svg-href");
         std::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("red.png");
         std::fs::write(&png, red_png(32, 32).0).unwrap();

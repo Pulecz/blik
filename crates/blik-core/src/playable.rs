@@ -13,6 +13,9 @@ pub struct Playable {
     pub sent: OsString,
     /// Options of this file alone.
     pub options: Option<String>,
+    /// The same as text when it is an address. Asked once, here: a name that is no UTF-8 is a file, whatever a text made
+    /// from it reads like (T-639).
+    pub address: Option<String>,
 }
 
 /// Lets libmpv open the files a file names (D-448).
@@ -27,10 +30,11 @@ pjs,vplayer,scc,tedcaptions,aqtitle";
 
 /// `given` as libmpv may have it, or why it may not.
 pub fn playable(given: &OsStr) -> Result<Playable, String> {
-    if given.to_str().is_some_and(crate::source::is_url) {
+    if let Some(url) = given.to_str().filter(|g| crate::source::is_url(g)) {
         return Ok(Playable {
             sent: given.to_owned(),
             options: Some(FOLLOW.to_string()),
+            address: Some(url.to_string()),
         });
     }
     let path = Path::new(given);
@@ -47,6 +51,7 @@ pub fn playable(given: &OsStr) -> Result<Playable, String> {
         return Ok(Playable {
             sent: copy,
             options: Some(options),
+            address: None,
         });
     }
     let sent = whole(path);
@@ -54,6 +59,7 @@ pub fn playable(given: &OsStr) -> Result<Playable, String> {
     Ok(Playable {
         sent,
         options: None,
+        address: None,
     })
 }
 
@@ -150,7 +156,7 @@ mod tests {
 
     #[test]
     fn libmpv_gets_blik_s_own_list_and_says_the_given_name() {
-        let d = std::env::temp_dir().join(format!("blik-playable-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("playable");
         std::fs::create_dir_all(&d).unwrap();
         let list = d.join("My list.edl");
         std::fs::write(&list, "# mpv EDL v0\nnone.mkv,1,2\n").unwrap();

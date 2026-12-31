@@ -1018,7 +1018,7 @@ mod tests {
 
     #[test]
     fn run_counts_and_reports() {
-        let dir = std::env::temp_dir().join(format!("blik-check-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("check");
         crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let good = file(Format::Jpeg, false);

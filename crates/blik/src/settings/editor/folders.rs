@@ -138,9 +138,9 @@ mod tests {
     #[test]
     fn a_folder_is_looked_for_beside_the_window() {
         let ctx = egui::Context::default();
-        let dir = std::env::temp_dir();
+        let dir = crate::temp_root::temp_root();
         let mut looks = Looks::default();
-        assert_eq!(looks.is_there(&dir, &ctx), None);
+        assert_eq!(looks.is_there(dir, &ctx), None);
         let gone = dir.join("blik-no-such-folder");
         assert_eq!(looks.is_there(&gone, &ctx), None);
         let (_, rx) = looks.news.as_ref().unwrap();
@@ -149,7 +149,7 @@ mod tests {
             let (d, there) = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
             looks.seen.insert(d, Some(there));
         }
-        assert_eq!(looks.is_there(&dir, &ctx), Some(true));
+        assert_eq!(looks.is_there(dir, &ctx), Some(true));
         assert_eq!(looks.is_there(&gone, &ctx), Some(false));
         let (_, rx) = looks.news.as_ref().unwrap();
         assert!(rx.try_recv().is_err(), "asked again");

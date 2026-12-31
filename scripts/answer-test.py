@@ -19,6 +19,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -66,7 +67,7 @@ class Blik:
             files = [str(home / "none")]
         conf = home / "config.toml"
         conf.write_text('[ui]\nchrome = "minimal"\n' + config)
-        self.sock = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"blik-answer-{os.getpid()}-{name}"
+        self.sock = Path(tempfile.mkdtemp(prefix="blik-", dir=os.environ.get("XDG_RUNTIME_DIR"))) / name
         self.out = []
         self.proc = subprocess.Popen([str(BLIK), "--verbose", "--config", str(conf), f"--input-ipc-server={self.sock}",
                                       *files], env=rig.env_for(f"answer-{name}", fresh=True), cwd=home, text=True,
@@ -100,7 +101,7 @@ class Blik:
             raise RuntimeError(f"no answer to {name} in 10 s; blik's last lines: {self.out[-6:]}")
         words = [x.split(": ", 2)[2] for x in self.out[n0:] if x.startswith("blik: status line")]
         with LOCK, (SCRATCH / "said.txt").open("a") as f:  # what each one said where, to read when words change
-            f.write(f"{self.sock.name.split('-', 3)[3]}: {name}: {line.removeprefix(want)} {words}\n")
+            f.write(f"{self.sock.name}: {name}: {line.removeprefix(want)} {words}\n")
         return line.removeprefix(want)
 
     def stop(self):
@@ -112,6 +113,7 @@ class Blik:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait(3)
+        shutil.rmtree(self.sock.parent)
 
 
 PLACES = {

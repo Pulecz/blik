@@ -484,7 +484,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-dupes-{}-{name}", std::process::id()));
+        let d = crate::testutil::temp_root().join(format!("dupes-{name}"));
         crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

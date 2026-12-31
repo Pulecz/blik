@@ -392,7 +392,7 @@ mod tests {
     /// A real file, when ffmpeg is here to make it.
     #[test]
     fn ffprobe_s_answer_is_read_from_a_real_video() {
-        let dir = std::env::temp_dir().join(format!("blik-tracks-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("tracks");
         std::fs::create_dir_all(&dir).unwrap();
         let (clip, srt) = (dir.join("a |b.mkv"), dir.join("a |b.fr.srt"));
         std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:01,000\nwords\n").unwrap();

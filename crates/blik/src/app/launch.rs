@@ -151,7 +151,7 @@ fn open_book(path: &Path, verbose: bool) -> Opened {
 
 /// `--playlist=FILE`: what the list names, in its order; a relative path is one beside the list, as mpv has it.
 fn list_sources(list: &Path, headers: &Headers) -> Result<Vec<Source>, String> {
-    let text = std::fs::read_to_string(list).map_err(|e| e.to_string())?;
+    let text = blik_core::os::read_text_given(list).map_err(|e| e.to_string())?;
     let beside = list.parent().unwrap_or(Path::new(""));
     let lines = blik_core::turns::list_lines(&text, beside)?;
     let (fields, nobody) = headers.for_list(lines.iter().map(|l| &*l.target));
@@ -484,7 +484,7 @@ fn clip_screens(
     if !on_glow(loaded) {
         refuse(video_tiles::need_glow());
     }
-    let text = std::fs::read_to_string(f).unwrap_or_else(|e| refuse(&e.to_string()));
+    let text = blik_core::os::read_text_given(f).unwrap_or_else(|e| refuse(&e.to_string()));
     let most = loaded.video_tiles.clamp(LEAST, MOST);
     parse(&text, how, f.parent(), most, |p| Path::new(p).is_file()).unwrap_or_else(|e| refuse(&e))
 }

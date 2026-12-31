@@ -767,24 +767,19 @@ impl App {
                 continue;
             }
             run.measure_ms += l.ms;
-            match l.stamp {
-                Some(stamp) => {
-                    let n = l.sharpness.ok();
-                    if n.is_some() {
-                        run.measured += 1;
-                    } else {
-                        run.without += 1;
-                    }
-                    let measured = blik_core::sharpness::Measured {
-                        sharpness: n,
-                        dhash: l.dhash,
-                        screenshot: l.screenshot,
-                        swatch: l.swatch,
-                    };
-                    self.sharp_results.insert(l.path, stamp, measured);
-                }
+            let sharpness = l.sharpness.ok();
+            match sharpness {
+                Some(_) => run.measured += 1,
                 None => run.without += 1,
             }
+            let measured = blik_core::sharpness::Measured {
+                sharpness,
+                dhash: l.dhash,
+                screenshot: l.screenshot,
+                swatch: l.swatch,
+            };
+            // one that is gone was tried too: else the next pass comes for it, and the one after that
+            self.sharp_results.insert(l.path, l.stamp, measured);
             run.dirty = true;
         }
         let (done, total) = (run.pass.done(), run.pass.total());

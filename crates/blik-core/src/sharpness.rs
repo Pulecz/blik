@@ -48,15 +48,16 @@ pub struct Measured {
     pub swatch: Option<[u8; 3]>,
 }
 
-/// What the session knows: a path's stamp when it was measured and its numbers.
+/// What the session knows: a path's stamp when it was measured, none when nobody could read it, and its numbers.
 #[derive(Debug, Default)]
 pub struct Results {
-    map: HashMap<PathBuf, (Stamp, Measured)>,
+    map: HashMap<PathBuf, (Option<Stamp>, Measured)>,
 }
 
 impl Results {
-    /// Record a measurement; a sharpness that is not finite counts as none.
-    pub fn insert(&mut self, path: PathBuf, stamp: Stamp, measured: Measured) {
+    /// Record a measurement, of a file that is gone too: it was tried, and the next pass has no need to come for it
+    /// (T-639). A sharpness that is not finite counts as none.
+    pub fn insert(&mut self, path: PathBuf, stamp: Option<Stamp>, measured: Measured) {
         let measured = Measured {
             sharpness: measured.sharpness.filter(|s| s.is_finite()),
             ..measured
@@ -67,6 +68,13 @@ impl Results {
     /// The files have these names now, from the first to the second.
     pub fn follow(&mut self, moves: &[(&Path, &Path)]) {
         crate::watch::names_follow(&mut self.map, moves);
+    }
+
+    /// There is a file called `path` again: when the last one was gone before it was read, this one is new.
+    pub fn came(&mut self, path: &Path) {
+        if self.map.get(path).is_some_and(|(stamp, _)| stamp.is_none()) {
+            self.map.remove(path);
+        }
     }
 
     /// Whether `path` was measured, with a number or without one.
@@ -99,7 +107,7 @@ impl Results {
     pub fn stamps(&self) -> HashMap<PathBuf, Stamp> {
         self.map
             .iter()
-            .map(|(p, (stamp, _))| (p.clone(), *stamp))
+            .filter_map(|(p, (stamp, _))| Some((p.clone(), (*stamp)?)))
             .collect()
     }
 
@@ -652,10 +660,10 @@ mod tests {
     #[test]
     fn results_drop_numbers_that_are_not_finite() {
         let mut r = Results::default();
-        let stamp = Stamp {
+        let stamp = Some(Stamp {
             size: 1,
             mtime: None,
-        };
+        });
         let m = |sharpness| Measured {
             sharpness,
             dhash: Some(9),
@@ -673,11 +681,32 @@ mod tests {
         assert_eq!(r.stamps().len(), 2);
     }
 
+    /// auditer 8056463c (T-639): one pass followed the other for a file of the list that was gone.
+    #[test]
+    fn a_file_that_is_gone_was_tried() {
+        let mut r = Results::default();
+        let gone = Path::new("gone");
+        r.insert(gone.into(), None, Measured::default());
+        assert!(r.has(gone) && r.stamps().is_empty());
+        r.came(gone);
+        assert!(!r.has(gone), "it is back, and nobody has read it");
+        let stamp = Stamp {
+            size: 1,
+            mtime: None,
+        };
+        r.insert(gone.into(), Some(stamp), Measured::default());
+        r.came(gone);
+        assert!(
+            r.has(gone),
+            "the pass itself asks whether it is another one"
+        );
+    }
+
     #[cfg(feature = "wasm")]
     #[test]
     fn the_pass_measures_sharp_above_blurred_and_skips_what_it_knows() {
         use image::{GrayImage, Luma};
-        let dir = std::env::temp_dir().join(format!("blik-sharpness-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("sharpness");
         std::fs::create_dir_all(&dir).unwrap();
         let board = GrayImage::from_fn(1200, 900, |x, y| {
             Luma([if (x / 16 + y / 16) % 2 == 0 { 40 } else { 220 }])
@@ -725,7 +754,7 @@ mod tests {
                 screenshot: l.screenshot,
                 swatch: l.swatch,
             };
-            known.insert(l.path.clone(), l.stamp.unwrap(), m);
+            known.insert(l.path.clone(), l.stamp, m);
         }
         let again = run(known.stamps());
         assert!(again.iter().all(|l| l.skipped), "{again:?}");
@@ -736,7 +765,7 @@ mod tests {
     #[test]
     fn the_pass_keeps_the_screenshot_verdict_and_the_largest_swatch_when_asked() {
         use image::{Rgb, RgbImage};
-        let dir = std::env::temp_dir().join(format!("blik-extra-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("extra");
         std::fs::create_dir_all(&dir).unwrap();
         // a screen: white with thin black rules (flat fills crossed by sharp edges); a red photo-like
         // picture: a smooth red with a soft ripple
@@ -791,7 +820,7 @@ mod tests {
     #[test]
     fn the_pass_hashes_copies_near_and_alt_d_keeps_the_sharpest() {
         use image::{GrayImage, Luma};
-        let dir = std::env::temp_dir().join(format!("blik-keepsharp-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("keepsharp");
         std::fs::create_dir_all(&dir).unwrap();
         // broad waves (what the 9 x 8 hash sees) with fine squares on top (what the sharpness sees)
         let scene = |phase: f32, fx: f32, fy: f32| {

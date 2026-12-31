@@ -527,17 +527,18 @@ impl Logins {
         self.given.clone()
     }
 
-    /// `entry` joins the queue with `fields`, or is all of it (`alone`). Whether it gets them.
-    pub fn queue(&mut self, entry: &str, fields: &ServerFields, alone: bool) -> bool {
+    /// An address joins the queue with `fields`, or a file of this computer (`None`), or it is all of it (`alone`). Whether
+    /// it gets them.
+    pub fn queue(&mut self, address: Option<&str>, fields: &ServerFields, alone: bool) -> bool {
         if alone {
             self.queue.clear();
             self.kinds.clear();
             self.local = false;
         }
-        if !is_url(entry) {
+        let Some(entry) = address else {
             self.local = true;
             return false;
-        }
+        };
         let kind = (origin(entry), fields.of(entry));
         let gets = !kind.1.is_empty();
         let place = (self.kinds.iter().position(|k| *k == kind)).unwrap_or_else(|| {
@@ -866,7 +867,7 @@ mod tests {
 
     /// A scratch folder of this test's own in the temp folder (never the owner's files).
     fn preread_dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-preread-{}-{name}", std::process::id()));
+        let d = crate::testutil::temp_root().join(format!("preread-{name}"));
         drop(std::fs::remove_dir_all(&d));
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -1308,30 +1309,30 @@ mod tests {
         let key = |v: &str| ServerFields::new(vec![("X-Key".into(), v.into())]);
         let mut q = Logins::new(key("one"));
         let one = q.given();
-        assert!(q.queue("http://a/1", &one, true) && !q.queue("/v/2.mp4", &one, false));
+        assert!(q.queue(Some("http://a/1"), &one, true) && !q.queue(None, &one, false));
         assert!(q.mixed(), "a file of this computer is played without one");
         assert!(
-            q.queue("http://a/1", &one, true) && !q.mixed(),
+            q.queue(Some("http://a/1"), &one, true) && !q.mixed(),
             "one server"
         );
         q.give(key("two"));
         // the rest of the first list comes after the change
-        assert!(q.queue("http://a/3", &one, false));
+        assert!(q.queue(Some("http://a/3"), &one, false));
         let two = q.given();
-        assert!(q.queue("http://b/4", &two, false));
+        assert!(q.queue(Some("http://b/4"), &two, false));
         assert_eq!(q.of("http://a/1").as_word(), "X-Key: one");
         assert_eq!(q.of("http://b/4").as_word(), "X-Key: two");
         assert!(q.of("http://c/").is_empty(), "nobody queued it");
         assert!(q.mixed());
         // an address of another server between them is asked without
-        assert!(!q.queue("http://c/5", &two, false));
+        assert!(!q.queue(Some("http://c/5"), &two, false));
         // the same server with another login, and with none
         q.give(ServerFields::default());
-        assert!(!q.queue("http://b/7", &q.given(), false));
+        assert!(!q.queue(Some("http://b/7"), &q.given(), false));
         assert_eq!(q.of("http://b/4").as_word(), "X-Key: two");
         assert!(q.of("http://b/7").is_empty());
         assert!(q.of("http://b/named-by-a-list").is_empty());
-        assert!(q.queue("http://b/6", &two, true) && !q.mixed());
+        assert!(q.queue(Some("http://b/6"), &two, true) && !q.mixed());
         assert!(
             q.of("http://a/1").is_empty(),
             "a new list forgets the old one"

@@ -177,7 +177,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("blik-xmp-{}-{name}", std::process::id()));
+        let d = crate::testutil::temp_root().join(format!("xmp-{name}"));
         if d.exists() {
             std::fs::remove_dir_all(&d).unwrap();
         }

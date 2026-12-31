@@ -1305,7 +1305,7 @@ mod tests {
     /// A unique empty scratch dir under the system temp dir. Removed by the test.
     fn scratch() -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("blik-cull-{}-{}", std::process::id(), n));
+        let dir = crate::testutil::temp_root().join(format!("cull-{n}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

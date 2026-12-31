@@ -86,6 +86,7 @@ impl No {
 pub fn program_fault(program: &[String]) -> Option<&'static str> {
     let own = |a: &String| a == PATH || a == FOLDER;
     let inside = |a: &String| !own(a) && (a.contains(PATH) || a.contains(FOLDER));
+    let file = |a: &String| a.replace(FOLDER, PATH);
     if program.is_empty() {
         None
     } else if program[0].is_empty() || inside(&program[0]) || own(&program[0]) {
@@ -94,6 +95,9 @@ pub fn program_fault(program: &[String]) -> Option<&'static str> {
         Some("must have {path} or {folder} as a word of its own")
     } else if !program.iter().any(own) {
         Some("must have {path} or {folder} in it")
+    } else if crate::open_with::text_fault(&program.iter().map(file).collect::<Vec<_>>()).is_some()
+    {
+        Some("must not have {path} or {folder} where a shell reads a command")
     } else {
         None
     }
@@ -858,6 +862,8 @@ mod tests {
         assert_eq!(fault(&["pcmanfm", "{folder}"]), None);
         assert!(fault(&["sh", "-c", "ls '{path}'"]).is_some());
         assert!(fault(&["sh", "-c", "ls '{path}'", "{path}"]).is_some());
+        assert!(fault(&["sh", "-c", "{folder}"]).is_some());
+        assert_eq!(fault(&["sh", "-c", "ls \"$1\"", "sh", "{folder}"]), None);
         assert!(fault(&["ds"]).is_some());
         assert!(fault(&["{path}"]).is_some());
         assert!(fault(&["", "{path}"]).is_some());

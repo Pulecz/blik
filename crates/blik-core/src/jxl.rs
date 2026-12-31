@@ -18,11 +18,12 @@ use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The package's place for the module.
-pub const INSTALLED: &str = if cfg!(target_os = "macos") {
-    "/usr/local/lib/blik/libblik_jxl.dylib"
+/// The package's place for the module, where a system has packages of blik. macOS has none: `/usr/local/lib` belongs to
+/// whoever installed Homebrew, so the module counts beside blik alone.
+const INSTALLED: Option<&str> = if cfg!(any(windows, target_os = "macos")) {
+    None
 } else {
-    "/usr/lib/blik/libblik_jxl.so"
+    Some("/usr/lib/blik/libblik_jxl.so")
 };
 
 static MODULE: OnceLock<Result<&'static abi::Vtable, String>> = OnceLock::new();
@@ -96,7 +97,7 @@ fn candidates(exe: Option<&Path>) -> Vec<PathBuf> {
                 .join(abi::FILE_NAME),
         );
     }
-    out.push(PathBuf::from(INSTALLED));
+    out.extend(INSTALLED.map(PathBuf::from));
     out
 }
 
@@ -109,11 +110,7 @@ fn open() -> Result<&'static abi::Vtable, String> {
         .into_iter()
         .find(|p| p.exists())
         .ok_or_else(|| {
-            let name = if cfg!(windows) {
-                abi::FILE_NAME
-            } else {
-                INSTALLED
-            };
+            let name = INSTALLED.unwrap_or(abi::FILE_NAME);
             paused(&format!("{name} is missing"))
         })?;
     let m = crate::module::open(&path).map_err(|e| paused(&e))?;
@@ -305,7 +302,7 @@ mod tests {
             let (exe, module) = (dir.join("blik"), dir.join(abi::FILE_NAME));
             std::fs::write(&exe, b"").unwrap();
             let mut want = test_builds();
-            want.push(PathBuf::from(INSTALLED));
+            want.extend(INSTALLED.map(PathBuf::from));
             assert_eq!(candidates(Some(&exe)), want, "none there");
             crate::testutil::file_with_mode(&module, 0o755, b"");
             if taken {
@@ -322,7 +319,7 @@ mod tests {
     #[test]
     fn the_package_binary_takes_only_the_packaged_module() {
         let mut want = test_builds();
-        want.push(PathBuf::from(INSTALLED));
+        want.extend(INSTALLED.map(PathBuf::from));
         assert_eq!(candidates(Some(Path::new("/usr/bin/blik"))), want);
         assert_eq!(candidates(None), want);
     }

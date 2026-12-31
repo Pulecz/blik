@@ -3,6 +3,9 @@
 //! trash lies is the process's.
 #![cfg(target_os = "linux")]
 
+#[path = "../src/temp_root.rs"]
+mod temp_root;
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -16,7 +19,8 @@ fn put(at: &Path, text: &str) -> PathBuf {
 
 #[test]
 fn thousands_of_files_are_told_apart_in_a_full_trash() {
-    let d = std::env::temp_dir().join(format!("blik-many-trashed-{}", std::process::id()));
+    let d = temp_root::temp_root().join("many-trashed");
+    std::fs::create_dir(&d).unwrap();
     std::env::set_var("XDG_DATA_HOME", d.join("data"));
     let info = d.join("data/Trash/info");
     let gone = |file: &Path| -> TrashId { trash_with_id(file).unwrap().expect("told apart") };

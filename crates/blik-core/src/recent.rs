@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn push_dedupes_fronts_caps_and_roundtrips() {
-        let dir = std::env::temp_dir().join(format!("blik-recent-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("recent");
         crate::testutil::remove_tree(&dir);
         let file = dir.join("recent.toml");
         assert!(load_from(&file).is_empty(), "missing file = empty");

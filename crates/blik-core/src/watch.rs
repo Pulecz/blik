@@ -988,7 +988,7 @@ mod tests {
         // the temp folder is a local file system here
         #[cfg(target_os = "linux")]
         {
-            let t = fs_type(&std::env::temp_dir()).unwrap();
+            let t = fs_type(crate::testutil::temp_root()).unwrap();
             assert_eq!(eventless_mount(t), None, "{t:#x}");
         }
         assert_eq!(

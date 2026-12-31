@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn read_children_lists_dirs_only_sorted_and_flags_mounts_and_hidden() {
-        let base = std::env::temp_dir().join(format!("blik-tree-{}", std::process::id()));
+        let base = crate::testutil::temp_root().join("tree");
         crate::testutil::remove_tree(&base);
         std::fs::create_dir_all(base.join("dir10")).unwrap();
         std::fs::create_dir_all(base.join("dir2")).unwrap();

@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn memory_gives_a_kept_view_back_for_the_same_file() {
-        let d = std::env::temp_dir().join(format!("blik-viewmem-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("viewmem");
         crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         let (a, b) = (d.join("a.png"), d.join("b.png"));
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn memory_drops_a_view_whose_file_changed_or_went() {
-        let d = std::env::temp_dir().join(format!("blik-viewmem2-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("viewmem2");
         crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         let a = d.join("a.png");

@@ -65,6 +65,54 @@ impl Entry {
     }
 }
 
+/// Whether a shell or another interpreter would read the place of the picture in `argv` as its own text, where a file's
+/// name can say more than a name (D-530). `None` when each file is handed over as a word nobody reads again.
+pub fn text_fault(argv: &[String]) -> Option<&'static str> {
+    const SHELLS: [&str; 12] = [
+        "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "nu", "busybox",
+    ];
+    let base = |word: &str| {
+        let name = word.rsplit(['/', '\\']).next().unwrap_or_default();
+        let name = name.to_ascii_lowercase();
+        name.strip_suffix(".exe")
+            .map(str::to_string)
+            .unwrap_or(name)
+    };
+    // as it is started: the picture comes last when no word names it
+    let last = (!argv.iter().any(|a| a.contains(PATH))).then_some(PATH);
+    // whether a longer word is such a text, or the very next one
+    let mut longer = argv.first().is_some_and(|a| SHELLS.contains(&&*base(a)));
+    let mut next = false;
+    // cmd and PowerShell put all that follows together into one text
+    let (mut shell, mut cmd, mut cmd_text, mut power) = (false, false, false, false);
+    for word in argv.iter().map(String::as_str).chain(last) {
+        if word.contains(PATH) && (cmd_text || power) {
+            return Some(
+                "cmd and PowerShell read {path} as a part of the command, and a file's name can hold one: \
+                 start the program itself, or a script with powershell -File",
+            );
+        }
+        if word.contains(PATH) && (next || longer && word != PATH) {
+            return Some(
+                "{path} stands in a text that a shell reads, and a file's name can hold a command: \
+                 give it as a word of its own, e.g. [\"sh\", \"-c\", \"tool \\\"$1\\\"\", \"sh\", \"{path}\"]",
+            );
+        }
+        let (name, flag) = (base(word), word.to_ascii_lowercase());
+        shell |= SHELLS.contains(&&*name);
+        cmd |= name == "cmd";
+        cmd_text |= cmd && matches!(&*flag, "/c" | "/k");
+        power = (power || name == "powershell" || name == "pwsh") && flag != "-file";
+        next = shell && word.starts_with('-') && !word.starts_with("--") && word.ends_with('c');
+        longer |= next
+            || matches!(
+                &*flag,
+                "-c" | "/c" | "/k" | "-command" | "-e" | "--eval" | "-eval"
+            );
+    }
+    None
+}
+
 /// `[open_with]`: each key is an entry name, in file order; the value is the argv list, or a
 /// table `{ command = [...], copy = true | "png" }`. Problems become warnings and the entry is
 /// skipped.
@@ -110,6 +158,12 @@ pub fn parse_config(value: &toml::Value, label: &str, warnings: &mut Vec<String>
             .and_then(|a| a.iter().map(|s| s.as_str().map(str::to_string)).collect());
         match argv {
             Some(argv) if !argv.is_empty() && !argv[0].is_empty() => {
+                if let Some(why) = text_fault(&argv) {
+                    warnings.push(format!(
+                        "config: {label} [open_with] {name}: {why} - skipped"
+                    ));
+                    continue;
+                }
                 if !argv.iter().any(|a| a.contains(PATH)) {
                     warnings.push(format!(
                         "config: {label} [open_with] {name}: no {PATH} in the command - the path is appended"
@@ -533,7 +587,7 @@ fn exec_argv(exec: &str) -> Option<Vec<String>> {
         }
         out.push(s);
     }
-    (!out.is_empty() && !out[0].is_empty()).then_some(out)
+    (!out.is_empty() && !out[0].is_empty() && text_fault(&out).is_none()).then_some(out)
 }
 
 /// `program` names an executable: an absolute / relative path that exists, or a name on `$PATH`.
@@ -695,7 +749,7 @@ mod tests {
 
     #[test]
     fn a_png_copy_is_upright_beside_the_original_and_never_over_a_file() {
-        let d = std::env::temp_dir().join(format!("blik-openwith-png-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join("openwith-png");
         std::fs::create_dir_all(&d).unwrap();
         // 60 x 40 stored, EXIF orientation 6 (turn right): upright it is 40 x 60
         let img = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));
@@ -779,6 +833,55 @@ mod tests {
         assert_eq!(pick_index('0'), None);
     }
 
+    /// auditer ac8c7163 (T-639): a file called `$(command).jpg` is a name, and never a command.
+    #[test]
+    fn a_shell_never_reads_the_name_of_a_file() {
+        let words = |line: &str| line.split('|').map(String::from).collect::<Vec<_>>();
+        for no in [
+            "sh|-c|tool '{path}'",
+            "/usr/bin/bash|-lc|tool {path}",
+            "sh|-c|{path}",
+            "sh|-c",
+            "env|A=1|zsh|-c|{path}",
+            "sh|script.sh|--file={path}",
+            "python|-c|print('{path}')",
+            "perl|-e|print '{path}'",
+            "foot|-e|sh|-c|tool {path}",
+            "flatpak|run|--command=sh|org.x.App|-c|tool {path}",
+            "cmd|/c|start||{path}",
+            "cmd|/c|tool|-file|{path}",
+            "C:\\Windows\\System32\\CMD.EXE|/K|tool {path}",
+            "powershell|-Command|tool|{path}",
+            "pwsh.exe|tool|{path}",
+        ] {
+            assert!(text_fault(&words(no)).is_some(), "{no}");
+        }
+        for yes in [
+            "gimp|{path}",
+            "gimp",
+            "tool|--file={path}",
+            "tool|file://{path}#1",
+            "satty|-c|{path}",
+            "sh|-c|tool \"$1\"|sh|{path}",
+            "sh|script.sh|{path}",
+            "python|tool.py|--file={path}",
+            "powershell|-File|tool.ps1|{path}",
+            "swappy|-f|{path}|-o|{path}",
+        ] {
+            assert_eq!(text_fault(&words(yes)), None, "{yes}");
+        }
+        let v: toml::Value =
+            toml::from_str("a = ['sh', '-c', 'tool {path}']\nb = ['tool', '--file={path}']")
+                .unwrap();
+        let mut said = Vec::new();
+        let got = parse_config(&v, "t", &mut said);
+        assert_eq!(got.iter().map(|e| &*e.name).collect::<Vec<_>>(), ["b"]);
+        assert!(
+            said.len() == 1 && said[0].contains("a word of its own"),
+            "{said:?}"
+        );
+    }
+
     #[test]
     fn exec_field_codes_and_quotes() {
         assert_eq!(exec_argv("gimp-2.10 %U").unwrap(), ["gimp-2.10", PATH]);
@@ -813,6 +916,7 @@ mod tests {
             "tool --open=%f",
             "tool file://%u",
             "tool %f%f",
+            "sh -c %f",
         ] {
             assert_eq!(exec_argv(exec), None, "{exec}");
         }
@@ -923,7 +1027,7 @@ mod tests {
 
     #[test]
     fn desktop_scan_dedupes_ids_sorts_by_name_and_skips_unrunnable() {
-        let root = std::env::temp_dir().join(format!("blik-openwith-{}", std::process::id()));
+        let root = crate::testutil::temp_root().join("openwith");
         crate::testutil::remove_tree(&root);
         let (a, b) = (root.join("a"), root.join("b"));
         std::fs::create_dir_all(&a).unwrap();
@@ -1008,7 +1112,7 @@ mod tests {
 
     /// A JPEG stored 60 x 40 with EXIF orientation 6 (upright 40 x 60) in a fresh folder.
     fn turned_jpeg(tag: &str) -> (PathBuf, PathBuf, Vec<u8>) {
-        let d = std::env::temp_dir().join(format!("blik-openwith-{tag}-{}", std::process::id()));
+        let d = crate::testutil::temp_root().join(format!("openwith-{tag}"));
         crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         let img = image::RgbImage::from_pixel(60, 40, image::Rgb([200, 30, 30]));

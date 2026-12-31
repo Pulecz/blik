@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn the_log_rotates_at_its_cap_and_follows_a_file_another_blik_moved() {
-        let dir = std::env::temp_dir().join(format!("blik-events-test-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("events-test");
         if dir.exists() {
             std::fs::remove_dir_all(&dir).unwrap();
         }

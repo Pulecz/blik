@@ -503,7 +503,7 @@ mod tests {
             slow_tilt(rt, pic, kind)
         }
         let mut jobs = Jobs::with_runner(|| {}, held_tilt);
-        let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
+        let file = crate::testutil::temp_root().join("blik-plugin-jobs-no-such-file.jpg");
         jobs.want(1, Some(&frames(8, 8)), Some(&file), &Kind::ALL);
         // the seven fast kinds come while tilt still runs on its own lane
         let first = collect(&jobs, 7);
@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn pixel_kinds_wait_for_the_frames_and_a_url_has_no_exif_kinds() {
         let mut jobs = Jobs::with_runner(|| {}, slow_tilt);
-        let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
+        let file = crate::testutil::temp_root().join("blik-plugin-jobs-no-such-file.jpg");
         // decoding: only the EXIF kinds can run
         jobs.want(4, None, Some(&file), &Kind::ALL);
         let mut first: Vec<String> = collect(&jobs, 2).iter().map(kind_of).collect();
@@ -644,7 +644,7 @@ mod tests {
         // the shipped plugins on a grey 64 x 48 picture whose file is missing: every kind answers,
         // none errs with a missing runtime; the EXIF kinds read nothing and say nothing
         let mut jobs = Jobs::new(|| {});
-        let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
+        let file = crate::testutil::temp_root().join("blik-plugin-jobs-no-such-file.jpg");
         jobs.want(5, Some(&frames(64, 48)), Some(&file), &Kind::ALL);
         let got = collect(&jobs, 8);
         assert_eq!(got.len(), 8, "{got:?}");

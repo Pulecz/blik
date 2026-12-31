@@ -380,8 +380,14 @@ impl Draft {
             }
             // blik adds the picture at the end: said in the file, nobody has to know it
             let untouched = had.get(i).is_some_and(|h| h == p) || had.contains(p);
-            if !untouched && !p.argv.iter().any(|a| a.contains(PATH)) {
+            if untouched {
+                continue; // one that blik skips stays in the file, and does not hold up the others
+            }
+            if !p.argv.iter().any(|a| a.contains(PATH)) {
                 p.argv.push(PATH.into());
+            }
+            if let Some(why) = crate::open_with::text_fault(&p.argv) {
+                return Err(format!("{}: {why}", p.name));
             }
         }
         for (i, p) in wanted.iter().enumerate() {

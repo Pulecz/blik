@@ -663,7 +663,7 @@ mod tests {
     fn temp_png_path() -> PathBuf {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!("blik_thumb_test_{}_{}.png", std::process::id(), n))
+        crate::testutil::temp_root().join(format!("thumb_test_{n}.png"))
     }
 
     #[test]
@@ -804,8 +804,7 @@ mod tests {
     #[test]
     fn a_video_gets_its_frame_from_the_hook_and_is_never_read() {
         // T-124, D-186: the path does not exist, so any read would fail with a read error
-        let video =
-            std::env::temp_dir().join(format!("blik_thumb_test_{}.mkv", std::process::id()));
+        let video = crate::testutil::temp_root().join("thumb_test.mkv");
         let t = Thumbnailer::new(|| {}, 2, false);
         t.set_want(vec![(1u64, Source::File(video.clone()))], 256);
         let err = poll_some(|| t.error(1)).expect("no hook: the video fails");

@@ -14,10 +14,12 @@ BLIK=<a blik> picks the binary (default target/release/blik); ONLY=slideshow run
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -240,7 +242,7 @@ def reading(rig, name, view, files, done, secs, then=None, last=None):
     """A slideshow of 1.6 s a page and 0.6 s a screen, with no input: (its lines, the window's height)."""
     conf = SCRATCH / f"{name}.toml"
     conf.write_text(f'[view]\nslideshow_scroll_secs = 0.6\n{view}[ui]\nchrome = "minimal"\n')
-    sock = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"blik-{name}-{os.getpid()}"
+    sock = Path(tempfile.mkdtemp(prefix="blik-", dir=os.environ.get("XDG_RUNTIME_DIR"))) / name
     b = Blik(rig.env_for(f"blik-{name}", fresh=True), "--config", str(conf), "--image-display-duration=1.6",
              f"--input-ipc-server={sock}", *files)
     try:
@@ -253,6 +255,7 @@ def reading(rig, name, view, files, done, secs, then=None, last=None):
         return timeline, window_height(rig.driver_env(), b.proc.pid)
     finally:
         b.stop()
+        shutil.rmtree(sock.parent)
 
 
 def check_steps(name, walk, end, h):

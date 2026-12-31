@@ -604,11 +604,12 @@ writes these lines for you: there you only press the key.
 
 **The folders for keys 1 to 9** are lines such as `1 = "~/pictures/keep"` under `[targets]`.
 
-**Programs** are lines under `[open_with]`: `gimp = ["gimp", "{path}"]` opens the file itself,
-`gimp = { command = ["gimp", "{path}"], copy = true }` a copy named `photo (edit).jpg`, and `copy =
-"png"` a PNG copy that becomes a JPEG again when the program closes. Keep `"{path}"` an argument of its own:
-inside a text for a shell, a command in a file's name would run. The programs of the desktop's menu are
-offered too, but for those that are among yours already or paste the name into such a text.
+**Programs** are lines under `[open_with]`: `gimp = ["gimp", "{path}"]` opens the file itself, `gimp = { command = ["gimp",
+"{path}"], copy = true }` a copy named `photo (edit).jpg`, and `copy = "png"` a PNG copy that becomes a JPEG again when the
+program closes. Keep `"{path}"` an argument of its own; `"--file={path}"` works too. In a text that a shell reads, a command
+in a file's name would run, so blik skips such an entry and says so. Write `["sh", "-c", "tool \"$1\"", "sh", "{path}"]`
+instead, and on Windows `powershell -File script.ps1` in place of `cmd /c`. The programs of the desktop's menu are offered
+too, but for those that are among yours already or paste the name into such a text.
 
 ## 15. Every setting
 
@@ -1222,7 +1223,8 @@ socket.
 program set: `inf` keeps the slideshow on it.
 
 A list for `loadlist` or `--playlist=FILE` has one path or address a line; a path without a `/` in front is
-beside the list. A line that begins with `#` is a comment, but for this one, which says how the next picture is shown:
+beside the list. `--playlist=<(command)` and `--playlist=/dev/stdin` read what a program prints; any other pipe is refused.
+A line that begins with `#` is a comment, but for this one, which says how the next picture is shown:
 
 ```
 #BLIK-VIEW turn=90 mirror=1

@@ -368,8 +368,26 @@ fn picture_most() -> u64 {
 
 /// A file of UTF-8 text.
 pub fn read_text(path: &Path) -> std::io::Result<String> {
-    let bytes = read_most(path, TEXT_MOST)?;
+    text_of(read_most(path, TEXT_MOST)?)
+}
+
+fn text_of(bytes: Vec<u8>) -> std::io::Result<String> {
     String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+/// [`read_text`] of a list named on the command line. `/dev/stdin`, and `/dev/fd/N`, which a shell writes for `<(command)`,
+/// are what the user connected to blik: a pipe there is read to its end, and blik waits for it.
+pub fn read_text_given(path: &Path) -> std::io::Result<String> {
+    let name = path.to_str().unwrap_or_default();
+    let number = ["/dev/fd/", "/proc/self/fd/"]
+        .iter()
+        .find_map(|d| name.strip_prefix(d));
+    let connected = name == "/dev/stdin"
+        || number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if !cfg!(unix) || !connected {
+        return read_text(path);
+    }
+    text_of(read_within(File::open(path)?, 0, TEXT_MOST)?)
 }
 
 /// Whether another file system is mounted on the folder `dir` (T-583). The kernel says it from what it holds in memory: a
@@ -1245,6 +1263,30 @@ mod tests {
         std::fs::write(d.join("odd"), [0xFF, 0xFE]).unwrap();
         let odd = read_text(&d.join("odd")).unwrap_err();
         assert_eq!(odd.kind(), std::io::ErrorKind::InvalidData);
+    }
+
+    /// auditer 93b7df5f (T-639): a pipe somebody left in a folder held blik before its window came.
+    #[cfg(unix)]
+    #[test]
+    fn a_list_comes_from_a_file_or_from_what_the_user_connected() {
+        use std::io::Write;
+        use std::os::fd::AsRawFd;
+        let d = crate::testutil::Scratch::new("os", "given");
+        std::fs::write(d.join("list"), "a.jpg\n").unwrap();
+        crate::testutil::fifo(&d.join("pipe"));
+        assert_eq!(read_text_given(&d.join("list")).unwrap(), "a.jpg\n");
+        let pipe = d.join("pipe");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(read_text_given(&pipe).map_err(|e| e.to_string())));
+        let got = rx
+            .recv_timeout(crate::testutil::PATIENCE)
+            .expect("it waits");
+        assert_eq!(got.unwrap_err(), "not a regular file");
+        let (ours, mut theirs) = std::io::pipe().unwrap();
+        theirs.write_all(b"b.jpg\n").unwrap();
+        drop(theirs);
+        let given = format!("/dev/fd/{}", ours.as_raw_fd());
+        assert_eq!(read_text_given(Path::new(&given)).unwrap(), "b.jpg\n");
     }
 
     /// auditer 27647a4a (T-583): a mount was known only by the list from when the panel opened.

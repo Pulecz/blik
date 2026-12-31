@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn remember_fronts_caps_and_roundtrips() {
-        let dir = std::env::temp_dir().join(format!("blik-session-{}", std::process::id()));
+        let dir = crate::testutil::temp_root().join("session");
         crate::testutil::remove_tree(&dir);
         let file = dir.join("session.toml");
         assert_eq!(load_from(&file), Session::default(), "missing file = empty");

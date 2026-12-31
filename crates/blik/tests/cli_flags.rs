@@ -91,6 +91,44 @@ fn a_file_named_like_a_flag_is_never_one() {
     common::remove_tree(&r);
 }
 
+/// auditer 93b7df5f (T-639): a pipe that somebody left in a folder held blik for good. One the user connected is read.
+#[cfg(unix)]
+#[test]
+fn a_list_is_read_from_a_file_or_from_what_the_shell_connects() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-list");
+    common::remove_tree(&r);
+    std::fs::create_dir_all(&r).unwrap();
+    let made = Command::new("mkfifo").arg(r.join("pipe")).status();
+    assert!(made.unwrap().success());
+    for (list, given, want) in [
+        ("pipe", "", "not a regular file"),
+        ("/dev/stdin", "#EXTM3U\n\n", "no item in it"),
+        ("/dev/stdin", "ftp://h/a.jpg\n", "ftp:// is not opened"),
+    ] {
+        let mut blik = Command::new(env!("CARGO_BIN_EXE_blik"))
+            .arg(format!("--playlist={list}"))
+            .current_dir(&r)
+            .env("BLIK_CONFIG_HOME", r.join("config"))
+            .env("BLIK_STATE_HOME", r.join("state"))
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("blik runs");
+        let mut theirs = blik.stdin.take().unwrap();
+        // the first one may end before that, without a look at it
+        let sent = theirs.write_all(given.as_bytes());
+        assert!(sent.is_ok() || list == "pipe", "{list}: {sent:?}");
+        drop(theirs);
+        let o = blik.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert_eq!(o.status.code(), Some(2), "{list}: {said}");
+        assert!(said.contains(want), "{list}: {said}");
+    }
+    common::remove_tree(&r);
+}
+
 /// T-615: a wrong flag gets its error and one line, `--help` one screen, `--help all` every flag.
 #[test]
 fn a_wrong_flag_says_where_the_help_is_and_no_more() {

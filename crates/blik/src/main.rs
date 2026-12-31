@@ -1139,6 +1139,9 @@ fn main() -> eframe::Result<()> {
 }
 
 #[cfg(test)]
+#[path = "../../blik-core/src/temp_root.rs"]
+mod temp_root;
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -1167,7 +1170,7 @@ mod tests {
     /// A unique scratch dir under the system temp dir. Removed by the test.
     pub(crate) fn scratch() -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("blik-main-{}-{}", std::process::id(), n));
+        let dir = crate::temp_root::temp_root().join(format!("main-{n}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
