@@ -22,7 +22,7 @@ after that commit, has something in it that auditer has not finished with.
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 419 sites (0.8.8, those for macOS among them) carries a SAFETY note, listed in
+- `unsafe`: each of the 419 sites (0.8.9, those for macOS among them) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation

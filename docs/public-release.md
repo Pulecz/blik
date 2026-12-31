@@ -4,10 +4,10 @@ What is ready, what the rehearsal showed, and the steps of the day. How-to and t
 Nothing here is done without the owner's yes to that step: the first push, the tag, the packages, the AUR.
 
 **Two parts since 2026-12-31 (D-527): the source first, the release later.** `main` goes out without a tag and before auditer's
-stamp, as with the four projects before it. README.md says that there is no release yet and how to build, SECURITY.md that
-nothing after 0.7.0 has been read. The tag and all that hangs on it wait for the stamp.
+stamp, as with the four projects before it. README.md says that there is no release yet and how to build, SECURITY.md what
+auditer has read. The tag and all that hangs on it wait for the stamp.
 
-**The release is 0.8 (D-508), and 0.8.8 is what goes out** (names people know, D-526; the owner has read those that
+**The release is 0.8 (D-508), and 0.8.9 is what goes out** (names people know, D-526; the owner has read those that
 no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
 the repairs of a read by a friend of the owner (T-621 to T-626), the link that shows a file (D-516) and the settings
 window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
@@ -31,17 +31,18 @@ The README has six pictures and a film (`docs/media`, CC0 material, `just demo` 
 the git config of the standard's public repo, the owner's label map with this PC's name and every other spelling of each name
 added, the owner's words and phrases for this repo (`blik-words.tsv`), `release-drops.py` and the owner's own drop list
 (`blik-drop.tsv`), then `scrub-history`. The three lists are in `~/.config/public_release_standard/`, outside the repo; every
-id depends on them, so they belong in the owner's backup. Nobody commits in the copy, not even the read-through row: that names a
-commit of the copy, so the copy is made, read, the row is committed here, and the copy is made again. Since the first push it
-only grows, and there is no way left to make it anew (D-527). The session pushes each update itself, `main` alone and never with
-force, once the new lines are read and `release-check` has nothing against it but the stamp. Its report, and the map of old to new
-ids, are in `bench/scratch/public/`. The names of this PC and the like never go into the owner's own map: `just names-check`
-would refuse every commit here.
+id depends on them, so they belong in the owner's backup. Nobody commits in the copy, not even the read-through row: that
+names a commit of the copy, so the copy is made, read, the row is committed here, and the copy is made again. Since the first
+push it only grows, and there is no way left to make it anew (D-527). The session pushes each update itself, `main` alone and
+never with force, once the new lines are read and `release-check` has nothing against it but the stamp. Its report, and the
+map of old to new ids, are in `bench/scratch/public/`. The names of this PC and the like never go into the owner's own map:
+`just names-check` would refuse every commit here.
 
 ## The order
 1. The copy, then `release-check` on it; what is right and still fails gets its row with a reason in `.release-check`, here.
 2. The owner's read-through: the session lists candidates in chat, never in a file. What goes out of the history is a row of
-   `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy, the last time that ids may change (done; `--anew` is gone).
+   `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy, the last time that ids may change (done; `--anew` is
+   gone).
 3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, Windows, the packages of DESIGN
    51 (D-458: this is when they are built and tried). The bump turns the event log's default off by itself (T-555); the
    default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do. Then the copy
@@ -62,8 +63,9 @@ would refuse every commit here.
    `just test-slow` runs again, since GitHub's machines are small and run the tests for every package.
 5. The source: `main` alone goes to both places, before the stamp (D-527; "The source" below).
 6. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
-   it. So the README gets its table of packages back in the last commit before auditer's last look (`git revert` of the
-   commit "there is no package yet"), not earlier: until the tag it sends people to what is not there. The signed tag of 0.8
+   it, and so does SECURITY.md. So both say before auditer's last look what is true after it: SECURITY.md names the file
+   `.auditer-stamp` and no result, and the README gets its table of packages back in the last commit (`git revert` of the
+   commit that took it out), which is not pushed before the tag: it sends people to what is not there. The signed tag of 0.8
    goes on the stamped commit or the one that adds the stamp, signed with the SSH key that signs for all public projects and
    does nothing else (llm_vibecoding_standard:D-065).
    The owner pushes the tag, the own server first, then GitHub (every public link names GitHub, D-525). On the tag GitHub builds
@@ -84,8 +86,8 @@ the owner types 1 to 3, the session does the rest. No tag goes with it, the old 
 
 ## The release
 Each step on the owner's own yes, after auditer's stamp.
-1. The signed tag `v0.8.8` in `../blik_public`, on the commit of the release; the owner's passphrase.
-2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about half an hour, five files as a draft)
+1. The signed tag `v0.8.9` in `../blik_public`, on the commit of the release; the owner's passphrase.
+2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about an hour, five files as a draft)
    and `macos.yml`. A public repo pays nothing for them.
 3. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
 4. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
