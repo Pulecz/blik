@@ -6,14 +6,19 @@ first; if any item fails, stop and fix your understanding before touching anythi
 ## What is left of the release round (written 2026-12-30; delete this section when it is done)
 0.8.7 is what goes out, and it is tried everywhere: the Arch package 0.8.7-2, Nix, GitHub's five packages and Mac, Windows
 (29 steps of the part `settings`; all 490 on 0.8.6). The names in it are the ones people know (D-526); the owner read the
-161 that no program has and changed none. The public copy holds everything up to it. In this order:
-1. **The standard's kit with auditer's stamp:** neither 2.43.2 nor 2.43.3 (auditer's letter of 2026-12-30). It comes as
+161 that no program has and changed none. The public copy holds everything up to it.
+**The source goes public first, `main` alone and without a tag (D-527, T-637; docs/public-release.md, "The source"); the
+release waits for auditer.** From the first push on the session pushes each update of the copy itself, after the reading and
+`release-check`. Then, in this order:
+1. **The standard's kit with auditer's stamp:** none up to 2.43.4 has one; 2.43.5 is with auditer (2026-12-31). It comes as
    `standard_handoff.md` and is one commit here; then `python -I scripts/public_copy.py`.
 2. **One line to auditer,** in its handoff file, with two commits: the one with the kit, and the last one of 0.8.7. It then asks
    the owner for the go (45 calls, 11.0M new tokens).
 3. **What auditer finds** is repaired, and a repair in the code means one more round: `~/.cache/blik/run-0.8.7/`.
-4. **The release day:** docs/public-release.md, "The day".
-- The owner was asked three times whether `main` goes to `origin`, and did not answer: no push. The plan of 2026-12-30
+4. **The release day:** docs/public-release.md, "The release". The README gets its table of packages
+   back in the last commit before auditer's last look.
+- `origin` is the private repo of this one, not the public one. The owner was asked three times whether `main` goes there, and
+  did not answer: no push. The plan of 2026-12-30
   leaves it out by name, and the owner approved that.
 - Scripts with their paths and the version set: `~/.cache/blik/run-0.8.7/` (commit.sh, chain87.sh, suites87both.sh, nix87.sh;
   Windows: `win/fetch-and-test.sh RUN` there takes GitHub's zip and tests it). GitHub: `~/.cache/blik/github-trial/rehearse.sh

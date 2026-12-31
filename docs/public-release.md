@@ -1,7 +1,11 @@
 # The public release (T-069)
 
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
-Nothing here is done without the owner's yes to that step: the history rewrite, the push, the AUR.
+Nothing here is done without the owner's yes to that step: the first push, the tag, the packages, the AUR.
+
+**Two parts since 2026-12-31 (D-527): the source first, the release later.** `main` goes out without a tag and before auditer's
+stamp, as with the four projects before it. README.md says that there is no release yet and how to build, SECURITY.md that
+nothing after 0.7.0 has been read. The tag and all that hangs on it wait for the stamp.
 
 **The release is 0.8 (D-508), and 0.8.7 is what goes out** (names people know, D-526; the owner has read those that
 no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
@@ -27,14 +31,17 @@ The README has six pictures and a film (`docs/media`, CC0 material, `just demo` 
 the git config of the standard's public repo, the owner's label map with this PC's name and every other spelling of each name
 added, the owner's words and phrases for this repo (`blik-words.tsv`), `release-drops.py` and the owner's own drop list
 (`blik-drop.tsv`), then `scrub-history`. The three lists are in `~/.config/public_release_standard/`, outside the repo; every
-id depends on them, so they belong in the owner's backup. Nobody commits in the copy. Its report, and the map of old to new
+id depends on them, so they belong in the owner's backup. Nobody commits in the copy, not even the read-through row: that names a
+commit of the copy, so the copy is made, read, the row is committed here, and the copy is made again. Since the first push it
+only grows, and there is no way left to make it anew (D-527). The session pushes each update itself, `main` alone and never with
+force, once the new lines are read and `release-check` has nothing against it but the stamp. Its report, and the map of old to new
 ids, are in `bench/scratch/public/`. The names of this PC and the like never go into the owner's own map: `just names-check`
 would refuse every commit here.
 
 ## The order
 1. The copy, then `release-check` on it; what is right and still fails gets its row with a reason in `.release-check`, here.
 2. The owner's read-through: the session lists candidates in chat, never in a file. What goes out of the history is a row of
-   `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy with `--anew`, the last time that ids may change.
+   `~/.config/public_release_standard/blik-drop.tsv`. Then the last copy, the last time that ids may change (done; `--anew` is gone).
 3. Everything that 0.7.0 holds goes in: the version, the changelog, the PKGBUILD, the README, Windows, the packages of DESIGN
    51 (D-458: this is when they are built and tried). The bump turns the event log's default off by itself (T-555); the
    default config's `# events = true` and MANUAL.md's default follow by hand, and a test fails until they do. Then the copy
@@ -53,29 +60,35 @@ would refuse every commit here.
    (`bench/scratch/public/commit-map` has this repo's id for each). It was the last time. The owner said yes on 2026-12-25 to
    publishing every line that came after the read-through (H-205). After the review the code does not change; if it has to,
    `just test-slow` runs again, since GitHub's machines are small and run the tests for every package.
-5. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
-   it, and the history is never rewritten again. The signed tag of 0.8 goes on the stamped commit or the one that adds the
-   stamp, signed with the SSH key that signs for all public projects and does nothing else (llm_vibecoding_standard:D-065).
-   The owner pushes: the own server first, then GitHub (every public link names GitHub, D-525), after llm_slop_rules, auditer,
-   bench_kit and llm_lessons_learned are out (llm_vibecoding_standard:D-061). The commands with the addresses are in the
-   standard's private notes for the day of the push, tried there; the session prints them with blik's name. Right after it the
-   owner switches on private reports on GitHub (Settings, Advanced Security, Private vulnerability reporting) and watches the
-   repo: the link in SECURITY.md leads nowhere before. On the tag GitHub builds the five files people download into a draft
-   release (D-459); the owner looks at it and publishes it. Then `updpkgsums` and the AUR.
-6. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how
+5. The source: `main` alone goes to both places, before the stamp (D-527; "The source" below).
+6. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
+   it. So the README gets its table of packages back in the last commit before auditer's last look (`git revert` of the
+   commit "there is no package yet"), not earlier: until the tag it sends people to what is not there. The signed tag of 0.8
+   goes on the stamped commit or the one that adds the stamp, signed with the SSH key that signs for all public projects and
+   does nothing else (llm_vibecoding_standard:D-065).
+   The owner pushes the tag, the own server first, then GitHub (every public link names GitHub, D-525). On the tag GitHub builds
+   the five files people download into a draft release (D-459); the owner looks at it and publishes it. Then `updpkgsums` and
+   the AUR.
+7. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how
    long it took, what a stranger would need to know. Its T-072 waits for that.
 
-## The day
-Each step on the owner's own yes, after auditer's stamp, and after llm_slop_rules, auditer, bench_kit and llm_lessons_learned
-are out.
+## The source (D-527)
+The owner types 1 to 3, the session does the rest. No tag goes with it, the old `v0.6.*` ones neither, so nothing is built.
+1. An empty place on the own server.
+2. `main` there. A look at the page: up to here it can be taken back.
+3. An empty public repo on GitHub, and `main` there.
+4. On GitHub: private vulnerability reporting (the link in SECURITY.md leads nowhere before), the owner watches the repo, the
+   four labels of CONTRIBUTING.md, topics.
+5. A clone as a stranger, every link, both pages looked at, and a letter to `../llm_vibecoding_standard`.
+
+## The release
+Each step on the owner's own yes, after auditer's stamp.
 1. The signed tag `v0.8.7` in `../blik_public`, on the commit of the release; the owner's passphrase.
-2. An empty place on the own server, then the push there, `main` and the tag. A look at the page: up to here it can be taken back.
-3. An empty public repo on GitHub, then the same push there. The tag starts `release.yml` (about half an hour, five files as a
-   draft) and `macos.yml`. A public repo pays nothing for them.
-4. Private vulnerability reporting and the watch on the repo, both in the browser.
-5. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
-6. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
-7. A clone as a stranger, and the answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
+2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about half an hour, five files as a draft)
+   and `macos.yml`. A public repo pays nothing for them.
+3. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
+4. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
+5. The answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
 The commands with the addresses are in `bench/local/release-day.md`, which git does not track.
 
 ## The rehearsal (2026-12-23, journal 0541)

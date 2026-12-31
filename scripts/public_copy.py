@@ -5,12 +5,11 @@ Writes this repo's whole history, names and addresses replaced by llm_slop_rules
 This repo stays the one that is worked in and is never changed here; nobody commits in the copy. The same commits always get
 the same new ids, so a later run only adds the new ones, and what somebody has read there stays read.
 
-A run that would change an id the copy already has stops and leaves the copy as it is: a name was added to the list that old
-text holds, a line was put on the drop list, or somebody committed in the copy. Before the first push `--anew` makes the copy
-again from nothing (the old one is moved to bench/scratch/public/); after the push that must never happen.
+The copy is public (D-527), so it only grows. A run that would change an id it already has stops and leaves it as it is: a name
+was added to the list that old text holds, a line was put on the drop list, or somebody committed in the copy. The read-through
+row names a commit of the copy, so it takes two runs: the copy, the reading, the row in .release-check HERE, the copy again.
 
-  python -I scripts/public_copy.py             make or extend the copy
-  python -I scripts/public_copy.py --anew      make it again, every id may change
+  python -I scripts/public_copy.py             extend the copy
   python -I scripts/public_copy.py --selftest  the rules above on a made-up repo, about 10 s
 
 Read, never printed, from ~/.config/public_release_standard: labels.tsv (names and their labels); blik-words.tsv (words and
@@ -33,6 +32,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LISTS = Path("~/.config/public_release_standard").expanduser()
 RELEASE = HERE.parent.parent / "llm_vibecoding_standard/release/scripts"
+
+
+PUBLIC = "https://github.com/Pulecz/blik.git"
 
 
 class Refused(Exception):
@@ -85,7 +87,7 @@ def write_map(repo, source, words, host, out):
     return len(replaced), len(extra)
 
 
-def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
+def copy(repo, dest, work, lists, identity, host, release=RELEASE):
     """One run. Returns what to say; raises Refused with the copy as it was."""
     if git(repo, "status", "--porcelain", "--untracked-files=no"):
         raise Refused("this repo has changes that are not committed")
@@ -115,7 +117,7 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
         own = lists / "blik-drop.tsv"
         (run / "drop").write_text(drops + (own.read_text() if own.exists() else ""))
         last = work / "last"
-        after = ["--after", str(last)] if (last / "rules").exists() and not anew else []
+        after = ["--after", str(last)] if (last / "rules").exists() else []
         start = time.monotonic()
         done = subprocess.run(["sh", str(release / "scrub-history"), "--drop", str(run / "drop"), *after, str(src), str(out), str(run / "owners")],
                               capture_output=True, text=True, check=False,
@@ -128,7 +130,7 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
             raise Refused(f"scrub-history ended with {done.returncode}: {'; '.join(fails) or done.stderr.strip()[-300:]}")
         new = out / "repo.git"
         before = 0
-        if dest.exists() and not anew:
+        if dest.exists():
             before = int(git(dest, "rev-list", "--count", "HEAD"))
             grown = git(new, "merge-base", "--is-ancestor", git(dest, "rev-parse", "HEAD"), "main", check=False).returncode == 0
             tags = {t for t in git(dest, "show-ref", "--tags", check=False).stdout.splitlines()}
@@ -139,12 +141,10 @@ def copy(repo, dest, work, lists, identity, host, anew=False, release=RELEASE):
             git(dest, "fetch", "-q", str(new), "main", "--tags")
             git(dest, "merge", "-q", "--ff-only", "FETCH_HEAD")
         else:
-            if dest.exists():
-                dest.rename(work / f"old-{time.strftime('%Y%m%d-%H%M%S')}")
             subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(new), str(dest)], check=True)
             git(dest, "remote", "remove", "origin")
-            for key in ("user.name", "user.email"):
-                git(dest, "config", key, git(src, "config", key))
+        for key in ("user.name", "user.email"):
+            git(dest, "config", key, git(src, "config", key))
         for name in ("commit-map", "tag-map"):
             shutil.copy(out / name, work / name)
         # the next run writes only what is new after this one
@@ -209,8 +209,9 @@ def selftest():
         head = git(dest, "rev-parse", "HEAD")
         (lists / "labels.tsv").write_text("zorbel\tthe other project\t\nquiet\tloud\t\n")
         say("3 of the copy's 3 commits" in run() and git(dest, "rev-parse", "HEAD") == head, "a new name that old text holds is refused, the copy as it was")
-        say("3 commits, 3 new" in run(anew=True) and "loud line" in (dest / "a.md").read_text(), "--anew makes it again")
-        say(len(list(work.glob("old-*"))) == 1 and not list(work.glob("run-*")), "the old copy is kept, the run's own files are not")
+        dest.rename(t / "first")
+        say("3 commits, 3 new" in run() and "loud line" in (dest / "a.md").read_text(), "where there is no copy, a whole one is made")
+        say(not list(work.glob("run-*")), "the run's own files are not kept")
         (lists / "blik-drop.tsv").write_text("line\tb.md\t/home/user/x\n")
         say("matched nothing" in run(), "a drop row that matches nothing is refused")
         (lists / "blik-drop.tsv").unlink()
@@ -269,13 +270,16 @@ def main():
     args = sys.argv[1:]
     if args == ["--selftest"]:
         return selftest()
-    if args not in ([], ["--anew"]):
+    if args:
         print(__doc__)
         return 2
     repo = HERE.parent
+    dest = repo.parent / "blik_public"
     try:
-        print(copy(repo, repo.parent / "blik_public", repo / "bench/scratch/public", LISTS, repo.parent / "llm_vibecoding_standard_public",
-                   os.uname().nodename, anew=bool(args)))
+        # made from nothing it could get other ids than those that are out
+        if not dest.exists():
+            raise Refused(f"there is no {dest}, and the copy is public: clone {PUBLIC} there first, then run this again")
+        print(copy(repo, dest, repo / "bench/scratch/public", LISTS, repo.parent / "llm_vibecoding_standard_public", os.uname().nodename))
     except Refused as e:
         print(f"public-copy: REFUSED: {e}", file=sys.stderr)
         return 1

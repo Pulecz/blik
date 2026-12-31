@@ -168,10 +168,10 @@ code-map WORD="":
 demo *PARTS:
     python -I scripts/demo-shots.py {{PARTS}}
 
-# make or extend ../blik_public, the copy that goes public: this repo's history without private names, about 25 min in the background; --anew makes it again (D-450)
-public-copy *ARGS:
+# make or extend ../blik_public, the copy that goes public: this repo's history without private names, about a minute; it only grows, and it is public (D-450, D-527)
+public-copy:
     python -I scripts/public_copy.py --selftest | (! grep -v '^PASS')
-    python -I scripts/public_copy.py {{ARGS}}
+    python -I scripts/public_copy.py
 
 # compile blik for Windows on this PC, in a podman container, into target/windows/blik; the first run makes the image and the libraries, about 10 min (T-541, D-451, D-456)
 windows-build *ARGS:
