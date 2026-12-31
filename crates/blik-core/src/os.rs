@@ -329,6 +329,69 @@ pub(crate) fn open_regular(path: &Path) -> std::io::Result<(File, Metadata)> {
     Ok((file, meta))
 }
 
+/// [`open_file`] of the file that lies at `path` itself: a link there is an error ([`is_link`]). A look before would be too
+/// early, for the name can be given to a link until the file is opened.
+#[cfg(unix)]
+pub fn open_no_link(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut open = OpenOptions::new();
+    open.read(true);
+    let file = match open
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(path)
+    {
+        // as in `open_regular`
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && path.is_file() => {
+            open.custom_flags(libc::O_NOFOLLOW).open(path)?
+        }
+        other => other?,
+    };
+    match file.metadata()?.is_file() {
+        true => Ok(file),
+        false => Err(std::io::Error::other("not a regular file")),
+    }
+}
+
+/// [`open_file`] of the file that lies at `path` itself: a link there is an error ([`is_link`]). A file that a cloud keeps has
+/// such a mark as a link has, and only the usual way brings it here: then both have to be the same one.
+#[cfg(windows)]
+pub fn open_no_link(path: &Path) -> std::io::Result<File> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const REPARSE_POINT: u32 = 0x400;
+    let mut open = OpenOptions::new();
+    let itself = open
+        .read(true)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(path)?;
+    let meta = itself.metadata()?;
+    if meta.is_symlink() {
+        return Err(std::io::Error::other(LINK));
+    }
+    if meta.file_attributes() & REPARSE_POINT == 0 {
+        return match meta.is_file() {
+            true => Ok(itself),
+            false => Err(std::io::Error::other("not a regular file")),
+        };
+    }
+    let (file, seen) = open_regular(path)?;
+    match same_file(&meta, &seen) {
+        true => Ok(file),
+        false => Err(std::io::Error::other(LINK)),
+    }
+}
+
+#[cfg(windows)]
+const LINK: &str = "a link, and not followed";
+
+/// Whether [`open_no_link`] met a link.
+pub fn is_link(e: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    return e.raw_os_error() == Some(libc::ELOOP);
+    #[cfg(windows)]
+    return e.get_ref().is_some_and(|e| e.to_string() == LINK);
+}
+
 /// The whole of a regular file of at most `most` bytes ([`open_file`]).
 pub fn read_most(path: &Path, most: u64) -> std::io::Result<Vec<u8>> {
     let (file, meta) = open_regular(path)?;

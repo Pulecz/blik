@@ -1,7 +1,7 @@
 # 0601 - A name decides, and nobody looks inside
 
 - **Date:** 2026-12-31
-- **Commits:** this commit (programs), and the two after it (files; the Windows test and the list)
+- **Commits:** b220ecf0 (programs), this commit (files), and the two after it (the Windows test, the list)
 - **Tier:** 2
 - **Tasks:** T-640, T-641, T-642
 - **Decisions:** D-531, D-532

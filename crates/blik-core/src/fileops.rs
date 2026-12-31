@@ -54,6 +54,8 @@ pub struct TrashId {
 }
 
 impl TrashId {
+    // macOS says where a file went by itself
+    #[cfg(any(test, not(target_os = "macos")))]
     pub(crate) fn of(at: PathBuf) -> Option<TrashId> {
         let mark = mark_of(&at)?;
         Some(TrashId { at, mark })
@@ -583,6 +585,15 @@ enum NoClobber {
 /// success. If the copy fails part-way (ENOSPC, EIO, a network drop) the partial `dest` is removed -
 /// safe now, because this call created it - so a truncated image never lingers under a plausible name.
 fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
+    copy_opened(from, crate::os::open_file(from), dest)
+}
+
+/// The rest of [`copy_new`], once `from` was opened.
+fn copy_opened(
+    from: &Path,
+    src: std::io::Result<std::fs::File>,
+    dest: &Path,
+) -> Result<(), NoClobber> {
     let fail = |e: std::io::Error| {
         NoClobber::Failed(format!(
             "copy {} -> {}: {e}",
@@ -590,7 +601,7 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
             dest.display()
         ))
     };
-    let mut src = crate::os::open_file(from).map_err(fail)?;
+    let mut src = src.map_err(fail)?;
     // its user's alone until it has the source's rights
     let mut open = std::fs::OpenOptions::new();
     let mut dst = match crate::os::private(open.write(true).create_new(true)).open(dest) {
@@ -617,17 +628,15 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
 /// into a full file and lose the link). A failed copy leaves nothing at `dest`; a failed source removal
 /// KEEPS `dest` (a duplicate is recoverable, a deletion is not) and reports the error.
 fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
-    let is_link = from
-        .symlink_metadata()
-        .map(|m| m.file_type().is_symlink())
-        .unwrap_or(false);
-    if is_link {
+    // opened first and asked then: a look at the name before could see another one than the copy
+    let src = crate::os::open_no_link(from);
+    if src.as_ref().is_err_and(crate::os::is_link) {
         return Err(NoClobber::Failed(format!(
             "move {}: a symlink cannot be moved across filesystems",
             from.display()
         )));
     }
-    copy_new(from, dest)?;
+    copy_opened(from, src, dest)?;
     if let Ok(meta) = std::fs::metadata(from) {
         let mtime = filetime::FileTime::from_last_modification_time(&meta);
         #[expect(
@@ -677,7 +686,7 @@ pub fn move_into(
     into_dir(from, companions, dir, move_noclobber)
 }
 
-/// Copy `from` into directory `dir`, returning what [`move_into`] does (the companions by [`copy_noclobber`]). Renames on
+/// Copy `from` into directory `dir`, returning what [`move_into`] does (the companions by [`copy_companion`]). Renames on
 /// name collision; a failed copy leaves no partial file. Unlike [`move_into`] the source is LEFT in place - cull "copy" tags
 /// an image into a bin without removing it from the inbox. Undo of a copy is deleting the made copy (see
 /// [`permanent_delete`]).
@@ -689,9 +698,14 @@ pub fn copy_into(
     into_dir(from, companions, dir, copy_new)
 }
 
-/// Copy `from` to the exact path `to`, never over anything.
-pub fn copy_noclobber(from: &Path, to: &Path) -> Result<(), String> {
-    said(copy_new(from, to), to)
+/// Copy the companion `from` to the exact path `to`, never over anything. A link is left out, and that is `false`: what it leads
+/// to is nothing of its folder (D-529).
+pub fn copy_companion(from: &Path, to: &Path) -> Result<bool, String> {
+    let src = crate::os::open_no_link(from);
+    if src.as_ref().is_err_and(crate::os::is_link) {
+        return Ok(false);
+    }
+    said(copy_opened(from, src, to), to).map(|()| true)
 }
 
 /// [`copy_new`] under the first free name in `dir`, retried when a racing file takes it.
@@ -1301,6 +1315,40 @@ mod tests {
         assert!(f.symlink_metadata().unwrap().file_type().is_symlink());
         std::fs::remove_dir_all(&src).unwrap();
         std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    /// auditer 1669994a (T-642): the name of a companion can become a link after it was looked at, so the open file decides.
+    #[cfg(unix)]
+    #[test]
+    fn a_companion_that_is_a_link_is_never_copied() {
+        let d = crate::testutil::Scratch::new("fileops", "companion");
+        std::fs::write(d.join("private"), b"private").unwrap();
+        std::fs::write(d.join("own.xmp"), b"stars").unwrap();
+        for (to, link) in [
+            ("private", "a.xmp"),
+            ("nothing", "b.xmp"),
+            ("c.xmp", "c.xmp"),
+        ] {
+            std::os::unix::fs::symlink(d.join(to), d.join(link)).unwrap();
+            let made = d.join("made.xmp");
+            assert_eq!(copy_companion(&d.join(link), &made), Ok(false), "{link}");
+            assert!(!occupied(&made), "{link}");
+        }
+        let made = d.join("made.xmp");
+        assert_eq!(copy_companion(&d.join("own.xmp"), &made), Ok(true));
+        assert_eq!(std::fs::read(&made).unwrap(), b"stars");
+        assert!(
+            copy_companion(&d.join("own.xmp"), &made).is_err(),
+            "never over a file"
+        );
+        crate::testutil::fifo(&d.join("pipe.xmp"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (pipe, to) = (d.join("pipe.xmp"), d.join("pipe"));
+        std::thread::spawn(move || tx.send(copy_companion(&pipe, &to)));
+        let said = rx
+            .recv_timeout(crate::testutil::PATIENCE)
+            .expect("a pipe is not waited for");
+        assert!(said.is_err_and(|e| e.contains("not a regular file")));
     }
 
     #[cfg(unix)]

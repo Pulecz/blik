@@ -670,12 +670,17 @@ fn run_copy(mut planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn
                 made.push(m);
                 let copies = with_companions(
                     plan.companions.iter().zip(rest),
-                    |(c, to)| fileops::copy_noclobber(c, &to).and_then(|()| stamped(to)),
+                    |(c, to)| match fileops::copy_companion(c, &to)? {
+                        true => stamped(to).map(Some),
+                        false => Ok(None),
+                    },
                     &mut tally.errors,
                     &mut tally.first_error,
                 );
-                tally.companions += copies.len();
-                made.extend(copies);
+                tally.left_links += copies.iter().filter(|c| c.is_none()).count();
+                let before = made.len();
+                made.extend(copies.into_iter().flatten());
+                tally.companions += made.len() - before;
             }
             Err(e) => tally.fail(e),
         }
