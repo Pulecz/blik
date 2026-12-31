@@ -12,10 +12,10 @@ waits for auditer.** The session pushes each update of the copy itself, in this 
 the copy, the read-through row in `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in
 the copy `git push origin main && git push github main`, then `~/.cache/blik/run-0.8.7/after-push.sh look`. What is left, in
 this order:
-1. **The standard's kit with auditer's stamp:** none up to 2.43.4 has one; 2.43.5 is with auditer (2026-12-31). It comes as
-   `standard_handoff.md` and is one commit here; then `python -I scripts/public_copy.py`.
-2. **One line to auditer,** in its handoff file, with two commits: the one with the kit, and the last one of 0.8.7. It then asks
-   the owner for the go (45 calls, 11.0M new tokens).
+1. **auditer reads blik now,** without waiting for the kit (the owner, 2026-12-31; the letter of that day lies there):
+   6b3614f6 to the head of `../blik_public`, 45 calls, about 11.0M new tokens, on the owner's go in its chat.
+2. **The standard's kit with auditer's stamp** (2.43.6 is with auditer) comes as `standard_handoff.md` and goes in with the
+   repairs: one commit here, then the copy.
 3. **What auditer finds** is repaired, and a repair in the code means one more round: `~/.cache/blik/run-0.8.7/`.
 4. **The release day:** docs/public-release.md, "The release". The README gets its table of packages
    back in the last commit before auditer's last look.
