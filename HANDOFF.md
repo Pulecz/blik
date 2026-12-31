@@ -4,11 +4,11 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2026-12-31; delete this section when it is done)
-0.8.9 is what goes out: 0.8.8 and the five rows that auditer left open after its look at it (T-642, D-531, D-532, journal
-   0601). Where it was tried: docs/HISTORY.md. The names in it are the ones people know (D-526); the owner read the 161 that
-   no program has and changed none. **The source is public since 2026-12-31, `main` alone and without a tag (D-527):
-   https://github.com/Pulecz/blik. The release waits for auditer: the owner chose "stamp first, then the tag" on 2026-12-31.**
-   What is left, in this order:
+What goes out is 0.8.9: 0.8.8 and the five rows that auditer left open after its look at it (T-642, D-531, D-532, journal
+0601). Where it was tried: docs/HISTORY.md. The names in it are the ones people know (D-526); the owner read the 161 that no
+program has and changed none.
+**The source is public since 2026-12-31, `main` alone and without a tag (D-527): https://github.com/Pulecz/blik. The release
+waits for auditer: the owner chose "stamp first, then the tag" on 2026-12-31.** What is left, in this order:
 1. **auditer looks once more** at what changed since e7a771b3 of the copy, on the owner's go in its chat; it says the price
    first. The letter with a commit for each of its rows lies there.
 2. **What it still finds** is repaired, a LOW too: for blik's own code auditer gives no stamp with an open row.

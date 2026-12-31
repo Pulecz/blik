@@ -40,6 +40,21 @@ function PutBack {
 }
 # a program of this run, by its number and the moment it began: the number alone may be another program's by then
 function Mine($process) { Add-Content "$Folder\mine.txt" "$($process.Id) $($process.StartTime.Ticks)" }
+# when its last window goes, Edge starts itself again without one, and that one keeps its files in this folder and stays: from
+# 2026-12-29 to 31 each run left one behind. It is known by a helper of its own whose line names the folder
+function EdgeEnds {
+    $end = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $end) {
+        $help = @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains("$Folder\") })
+        if (-not $help) { return }
+        foreach ($h in $help) {
+            foreach ($id in $h.ParentProcessId, $h.ProcessId) {
+                Get-Process -Id $id -ErrorAction SilentlyContinue | Where-Object Name -eq "msedge" | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; $_.WaitForExit(10000) | Out-Null }
+            }
+        }
+    }
+    throw "an Edge of this run does not end"
+}
 if ($Back) {
     trap {
         Set-Content "$Folder\back.part" "not put back: $($_.Exception.Message)" -Encoding UTF8
@@ -51,6 +66,7 @@ if ($Back) {
     }
     # blik starts itself anew for some of its work
     Get-Process blik -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$Folder\blik\blik.exe" } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
+    EdgeEnds
     PutBack
     # written beside and renamed, so the reader never sees half a file
     Set-Content "$Folder\back.part" "put back" -Encoding UTF8
@@ -251,7 +267,9 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             "asked" { Until "the question $rest" { [Desk]::Front() -eq $blik.Id -and [Desk]::Title([Desk]::GetForegroundWindow()) -like $rest } }
             "box" { Until "a small window with $rest" { [Desk]::Text($blik.MainWindowHandle).Contains($rest) } }
             "browse" {
-                # a browser as the PC has it, with a new profile that goes away with the folder
+                # a browser as the PC has it, with a new profile that goes away with the folder and that starts nothing for later
+                New-Item -ItemType Directory -Force "$Folder\edge" | Out-Null
+                Set-Content "$Folder\edge\Local State" '{"background_mode":{"enabled":false},"startup_boost":{"enabled":false}}' -Encoding ASCII
                 $web = Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" "--user-data-dir=$Folder\edge --no-first-run --no-default-browser-check --disable-sync --disable-background-networking `"file:///$($rest.Replace('\', '/'))`"" -PassThru
                 Mine $web
                 Until "the page in the browser" { $web.Refresh(); $web.MainWindowTitle.StartsWith("links") -and [Desk]::Seen($web.MainWindowHandle) } 40

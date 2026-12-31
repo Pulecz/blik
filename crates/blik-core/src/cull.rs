@@ -1651,11 +1651,11 @@ mod tests {
     /// that other picture. A name that is not UTF-8 is a name too.
     #[test]
     fn a_name_that_is_taken_there_renames_the_picture_and_its_companions_alike() {
-        let mut stems = vec![OsString::from("IMG_1")];
-        #[cfg(target_os = "linux")]
-        stems.push(std::os::unix::ffi::OsStringExt::from_vec(
-            b"IMG\xff".to_vec(),
-        ));
+        let stems = [
+            OsString::from("IMG_1"),
+            #[cfg(target_os = "linux")]
+            std::os::unix::ffi::OsStringExt::from_vec(b"IMG\xff".to_vec()),
+        ];
         let rests = [".JPG", ".CR2", ".xmp", ".JPG.xmp"];
         for (stem, copy, there) in stems
             .iter()

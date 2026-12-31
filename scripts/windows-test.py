@@ -33,7 +33,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KIT, EXARCH = ROOT.parent / "bench_kit", ROOT.parent / "exarch"
 HOST, NAME = "winpc", "blik-windows-test"
-THERE = rf"C:\exarch\work\{NAME}"
+# a name of its own: in the folder blik-windows-test an Edge that a run of 2026-12-29 left behind keeps its files
+THERE = r"C:\exarch\work\blik-test"
 # the same folder as another computer would have it
 SHARE = THERE.replace("C:", r"\\localhost\C$")
 FOLDER = ROOT / "target/windows/blik"
@@ -745,7 +746,9 @@ def session(folder, steps, fill, shots=None):
         if before is not None and account() != before:
             said.append("FAIL the account is not as it was: the bin or who answers blik:// links")
             print(said[-1], file=sys.stderr)
-        there(clean)
+        if there(clean).returncode:
+            said.append(f"FAIL {THERE} does not go away: a program of the test still runs there")
+            print(said[-1], file=sys.stderr)
         there(emptied)
         fleet("release", HOST, NAME)
     return said
