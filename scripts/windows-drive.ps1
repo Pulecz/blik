@@ -6,10 +6,56 @@
 #   key, type, click, pick, over, hold, letgo, mouse   act; "said" looks at all blik said since its start, "then" at what it
 #   said since the last of these. click, pick, over and hold take WHERE or WHERE|WORDS: the place blik gave WORDS in its line
 #   "blik: WHERE ..."; pick and over want a line said since the last act, click and hold take an older one too.
-param([string]$Folder)
+# What a part changes in the account (the bin, who answers blik:// links) is written down before it is changed, and put back by the
+# next part, at the end, and when the run breaks off. `windows-drive.ps1 FOLDER -Back` does that for a run that was ended from
+# outside: it ends the driver and what it started first.
+param([string]$Folder, [switch]$Back)
 $ErrorActionPreference = "Stop"
+$kept = "$Folder\before.txt"; $user = [Microsoft.Win32.Registry]::CurrentUser
+# the values NAMES of the key PATH as they are now; "*" where there is no such key
+function Keep($path, $names) {
+    if ((Test-Path $kept) -and @(Get-Content $kept -Encoding UTF8 | Where-Object { $_.StartsWith("$path`t") })) { return }
+    $key = $user.OpenSubKey($path)
+    if (-not $key) { Add-Content $kept "$path`t*" -Encoding UTF8; return }
+    foreach ($n in $names) {
+        $old = $key.GetValue($n, $null, "DoNotExpandEnvironmentNames")
+        $kind = if ($null -ne $old) { $key.GetValueKind($n) } else { "" }
+        Add-Content $kept "$path`t$n`t$kind`t$old" -Encoding UTF8
+    }
+    $key.Dispose()
+}
+function PutBack {
+    if (-not (Test-Path $kept)) { return }
+    foreach ($line in @(Get-Content $kept -Encoding UTF8)) {
+        $path, $name, $kind, $old = $line -split "`t", 4
+        if ($name -eq "*") { $user.DeleteSubKeyTree($path, $false); continue }
+        $key = $user.CreateSubKey($path)
+        if (-not $kind) { $key.DeleteValue($name, $false) }
+        elseif ($kind -eq "DWord") { $key.SetValue($name, [int]$old, "DWord") }
+        else { $key.SetValue($name, [string]$old, $kind) }
+        $key.Dispose()
+    }
+    Move-Item -Force $kept "$Folder\put-back.txt"
+}
+# a program of this run, by its number and the moment it began: the number alone may be another program's by then
+function Mine($process) { Add-Content "$Folder\mine.txt" "$($process.Id) $($process.StartTime.Ticks)" }
+if ($Back) {
+    foreach ($line in @(Get-Content "$Folder\mine.txt" -ErrorAction SilentlyContinue)) {
+        $id, $ticks = $line -split " "
+        Get-Process -Id $id -ErrorAction SilentlyContinue | Where-Object { $_.StartTime.Ticks -eq [long]$ticks } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
+    }
+    # blik starts itself anew for some of its work
+    Get-Process blik -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$Folder\blik\blik.exe" } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
+    PutBack
+    exit 0
+}
 # what goes wrong outside a step ends the run, and the reader hears it
-trap { Set-Content "$Folder\log.txt" "FAIL the driver, line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Encoding UTF8; exit 1 }
+trap {
+    $why = "FAIL the driver, line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+    try { PutBack } catch { $why += "; not put back: $($_.Exception.Message)" }
+    Set-Content "$Folder\log.txt" $why -Encoding UTF8; exit 1
+}
+Mine (Get-Process -Id $PID)
 $env:APPDATA = "$Folder\roaming"; $env:LOCALAPPDATA = "$Folder\local"
 New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
 $lines = New-Object Collections.Generic.List[string]
@@ -142,19 +188,19 @@ function Shot($name) {
     $bits.Save("$Folder\$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
     $pen.Dispose(); $bits.Dispose()
 }
-# the bin as large as it was before "small"
-function BinBack { if ($binsize) { Set-ItemProperty $binkey MaxCapacity $binsize; Set-ItemProperty $binkey NukeOnDelete 0; $script:binsize = $null } }
 # a file that is being written anew is not there for a moment
 function Sum($file) { try { (Get-FileHash -InputStream (Bytes $file)).Hash } catch { $null } }
 
 foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
     $verb, $rest = $line -split " ", 2
     if ($failed -and $verb -ne "fresh") { continue }
+    # the test of the test breaks the run off here (windows-test.py --cut): not a step that fails, the driver itself
+    if ($verb -eq "throw") { throw "on purpose" }
     try {
         switch ($verb) {
             "fresh" {
                 if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
-                BinBack
+                PutBack
                 $part = $rest; $failed = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
                 # what the part before left in blik's own folders stays beside, for a look
                 foreach ($d in $env:APPDATA, $env:LOCALAPPDATA) {
@@ -165,9 +211,12 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                     $old = "$Folder\$($d.Name)"; if (Test-Path $old) { Move-Item $old "$Folder\before-$rest" }
                     Copy-Item -Recurse $d.FullName $Folder
                 }
+                if ($part -eq "links") { Keep "Software\Classes\blik" "", "URL Protocol"; Keep "Software\Classes\blik\shell\open\command" "" }
             }
+            "stall" { Set-Content "$Folder\stalled" ""; Start-Sleep 3600 }
             "start" {
                 $blik = Start-Process "$Folder\blik\blik.exe" $rest -PassThru -RedirectStandardOutput "$Folder\out.txt" -RedirectStandardError "$Folder\err.txt"
+                Mine $blik
                 # by its title: winit has a window of its own before it, which must not be the one that "quit" closes
                 Until "a window" { $blik.Refresh(); $blik.MainWindowTitle.StartsWith("blik") -and [Desk]::Seen($blik.MainWindowHandle) } 30
             }
@@ -177,6 +226,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 [Desk]::Look(300, 600); $desktop = [Desk]::Now
                 if (($desktop -band 0x808080) -eq 0x808080) { throw "the desktop itself is light at the spot" }
                 $blik = Start-Process "$Folder\blik\blik.exe" $rest -PassThru -RedirectStandardOutput "$Folder\out.txt" -RedirectStandardError "$Folder\err.txt"
+                Mine $blik
                 Until "the first picture" { [Desk]::Now -ne $desktop -and (Said).Contains("shown index=") } 30
                 [Desk]::LookAway()
                 $lines.Add("looked $([Desk]::Looks) times, white $([Desk]::White) times; ms:colour$([Desk]::Colours)")
@@ -195,6 +245,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             "browse" {
                 # a browser as the PC has it, with a new profile that goes away with the folder
                 $web = Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" "--user-data-dir=$Folder\edge --no-first-run --no-default-browser-check --disable-sync --disable-background-networking `"file:///$($rest.Replace('\', '/'))`"" -PassThru
+                Mine $web
                 Until "the page in the browser" { $web.Refresh(); $web.MainWindowTitle.StartsWith("links") -and [Desk]::Seen($web.MainWindowHandle) } 40
             }
             "visit" {
@@ -260,10 +311,12 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
                 # this account's bin holds N MB from now on, or is switched off ("none"), until the next part or the end. More than
                 # is in it already: Windows throws out the oldest to make room, and others test on this PC too
                 $id = (Get-Volume -DriveLetter C).UniqueId -replace "^.*(\{.*\}).*$", '$1'
-                $script:binkey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$id"
-                if (-not $binsize) { $script:binsize = (Get-ItemProperty $binkey).MaxCapacity }
-                if (-not $binsize) { throw "no size of the bin under $binkey" }
-                if ($rest -eq "none") { Set-ItemProperty $binkey NukeOnDelete 1 } else { Set-ItemProperty $binkey MaxCapacity ([int]$rest) }
+                $path = "Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$id"
+                Keep $path "MaxCapacity", "NukeOnDelete"
+                $key = $user.OpenSubKey($path, $true)
+                if (-not $key -or -not $key.GetValue("MaxCapacity")) { throw "no size of the bin under $path" }
+                if ($rest -eq "none") { $key.SetValue("NukeOnDelete", 1, "DWord") } else { $key.SetValue("MaxCapacity", [int]$rest, "DWord"); $key.SetValue("NukeOnDelete", 0, "DWord") }
+                $key.Dispose()
             }
             "bin" {
                 # how many things the Recycle Bin shows: "bin count" keeps the number, "bin same" and "bin more" compare
@@ -387,11 +440,10 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             if (-not $web.HasExited) { Stop-Process -Id $web.Id; $web.WaitForExit(10000) | Out-Null }
             $web = $null
         }
-        # what `link on` wrote is the account's, not the folder's
-        if ($part -eq "links") { Start-Process "$Folder\blik\blik.exe" "link off" -Wait }
+        PutBack
     }
 }
-BinBack
+PutBack
 if ($clock) { $lines.Add("part $part $([int]$clock.ElapsedMilliseconds) ms$(if ($failed) { ' FAIL' })") }
 $lines.Add("DONE $rc")
 # written beside and renamed, so the reader never sees half a file

@@ -394,7 +394,8 @@ that commit, pointing to the new place.
 - `just windows-zip` - blik for Windows with its libraries and licences as one zip, made in a container, about a
   minute (10 the first time; `just windows-build` is the folder alone); `just windows-test` - what
   people use, by keys and mouse, from that zip on the Windows PC, 2.5 min at most (T-541, T-547, T-548, T-616); its parts
-  one by one with `--part`, and `--break PART` must fail. Both for a change to paths, file
+  one by one with `--part`, and `--break PART` must fail. What it changes in that PC's account it puts back, also when it
+  breaks off (`--cut bin`, `--cut links`), and each run compares before and after (T-639). Both for a change to paths, file
   operations, videos, the window or os.rs, and at the public release, not at others (D-458).
 - `just rpm TAG`, `just deb TAG`, `just nix-check TAG` - the packages for Fedora, openSUSE, Debian and Nix, built from a
   tag in containers and tried in fresh ones (DESIGN 51). ONLY at the public release (D-458, the owner): every other release

@@ -6,10 +6,12 @@ blank and other letters; the icon; the commands without a window; a link in a we
 processor; and blik without its lib folder. What is checked is on the PC's disk, on its screen, in the window's title and in
 blik's own --verbose lines. The PC is booked for the run and released after it; blik's folder there goes away again.
 
-  python -I scripts/windows-test.py [--folder DIR] [--part A,B] [--shots DIR] [--break A,B]      (or: just windows-test)
+  python -I scripts/windows-test.py [--folder DIR] [--part A,B] [--shots DIR] [--break A,B] [--cut A]      (or: just windows-test)
 
 --folder tests a folder as it is, target/windows/blik of `just windows-build` for one, instead of the zip.
 --break puts one step of each of these parts wrong (BREAKS) and runs them alone: each must then FAIL (the test of this test).
+--cut breaks the run off in the middle of a part (CUTS), after it changed the account: all must be as it was before.
+Every run compares what the parts change in the account before and after it.
 Exit 0: all passed. 1: a check failed. 2: the PC could not be used.
 """
 import argparse
@@ -596,6 +598,9 @@ BREAKS = {
     "nolib": ("rename {THERE}\\blik\\lib {THERE}\\blik\\away", "copy {THERE}\\pics\\p1.png {THERE}\\blik\\away"),
 }
 
+# what --cut PART does after which step: the driver stands still and is ended from here, or it fails outside of a step
+CUTS = {"bin": ("small 60", "stall"), "links": ("run 0 link on", "throw")}
+
 
 def png(path, rgb, w=640, h=400):
     """A plain picture of one colour, without a library."""
@@ -673,14 +678,32 @@ def session(folder, steps, fill, shots=None):
     def there(command):
         return call(["bin/exarch", "run", HOST, "--", command], EXARCH, env, 300)
 
+    def account():
+        """What the parts change in the account, as one text to compare: how large the bin is and whether it is on, and who
+        answers blik:// links. None when the PC does not say."""
+        got = there("$id = (Get-Volume -DriveLetter C).UniqueId -replace '^.*(\\{.*\\}).*$', '$1'; "
+                    "foreach ($p in @(('Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' + $id), 'MaxCapacity', 'NukeOnDelete'), "
+                    "@('Software\\Classes\\blik', '', 'URL Protocol'), @('Software\\Classes\\blik\\shell\\open\\command', '')) { "
+                    "$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($p[0]); "
+                    "if ($k) { foreach ($n in $p[1..9]) { '[' + $k.GetValue($n) + ']' } } else { 'no key' } }")
+        return got.stdout.split() if got.returncode == 0 and got.stdout.strip() else None
+
+    # of a run that was ended from outside, this one or an earlier one: its programs end, and what it changed is put back
+    back = (rf"if (Test-Path {THERE}\windows-drive.ps1) {{ powershell.exe -NoProfile -ExecutionPolicy Bypass "
+            rf"-File {THERE}\windows-drive.ps1 {THERE} -Back }}")
     clean = f"if (Test-Path {THERE}) {{ Remove-Item -Recurse -Force {THERE} }}"
     # what the test left in the bin, by the notes there; the rest of the bin is not ours
     emptied = (rf"$bin = 'C:\$Recycle.Bin\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
                rf"foreach ($note in Get-ChildItem -Force -LiteralPath $bin -Filter '$I*') {{ $b = [IO.File]::ReadAllBytes($note.FullName); "
                rf"if ($b[0] -eq 2 -and [Text.Encoding]::Unicode.GetString($b, 28, $b.Length - 28).StartsWith('{THERE}\')) "
                rf"{{ Remove-Item -Force -LiteralPath $note.FullName, ($bin + '\$R' + $note.Name.Substring(2)) }} }}")
+    said, before = [], None
     try:
+        there(back)
         there(clean)
+        before = account()
+        if before is None:
+            refuse(f"{HOST} does not say how its account is")
         pushed = call(["bin/exarch", "push", HOST, str(send), THERE], EXARCH, env)
         if pushed.returncode:
             refuse(f"the files did not go over: {(pushed.stdout + pushed.stderr).strip()}")
@@ -688,19 +711,26 @@ def session(folder, steps, fill, shots=None):
         run = there(f"$wrong = $null; [Management.Automation.Language.Parser]::ParseFile('{THERE}\\windows-drive.ps1', [ref]$null, [ref]$wrong) | Out-Null; "
                     f"if ($wrong) {{ $wrong | ForEach-Object {{ \"FAIL the driver, line $($_.Extent.StartLineNumber): $($_.Message)\" }}; exit 1 }}; "
                     f"C:\\exarch\\bin\\open.ps1 powershell.exe \"{drive}\" {THERE}; $end = (Get-Date).AddSeconds(240); "
-                    f"while (-not (Test-Path {THERE}\\log.txt) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; "
+                    f"while (-not (Test-Path {THERE}\\log.txt, {THERE}\\stalled).Contains($true) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; "
                     f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
                     f"{{ \"blik said:\"; Get-Content {THERE}\\out.txt, {THERE}\\err.txt | Select-Object -Last 15 }}")
-        pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + (["asks", "marked"] if "\nvisit " in steps else []) + re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M)
+        pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + (["asks", "marked"] if "\nvisit " in steps else []) + [n for n in re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M) if n in PARTS]
         for name in [*(f"{n}.jpg" for n in pictures_of), *(f"fail-{n}.jpg" for n in pictures_of), "out.txt", "mpv.log"] if shots else ():
             got = there(f"[Convert]::ToBase64String([IO.File]::ReadAllBytes('{THERE}\\{name}'))")
             if got.returncode == 0:
                 (shots / name).write_bytes(base64.b64decode(got.stdout))
+        changed = "\nstall" in steps and account() != before
+        said = [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
+        said += ["stalled in the middle"] if changed else []
     finally:
+        there(back)
+        if before is not None and account() != before:
+            said.append("FAIL the account is not as it was: the bin or who answers blik:// links")
+            print(said[-1], file=sys.stderr)
         there(clean)
         there(emptied)
         fleet("release", HOST, NAME)
-    return [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
+    return said
 
 
 def dated(jpeg, turn=1):
@@ -726,7 +756,7 @@ def pictures(d):
     (d / "menus.toml").write_text('[ui]\nchrome = "menus"\n')
     there = THERE.replace("\\", "/")
     (d / "edit.toml").write_text(f'[ui]\nchrome = "minimal"\n[targets]\n1 = "{there}/kept"\n[open_with]\n'
-                                 f'copy = ["cmd.exe", "/c", "copy", "{{path}}", \'{THERE}\\kept\\handed.jpg\']\n')
+                                 f'copy = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{there}/kept/hand.ps1", "{{path}}"]\n')
     media(d)
     for name in ("mix", "edit", "cli", SUMMER, "kept"):
         (d / name).mkdir()
@@ -737,6 +767,8 @@ def pictures(d):
     plain = (d / "more/d.jpg").read_bytes()
     for name, turn in (("edit/c1.jpg", 1), ("edit/c2.jpg", 1), ("cli/c1.jpg", 1), ("cli/turned.jpg", 6)):
         (d / name).write_bytes(dated(plain, turn))
+    # a program for "open with"
+    (d / "kept/hand.ps1").write_text(f"Copy-Item -LiteralPath $args[0] {THERE}\\kept\\handed.jpg\n")
     # a kind of picture that no program of Windows takes
     (d / "kept/kind.svgz").write_bytes(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><path fill="#a02828" d="M0 0h64v40H0z"/></svg>'))
     (d / "cli/wrong.png").write_bytes(plain)
@@ -753,8 +785,8 @@ def pictures(d):
         (d / SUMMER / f"{CAT} {n}.png").write_bytes((d / f"pics/p{n}.png").read_bytes())
 
 
-def parts_of(names, broken=False):
-    """The steps of the parts `names`, in PARTS' order; `broken`: one step of each put wrong."""
+def parts_of(names, broken=False, cut=False):
+    """The steps of the parts `names`, in PARTS' order; `broken`: one step of each put wrong; `cut`: the run breaks off there."""
     out = {}
     for name in (n for n in PARTS if n in names):
         text = PARTS[name]
@@ -762,6 +794,10 @@ def parts_of(names, broken=False):
             old, new = (x.replace("{THERE}", THERE) for x in BREAKS[name])
             assert old in text, f"BREAKS[{name}]: no such step"
             text = text.replace(old, new, 1)
+        if cut:
+            step, how = CUTS[name]
+            assert f"\n{step}\n" in text, f"CUTS[{name}]: no such step"
+            text = text.replace(f"\n{step}\n", f"\n{step}\n{how}\n", 1)
         slots = {"@SLOT@": f"{THERE}/kept", "@ELSEWHERE@": f"{THERE}/elsewhere"}
         for k, v in {**{k: v.replace("\\", "/") for k, v in slots.items()}, "@SUMMER@": SUMMER, "@CAT@": CAT}.items():
             text = text.replace(k, v)
@@ -774,25 +810,32 @@ def main():
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--part", default="", help=f"these alone, by commas: {', '.join(PARTS)}")
     ap.add_argument("--break", dest="broken", default="", help="these alone, one step of each put wrong; each must FAIL")
+    ap.add_argument("--cut", choices=CUTS, help="this part alone, broken off in the middle; the account must be as before")
     ap.add_argument("--shots", type=Path, help="write the pictures of the `shot` steps and what blik said last into this folder")
     a = ap.parse_args()
     folder = a.folder or unpacked()
     if not (folder / "blik.exe").is_file():
         refuse(f"no blik.exe in {folder}")
     began = time.monotonic()
-    names = [n for n in (a.broken or a.part).split(",") if n] or list(PARTS)
+    names = [n for n in (a.cut or a.broken or a.part).split(",") if n] or list(PARTS)
     if unknown := [n for n in names if n not in PARTS]:
         refuse(f"no part {', '.join(unknown)}; the parts: {', '.join(PARTS)}")
-    lines = session(folder, parts_of(names, bool(a.broken)), pictures, a.shots)
+    lines = session(folder, parts_of(names, bool(a.broken), bool(a.cut)), pictures, a.shots)
     good = [ln for ln in lines if ln.startswith("ok ")]
     print("\n".join(ln for ln in lines if ln.startswith(("part ", "looked"))))
+    if a.cut:
+        off = "stalled in the middle" if CUTS[a.cut][1] == "stall" else "on purpose"
+        good = any(off in ln for ln in lines) and not any("not put back" in ln or "the account is" in ln for ln in lines)
+        print("\n".join(ln for ln in lines if not ln.startswith("ok ")))
+        print(f"{'PASS' if good else 'FAIL'} windows-test: broken off in {a.cut}, and the account is as it was")
+        return 0 if good else 1
     if a.broken:
         print("\n".join(ln for ln in lines if ln.startswith("FAIL")))
         blind = [n for n in names if not any(re.match(rf"part {n} .*FAIL$", ln) for ln in lines)]
         print(f"FAIL windows-test: a wrong step goes unseen in {', '.join(blind)}" if blind else
               f"PASS windows-test: {len(names)} parts, each fails with a step put wrong")
         return 1 if blind else 0
-    if "DONE 0" in lines:
+    if "DONE 0" in lines and not any(ln.startswith("FAIL") for ln in lines):
         print(f"PASS windows-test: {len(good)} steps, {len(names)} parts, in {time.monotonic() - began:.0f} s")
         return 0
     print("\n".join(ln for ln in lines if ln not in good and not ln.startswith(("part ", "looked"))))

@@ -48,8 +48,8 @@ distro() {
             deps=
             install='dnf -y -q install' ;;
         tumbleweed)
-            # blik: by name, not by digest (T-628): the registry deletes its images after some weeks, and what is installed
-            # into it below comes from the newest repository anyway; image.log says which one it was
+            # blik: by name, not by digest (T-628): the registry deletes its images after some weeks. fixed_base asks once which
+            # one the name means now, and all that follows takes that one (T-639)
             base=registry.opensuse.org/opensuse/tumbleweed:latest
             tools='zypper --non-interactive install --no-recommends rpm-build cargo rust cargo-packaging rpmlint tar xz gzip && zypper clean --all'
             # shellcheck disable=SC2016
@@ -60,6 +60,17 @@ distro() {
 }
 
 die() { echo "build.sh: $*" >&2; exit 1; }
+# A base image that is known by a name only becomes the one the name means now, by its digest: the build and the trial run in the
+# same one, whatever the name means an hour later. base.txt in the output folder says which.
+fixed_base() { # OUTDIR
+    case $base in *@sha256:*) ;; *)
+        podman pull -q "$base" > /dev/null || die "no image $base"
+        digest=$(podman image inspect --format '{{.Digest}}' "$base")
+        printf '%s\n' "$digest" | grep -qxE 'sha256:[0-9a-f]{64}' || die "$base: podman names no digest"
+        base=${base%:*}@$digest ;;
+    esac
+    echo "$base" > "$1/base.txt"
+}
 now() { date +%s; }
 
 # The License: of a binary that links crates (Fedora Rust.adoc "License tags", skill_rpm
@@ -340,6 +351,7 @@ for d in $DISTROS; do
     rm -rf "$out"
     mkdir -p "$out"
     t0=$(now)
+    fixed_base "$out"
 
     # Image (network on). Fedora: the tools image, mock installs the BuildRequires later.
     # Tumbleweed: build tools plus the spec's BuildRequires.
@@ -352,7 +364,6 @@ for d in $DISTROS; do
             "$base" "$tools" "$SPEC_NAME" "$SPEC_NAME" "$SPEC_NAME" "$deps" > "$WORK/Containerfile.$d"
         build_image "$image" "$out/image.log" -f "$WORK/Containerfile.$d" "$WORK/spec" \
             || die "$d: image build failed, $out/image.log"
-        podman image inspect --format "$base was {{.Digest}}" "$base" >> "$out/image.log"
     fi
 
     # Vendor step: once, in the first image, or in every image with --check-vendor.

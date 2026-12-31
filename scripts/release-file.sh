@@ -2,7 +2,8 @@
 # One file of a release as people download it (T-560, D-459): scripts/release-file.sh KIND TAG
 #   KIND   debian-13 | debian-testing | fedora | opensuse | windows
 # Runs that system's own recipe on the tag, which ends with a trial in a fresh container, then leaves the package under a name
-# that says what it is for, with its .sha256, in target/release-files. GitHub runs this on a release's tag
+# that says what it is for, with its .sha256, in target/release-files, and what the release has to say of it, if anything, in
+# target/release-note.txt. GitHub runs this on a release's tag
 # (.github/workflows/release.yml); it uploads nothing itself.
 set -euo pipefail
 kind=${1-} tag=${2-}
@@ -12,6 +13,7 @@ die() { echo "release-file: $*" >&2; exit 1; }
 [ -n "$tag" ] || die "usage: release-file.sh debian-13|debian-testing|fedora|opensuse|windows TAG"
 version=${tag#v}
 src=
+note=
 # at the end, and when a step fails: what failed in the log written last and its last lines, since nobody can open a file on
 # GitHub's machine
 ending() {
@@ -42,7 +44,9 @@ case $kind in
     fedora | opensuse)
         distro=$kind; [ "$kind" = opensuse ] && distro=tumbleweed
         RPM_SMOKE=$(cat pkg/smoke.sh) sh pkg/rpm/build.sh --distro "$distro" "$tag"
-        made=$(one "$(find pkg/rpm/out/"$distro" -name "blik-$version-*.x86_64.rpm")") name=blik-$version-$kind.rpm ;;
+        made=$(one "$(find pkg/rpm/out/"$distro" -name "blik-$version-*.x86_64.rpm")") name=blik-$version-$kind.rpm
+        # the one image that no recipe names by its digest: the release says which it was
+        [ "$kind" != opensuse ] || note="$name was built in $(cat "pkg/rpm/out/$distro/base.txt")" ;;
     windows)
         # from the tag alone, as the others: its files in a new folder, nothing built before, every crate loaded anew
         mkdir -p target
@@ -55,3 +59,4 @@ esac
 mkdir -p target/release-files
 cp "$made" "target/release-files/$name"
 (cd target/release-files && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
+[ -z "$note" ] || echo "$note" | tee target/release-note.txt

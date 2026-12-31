@@ -1,7 +1,7 @@
 # 0600 - What ends, and what a shell never reads
 
 - **Date:** 2026-12-31
-- **Commits:** this one and the one after it (packages and the Windows test)
+- **Commits:** 4e0a1a64, and this one (packages and the Windows test)
 - **Tier:** 2
 - **Tasks:** T-639
 - **Decisions:** D-530
