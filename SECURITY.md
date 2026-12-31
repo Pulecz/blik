@@ -10,13 +10,13 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.8.8, 2026-11-14 .. 2026-12-31)
+## What has been checked (0.6.104 .. 0.8.9, 2026-11-14 .. 2026-12-31)
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
-**auditer has read blik up to 0.7.0 (2026-12-25), and nothing that came after.** 0.8.0 to 0.8.8 added about 30,000 lines of code
-and tests, among them the settings window, the links from web pages, the list view and the macOS version. What is said of those
-versions below was checked by blik's own tests alone. The first release waits for auditer to read them.
+**auditer has read all of blik up to 0.8.8 (2026-12-31), and what it found is repaired in 0.8.8 and 0.8.9.** The commit at
+which it had nothing left to say is named in the file `.auditer-stamp`. A copy of blik without that file, or with changes
+after that commit, has something in it that auditer has not finished with.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
@@ -54,12 +54,15 @@ versions below was checked by blik's own tests alone. The first release waits fo
   0451); since 0.6.148 the window's title shows no part of a login either (journal 0510), and since 0.6.155 neither do the
   info panel and the log (journal 0545). Since 0.7.0 a video's subtitles, sounds and other files from another server are
   asked for without the login, and an https picture is never fetched from an address without encryption (journals 0563,
-  0564, 0565).
+  0564, 0565). A server can send blik on to an address in your own network, as a web page can do with a browser: blik asks
+  there without the header fields, and nobody but you sees what comes back.
 - A rotate, flip or crop, its undo and its redo write to the file they read, or not at all: when another one lies under its
   name by then, both stay as they are (0.8.8, journal 0598). A picture that is a link to another folder is asked about first,
-  and a copy takes no companion file that is a link (0.8.8, journal 0599).
+  and a copy takes no companion file that is a link (0.8.8, journal 0599), nor one that becomes a link meanwhile (0.8.9,
+  journal 0601).
 - A program of yours gets the name of a file as a word of its own. An entry of `[open_with]` where a shell would read it as a
-  part of a command is skipped (0.8.8, journal 0600).
+  part of a command is skipped (0.8.8, journal 0600), by the rules of the shells and interpreters that blik knows (0.8.9,
+  D-532). A program it does not know is yours to judge.
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
   stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no
   link there (0.7.0, journals 0564, 0567).
@@ -77,8 +80,9 @@ versions below was checked by blik's own tests alone. The first release waits fo
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
   beside blik.exe, and what those need comes from that folder or from Windows' own, never from the folder blik was started
   in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
-- A desktop goes by a file's name when it opens one, so the default app in `o` gets only names of pictures and videos, whatever
-  is in the file (Windows 0.8.3, D-514; everywhere 0.8.8, D-528). Programs of your own get what you give them.
+- The default app in `o` gets only names of pictures and videos (Windows 0.8.3, D-514; everywhere 0.8.8, D-528), and the name
+  alone says which program that is. Windows and macOS do it that way; on Linux some desktops look into the file, so blik asks
+  which program is set for that kind of name and starts it itself (0.8.9, D-531). Programs of your own get what you give them.
 - Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
   15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
   crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not

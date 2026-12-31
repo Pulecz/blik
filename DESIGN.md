@@ -1936,6 +1936,8 @@ missing here.
 | D-520 | 2026-12-29 | How blik answers a link (D-516). A command, `blik link URL`, that takes exactly one word; a menu entry of its own, `blik-link.desktop`, hidden from the menu. First the link's text, then its path against `[links] folders` by text alone, then the disk, for ten seconds at most, and what the folders really are. The file manager is asked through `dbus-send` or `gdbus`; where none answers, `xdg-open` gets the folder; on Windows the system's own call marks the file, and `blik link on` and `off` write and remove the user's registry key. A refusal is a notice, one in ten seconds, that names the setting and never what the link said. Against: one more file in each package. Not taken: `%U` in `blik.desktop`, since files would then come as addresses too; a D-Bus library for two calls; `explorer /select,`, whose command line has rules of its own | 62, T-620 | the agent, within D-516 |
 | D-521 | 2026-12-29 | blik writes single settings into the user's config.toml, for the settings window, and nowhere else. Only the changed value's bytes change (`config/edit.rs`); the parser's own places come from `toml` 1, which replaces `toml` 0.8 at the version ds runs, three crates fewer in the lock file. A setting at its default has no line. Not taken: `toml_edit`, a second reader of the same file; writing the file anew from the settings, which would lose every comment | T-627 | the owner 2026-12-28, with the plan: "`toml` 0.8 becomes `toml` 1 in blik" |
 | D-522 | 2026-12-29 | On Windows nothing goes to the Recycle Bin unless its drive has one, it is on, and the file fits. Else blik refuses with the reason and touches nothing; an edit is refused the same way (D-048). Windows itself deletes for good there and reports success. Not taken: Windows' own question, which it leaves out where the bin is off; a question of our own before each delete, against D-018; deleting for good on a stick, which nobody asked for with `Delete` | T-630 | journal 0593 |
+| D-532 | 2026-12-31 | Whether a shell reads the name of a file is found by reading an entry's words as the known programs read them (section 69), not by a list of spellings. Options written together, more options before the text, `env -S`, `cmd /s/c` and PowerShell's order count; so do perl, node, awk and their like, and `ssh`, `watch` and `swaymsg`, which make one text of all words. What stands in doubt is refused. Amends D-530. Against: a harmless entry can be refused, such as `perl -w tool.pl -e {path}`; a program blik does not know is let through. Not taken: allowing only entries without any shell, which would end `sh -c 'tool "$1"' sh {path}` | T-642 | auditer's read of 2026-12-31 |
+| D-531 | 2026-12-31 | On Linux blik finds the default app itself: the kind of file by the name's ending in the system's list (`mime/globs2`), the program by `xdg-mime query default KIND`, its `.desktop` entry by blik's own reader. `xdg-open` never gets a picture, for on a desktop it does not know it goes by what is in the file. No program set, one that needs a terminal or one whose entry cannot be read: blik says so and starts nothing. Amends D-528 and D-089. Against: a default that runs in a terminal worked on GNOME; one process of about 16 ms more. Not taken: a look at the file's first bytes, for a file can be two things at once; a table of kinds in blik, for their names change with the version of the system's list | T-642 | auditer's read of 2026-12-31 |
 | D-530 | 2026-12-31 | A program of the user's gets the name of a file as a word that no shell reads: an entry whose `{path}` stands in a shell's text is skipped with what to write instead, and so is one behind `cmd /c` or PowerShell without `-File`. Against: an entry that worked until today stops, and a long word such as `--file={path}` is refused behind `-c` or `-e` though the program may be no shell. Not taken: quoting the name for the shell, which each shell does its own way | T-639 | auditer's read of 2026-12-31; the same rule as for `[links] program` (D-516) |
 | D-529 | 2026-12-31 | An edit of a picture that is a link asks first when the file lies outside of the picture's folder: the first press says where, the second changes it; many selected pictures get one question with the number of such links. Links inside the folder are changed at once, with the line of D-517, which this amends. Undo of a move leaves what was changed since, as undo of a copy does; a copy takes no companion that is a link. Against: one press more for people who keep their pictures as links; a moved picture that was retouched has to go back by hand. Not taken: the line afterwards alone, as it was; a refusal | T-639 | the owner 2026-12-31, "Ask before it changes"; auditer's read of that day |
 | D-528 | 2026-12-31 | An edit, its undo and its redo change the file they read and no other: the name is followed once, and right before the write blik looks whether that file still lies there. On macOS a library comes from the folders of Homebrew or MacPorts or by its whole path, else not at all. The desktop's default app gets pictures and videos only, on every system. An address is shown without its login and without what stands behind its `?`. Amends D-514 (that question was for Windows alone). Against: a picture that another program saves in that moment has to be edited again; an address like `view?id=5` cannot be told from its neighbour in the info panel. Not taken: a lock on the file, which other programs do not respect; asking the system by name a second time and following links | T-638 | auditer's read of 2026-12-31 |
@@ -6010,9 +6012,9 @@ before, for an open file cannot be replaced there; the time it was made stands i
 **A library** (`module::system`) is found by the system's loader on Linux. macOS has none that knows Homebrew and MacPorts, so
 blik looks in their three folders itself and stops there.
 
-**The default app** (`open_with::spawn`) is chosen by the desktop from a file's name, so the name has to be that of a picture
-or a video; on macOS the name behind a link as well. `[open_with]` is the user's own choice and has no such rule. blik's own
-config file goes to the desktop's text editor by a way of its own (`edit_text`).
+**The default app** (`open_with::spawn`) gets a file whose name is that of a picture or a video; on macOS the name behind a
+link as well. Who chooses it: Windows and macOS by the name, on Linux section 69. `[open_with]` is the user's own choice and
+has no such rule. blik's own config file goes to the desktop's text editor by a way of its own (`edit_text`).
 
 **An address** has three forms (`source.rs`): `label` and `entry_name`, its last part or its server, for titles, tiles and
 messages; `location`, for the info panel and the log, without its login and with `...` for what stands behind a `?`;
@@ -6038,8 +6040,9 @@ and a trashed file do.
 counted: nobody sees where it leads.
 
 ## 68. What has a bound (T-639; D-530) - BUILT 2026-12-31
-**Programs:** `open_with::text_fault` says whether a shell or another interpreter would read the place of the picture as its own
-text. The config's reader, the settings window, `[links] program` and the `Exec` lines of other programs ask it.
+**Programs:** `open_with::text_fault` says whether a shell or another interpreter would read the place of the picture as its
+own text; how it reads the words: section 69. The config's reader, the settings window, `[links] program` and the `Exec` lines
+of other programs ask it.
 
 **Texts named on the command line:** `os::read_text_given` is `read_text` (a regular file, 64 MB at most), and for `/dev/stdin`
 and `/dev/fd/N` a read to the end, up to the same size.
@@ -6050,3 +6053,35 @@ lane: its files end in the time of a decode, and its threads each hold a plugin 
 
 **What was tried is noted,** also when there was nothing to read: a file that is gone has a place without a stamp in
 `sharpness::Results`, as it has in the times taken. A file that appears under that name takes it out again.
+
+## 69. What a name says, and who reads it (T-642; D-531, D-532) - BUILT 2026-12-31
+**The default app on Linux** (`open_with::settle`). Three questions, and none of them opens the picture:
+1. Is the name that of a picture or a video (section 66)?
+2. Which kind of file is that ending? `mime/globs2` in the desktop's data folders says it, the highest weight first; only
+   pictures and videos count, so `.ts` is a video here and no text.
+3. Which program is set for that kind? `xdg-mime query default KIND` gives the name of a `.desktop` file, which is looked for in
+   the same folders as the list of `o`. It may be one that no menu shows, and it may be blik.
+A worker asks (`PngCopyRun`, as for a copy), the window goes on, and the message names the program. An entry of the user's own
+with `xdg-open` goes the same way. `spawn` refuses `xdg-open` for a picture, so a new caller that forgets `settle` finds out.
+Two things keep `xdg-open`: blik's own config file (`edit_text`) and a folder (`link.rs`). Neither comes from a stranger.
+
+**Who reads the words of an entry** (`open_with::text_fault`). The words are gone through once, with what the program at hand
+does with the next one:
+| program | its text of commands |
+|---|---|
+| a shell; `su`, `script` | the first word that is no option, behind an option with a `c` among its letters |
+| perl, ruby, python, node, lua, php | the word right behind an option with its letter (`e`, `c`, `p`, `r`) |
+| awk, sed | the first word that is no option |
+| `env -S` | the word is taken apart, and its parts are read like the others |
+| `cmd` with `/c`, `/k`, `/r`; `ssh`, `watch`, `swaymsg` | all that follows |
+| PowerShell | all that follows, but for a script behind `-File` with nothing but known switches before it |
+
+A word right behind the name of a shell or an interpreter is its script, and the options after it are the script's. Behind the
+options of any program that often stand before a command (`-c`, `-e`, `--run`), the picture has to be a word of its own.
+
+**A file and its name in a copy** (`os::open_no_link`). A companion is opened without following a link, and so is a file that a
+move takes to another disk. What was looked at by name before only decides the numbers in the new names. On Windows a file that
+a cloud keeps has the same mark as a link: it is opened the usual way, and both have to be the same file.
+
+**The Windows test** has two shells there: one with all rights, which sends files, looks at the account and deletes the test's
+folder; and the desktop's, which has none and runs all that lies in that folder, the putting back too.

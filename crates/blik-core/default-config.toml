@@ -1133,8 +1133,8 @@
 # max_mb = 200
 
 ## Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
-##   them, then every desktop app that opens images, then the desktop's default (xdg-open; on Windows
-##   the default app, then the list Windows has). Each is
+##   them, then every desktop app that opens images, then the default app (on Windows also the list
+##   Windows has). Each is
 ##   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
 ##   the end when missing). Keep `{path}` a word of its own: an entry where a shell would read it is
 ##   skipped (`["sh", "-c", "tool \"$1\"", "sh", "{path}"]` is fine). The program edits the file IN PLACE and blik reloads it when it is saved;

@@ -102,13 +102,19 @@ enum ExportMsg {
     Finished(Box<(batch::Summary, batch::Export)>),
 }
 
-/// A `copy = "png"` edit copy on its worker (T-356): the entry to start, the picture it copies.
+/// What a program waits for, on a worker: its copy of the picture (T-356), and which one it is, for the default app (D-531).
 pub(crate) struct PngCopyRun {
-    rx: std::sync::mpsc::Receiver<Result<PathBuf, String>>,
+    rx: std::sync::mpsc::Receiver<Result<Ready, String>>,
     entry: blik_core::open_with::Entry,
     original: ItemId,
     /// The original of a PNG, for the way back at the program's exit (T-362); a copy as it is stays.
     back: Option<PathBuf>,
+}
+
+/// The file for the program, a new one or the picture itself, and the program, or why there is none.
+struct Ready {
+    file: PathBuf,
+    program: Result<blik_core::open_with::Entry, String>,
 }
 
 /// A `copy = "png"` edit handed to its program (T-362, D-356): at the program's exit a saved PNG goes
@@ -745,7 +751,7 @@ impl App {
             return;
         }
         if self.png_copy.is_some() {
-            self.alert("still making the copy ... - wait for it".to_string());
+            self.alert("still opening the last one ... - wait for it".to_string());
             return;
         }
         let Some(item) = self.playlist.current() else {
@@ -760,6 +766,7 @@ impl App {
         let (make, what): (Make, _) = match entry.copy {
             EditCopy::Same => (blik_core::fileops::copy_for_edit, "copy"),
             EditCopy::Png => (blik_core::open_with::png_copy_for_edit, "PNG copy"),
+            EditCopy::Off if entry.is_default_app() => (|p| Ok(p.to_path_buf()), ""),
             EditCopy::Off => {
                 self.hand_to(entry, cur_id, path, None);
                 return;
@@ -768,17 +775,24 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let back = (entry.copy == EditCopy::Png).then(|| path.clone());
+        let asked = entry.clone();
         std::thread::spawn(move || {
-            blik_core::besteffort::send(&tx, make(&path));
+            let ready = make(&path).map(|file| Ready {
+                program: blik_core::open_with::settle(&asked, &file),
+                file,
+            });
+            blik_core::besteffort::send(&tx, ready);
             ctx.request_repaint();
         });
-        self.status = Some(format!("{}: making a {what} ...", entry.name));
-        if self.verbose {
-            println!(
-                "blik: open_with {} started for {}",
-                what.to_lowercase(),
-                entry.name
-            );
+        if !what.is_empty() {
+            self.status = Some(format!("{}: making a {what} ...", entry.name));
+            if self.verbose {
+                println!(
+                    "blik: open_with {} started for {}",
+                    what.to_lowercase(),
+                    entry.name
+                );
+            }
         }
         self.png_copy = Some(PngCopyRun {
             rx,
@@ -809,21 +823,29 @@ impl App {
         } else {
             "copy"
         };
+        let copied = run.entry.copy != blik_core::open_with::EditCopy::Off;
         match made {
-            Ok(copy) => {
-                let at = self
-                    .playlist
-                    .index_of(run.original)
-                    .map_or(self.playlist.cursor() + 1, |i| i + 1);
-                let id = self.playlist.insert_new(at, Source::File(copy.clone()));
-                self.on_current_changed();
-                if self.verbose {
-                    let name = copy.file_name().unwrap_or_default().to_string_lossy();
-                    println!("blik: open_with {} {name}", what.to_lowercase());
+            Ok(Ready { file, program }) => {
+                let mut id = run.original;
+                if copied {
+                    let at = self
+                        .playlist
+                        .index_of(run.original)
+                        .map_or(self.playlist.cursor() + 1, |i| i + 1);
+                    id = self.playlist.insert_new(at, Source::File(file.clone()));
+                    self.on_current_changed();
+                    if self.verbose {
+                        let name = file.file_name().unwrap_or_default().to_string_lossy();
+                        println!("blik: open_with {} {name}", what.to_lowercase());
+                    }
                 }
-                self.hand_to(&run.entry, id, copy, run.back);
+                match program {
+                    Ok(program) => self.hand_to(&program, id, file, run.back),
+                    Err(e) => self.alert(format!("{}: {e}", run.entry.name)),
+                }
             }
-            Err(e) => self.alert(format!("{}: no {what}: {e}", run.entry.name)),
+            Err(e) if copied => self.alert(format!("{}: no {what}: {e}", run.entry.name)),
+            Err(e) => self.alert(format!("{}: {e}", run.entry.name)),
         }
     }
 

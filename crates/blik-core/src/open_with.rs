@@ -7,7 +7,8 @@
 //!    PNG is deleted, T-362, D-356).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
-//! 3. `xdg-open`, on macOS `open`, the desktop's default for the file: for a picture or a video only (D-528).
+//! 3. The default app, for a picture or a video only (D-528): on Linux the program the system has for the kind of file that
+//!    its name says ([`settle`], D-531), on macOS what `open` starts.
 //!
 //! On Windows 2 and 3 are the program that belongs to the kind of file, and Windows' own question which one it shall
 //! be (D-514).
@@ -63,52 +64,180 @@ impl Entry {
         }
         argv
     }
+
+    /// Whether the entry is the default app, which [`settle`] looks up; one of the user's own with `xdg-open` too.
+    pub fn is_default_app(&self) -> bool {
+        !cfg!(any(windows, target_os = "macos")) && self.argv.first().is_some_and(|a| a == OPENER)
+    }
 }
 
+/// How a program comes to the text it reads as commands.
+#[derive(Clone, Copy, PartialEq)]
+enum Reads {
+    /// Behind an option, with more options in between; a word right behind its name is a script instead.
+    Shell,
+    /// As a shell, but the word behind its name is something else.
+    Within,
+    /// Right behind an option; a word right behind its name is a script.
+    Code,
+    /// Its first word that is no option.
+    First,
+}
+
+/// Programs that read a text as commands, and the letters of the options in front of that text.
+const READERS: [(&[&str], &str, Reads); 7] = [
+    (
+        &[
+            "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "nu",
+        ],
+        "c",
+        Reads::Shell,
+    ),
+    (&["su", "runuser", "script", "sg"], "c", Reads::Within),
+    (&["python", "pypy"], "c", Reads::Code),
+    (&["perl", "ruby"], "eE", Reads::Code),
+    (
+        &["node", "nodejs", "bun", "lua", "luajit"],
+        "ep",
+        Reads::Code,
+    ),
+    (&["php"], "rBRE", Reads::Code),
+    (&["awk", "gawk", "mawk", "nawk", "sed"], "e", Reads::First),
+];
+
+/// Options that many programs have in front of a command or a text of commands.
+const TEXTS: [&str; 10] = [
+    "-c",
+    "/c",
+    "/k",
+    "-e",
+    "-command",
+    "-eval",
+    "--eval",
+    "--command",
+    "--execute",
+    "--run",
+];
+
 /// Whether a shell or another interpreter would read the place of the picture in `argv` as its own text, where a file's
-/// name can say more than a name (D-530). `None` when each file is handed over as a word nobody reads again.
+/// name can say more than a name (D-530, D-532). `None` when each file is handed over as a word nobody reads again. The words
+/// are read as the programs blik knows read them; what stands in doubt is a fault.
 pub fn text_fault(argv: &[String]) -> Option<&'static str> {
-    const SHELLS: [&str; 12] = [
-        "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "nu", "busybox",
-    ];
-    let base = |word: &str| {
-        let name = word.rsplit(['/', '\\']).next().unwrap_or_default();
-        let name = name.to_ascii_lowercase();
-        name.strip_suffix(".exe")
-            .map(str::to_string)
-            .unwrap_or(name)
-    };
+    const JOINED: &str = "cmd, PowerShell, ssh, watch and swaymsg read {path} as a part of the command, and a file's name can \
+                          hold one: start the program itself, or a script with powershell -File";
+    const TEXT: &str = "{path} stands in a text that a shell reads, and a file's name can hold a command: \
+                        give it as a word of its own, e.g. [\"sh\", \"-c\", \"tool \\\"$1\\\"\", \"sh\", \"{path}\"]";
+    let mut words: std::collections::VecDeque<String> = argv.iter().cloned().collect();
     // as it is started: the picture comes last when no word names it
-    let last = (!argv.iter().any(|a| a.contains(PATH))).then_some(PATH);
-    // whether a longer word is such a text, or the very next one
-    let mut longer = argv.first().is_some_and(|a| SHELLS.contains(&&*base(a)));
-    let mut next = false;
-    // cmd and PowerShell put all that follows together into one text
-    let (mut shell, mut cmd, mut cmd_text, mut power) = (false, false, false, false);
-    for word in argv.iter().map(String::as_str).chain(last) {
-        if word.contains(PATH) && (cmd_text || power) {
-            return Some(
-                "cmd and PowerShell read {path} as a part of the command, and a file's name can hold one: \
-                 start the program itself, or a script with powershell -File",
-            );
+    if !argv.iter().any(|a| a.contains(PATH)) {
+        words.push_back(PATH.to_string());
+    }
+    // the reader at hand: its letters, whether options may stand before its text, whether this word can be its script, and
+    // whether its text comes
+    let (mut letters, mut between, mut script, mut waits) = ("", false, false, false);
+    // whether a longer word with the picture in it is such a text by now, and whether all words become one
+    let (mut longer, mut joined) = (false, false);
+    let (mut env, mut env_text, mut cmd, mut power) = (false, false, false, false);
+    // whether this word belongs to the option before it
+    let mut value = false;
+    while let Some(word) = words.pop_front() {
+        let has = word.contains(PATH);
+        let flag = word.to_ascii_lowercase();
+        let option = word.len() > 1 && word.starts_with(['-', '+']);
+        let of_option = std::mem::take(&mut value);
+        joined |=
+            cmd && flag.starts_with('/') && ["/c", "/k", "/r"].iter().any(|o| flag.contains(o));
+        if has && (joined || power) {
+            return Some(JOINED);
         }
-        if word.contains(PATH) && (next || longer && word != PATH) {
-            return Some(
-                "{path} stands in a text that a shell reads, and a file's name can hold a command: \
-                 give it as a word of its own, e.g. [\"sh\", \"-c\", \"tool \\\"$1\\\"\", \"sh\", \"{path}\"]",
-            );
+        if power {
+            match &*flag {
+                _ if of_option => continue,
+                "-noprofile" | "-nologo" | "-noninteractive" | "-noexit" | "-sta" | "-mta" => {
+                    continue
+                }
+                "-executionpolicy" | "-windowstyle" => {
+                    value = true;
+                    continue;
+                }
+                // what follows a script is not read again
+                "-file" => power = false,
+                _ => (power, joined) = (false, true),
+            }
         }
-        let (name, flag) = (base(word), word.to_ascii_lowercase());
-        shell |= SHELLS.contains(&&*name);
+        let texts = TEXTS.contains(&flag.split('=').next().unwrap_or_default());
+        let takes = !letters.is_empty()
+            && (texts
+                || option
+                    && !word.starts_with("--")
+                    && word.chars().skip(1).any(|c| letters.contains(c)));
+        if has && (waits || env_text || texts || takes || longer && word != PATH) {
+            return Some(TEXT);
+        }
+        if env_text || env && !of_option {
+            // `env -S "sh -c"` takes a text apart and goes on with its words
+            let long = flag.split('=').next().unwrap_or_default();
+            let apart = match word.split_once('S') {
+                _ if env_text => Some(&*word),
+                Some((front, text)) if option && !front.starts_with("--") => Some(text),
+                _ if long.len() > 3 && "--split-string".starts_with(long) => {
+                    Some(word.split_once('=').map_or("", |(_, text)| text))
+                }
+                _ => None,
+            };
+            if let Some(text) = apart {
+                if has {
+                    return Some(TEXT);
+                }
+                env_text = text.is_empty();
+                for w in text.split_whitespace().rev() {
+                    words.push_front(w.replace(['\'', '"'], ""));
+                }
+                continue;
+            }
+            if option {
+                value = !word.contains('=') && word.ends_with(['u', 'C', 'a', 't', 'r', '0']);
+                continue;
+            }
+            if word.contains('=') {
+                continue;
+            }
+            env = false;
+        }
+        if of_option && env {
+            continue;
+        }
+        // `--command=sh` names one too
+        let named = if option {
+            word.rsplit('=').next()
+        } else {
+            None
+        };
+        let name = named.unwrap_or(&word).rsplit(['/', '\\']).next();
+        let name = name.unwrap_or_default().to_ascii_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        if let Some((_, of, how)) = READERS.iter().find(|(names, ..)| names.contains(&name)) {
+            letters = of;
+            between = *how != Reads::Code;
+            script = matches!(how, Reads::Shell | Reads::Code) && !option;
+            waits = *how == Reads::First;
+            longer |= between;
+            continue;
+        }
+        joined |= ["ssh", "mosh", "watch", "swaymsg", "i3-msg", "hyprctl"].contains(&name);
+        env = name == "env";
         cmd |= name == "cmd";
-        cmd_text |= cmd && matches!(&*flag, "/c" | "/k");
-        power = (power || name == "powershell" || name == "pwsh") && flag != "-file";
-        next = shell && word.starts_with('-') && !word.starts_with("--") && word.ends_with('c');
-        longer |= next
-            || matches!(
-                &*flag,
-                "-c" | "/c" | "/k" | "-command" | "-e" | "--eval" | "-eval"
-            );
+        power = name == "powershell" || name.starts_with("pwsh");
+        longer |= name == "tmux";
+        if std::mem::take(&mut script) && !option {
+            (letters, waits) = ("", false);
+        } else if !(of_option || between && option) {
+            waits = false;
+        }
+        waits |= takes;
+        longer |= takes || texts;
+        value = between && option && !word.starts_with("--") && word.contains(['o', 'O']);
     }
     None
 }
@@ -339,7 +468,8 @@ const ASKS_WINDOWS: [(&str, fn(&Path) -> Result<(), String>); 2] = [
     ("<ask>", crate::os::ask_for_program),
 ];
 
-/// The program that opens a file with its default app.
+/// The program that opens a file with its default app. On Linux it only stands for that app in an entry's words and is never
+/// started for a picture: `xdg-open` may go by what is in the file ([`settle`]).
 const OPENER: &str = if cfg!(target_os = "macos") {
     "open"
 } else {
@@ -358,14 +488,14 @@ pub fn default_apps() -> Vec<Entry> {
             entry("default app", "<open>"),
             entry("another app, Windows asks", "<ask>"),
         ],
-        false => vec![entry(&format!("default app ({OPENER})"), OPENER)],
+        false => vec![entry("default app", OPENER)],
     }
 }
 
-/// The `applications` folders to scan, most important first: `$XDG_DATA_HOME` (else
+/// The desktop's data folders, most important first: `$XDG_DATA_HOME` (else
 /// ~/.local/share), each of `$XDG_DATA_DIRS` (else /usr/local/share:/usr/share), then the
 /// flatpak exports when the session did not list them.
-pub fn application_dirs() -> Vec<PathBuf> {
+fn data_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
@@ -393,7 +523,13 @@ pub fn application_dirs() -> Vec<PathBuf> {
             dirs.push(flatpak);
         }
     }
-    dirs.into_iter().map(|d| d.join("applications")).collect()
+    dirs
+}
+
+/// The `applications` folders to scan, most important first.
+pub fn application_dirs() -> Vec<PathBuf> {
+    let dirs = data_dirs().into_iter();
+    dirs.map(|d| d.join("applications")).collect()
 }
 
 /// Every application in `dirs` that opens `image/*` files and can run here, by name. A desktop
@@ -454,10 +590,45 @@ fn not_yours(apps: Vec<Entry>, config: &[Entry]) -> Vec<Entry> {
     apps
 }
 
-/// An image application from a `.desktop` file's `[Desktop Entry]`: Type=Application, an
-/// `image/*` MimeType, not Hidden / NoDisplay, a TryExec that exists, an Exec that parses. blik
-/// itself is left out.
+/// The keys of a `.desktop` file's `[Desktop Entry]`.
+struct Fields(std::collections::HashMap<String, String>);
+
+impl Fields {
+    fn is(&self, key: &str) -> bool {
+        self.0.get(key).is_some_and(|v| v == "true")
+    }
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
+    }
+    /// The program and its words: Type=Application, not Hidden, a TryExec that exists, an Exec that parses.
+    fn entry(&self) -> Option<Entry> {
+        if self.get("Type") != Some("Application") || self.is("Hidden") {
+            return None;
+        }
+        if self.get("TryExec").is_some_and(|t| !runnable(&unescape(t))) {
+            return None;
+        }
+        Some(Entry {
+            name: unescape(self.get("Name")?),
+            argv: exec_argv(&unescape(self.get("Exec")?))?,
+            copy: EditCopy::Off,
+        })
+    }
+}
+
+/// An image application from a `.desktop` file: an `image/*` MimeType, not NoDisplay, and all that [`Fields::entry`] asks.
+/// blik itself is left out.
 pub(crate) fn parse_desktop(text: &str) -> Option<Entry> {
+    let fields = desktop_fields(text);
+    let images = |types: &str| types.split(';').any(|m| m.starts_with("image/"));
+    if fields.is("NoDisplay") || !fields.get("MimeType").is_some_and(images) {
+        return None;
+    }
+    let entry = fields.entry()?;
+    (Path::new(&entry.argv[0]).file_name()? != "blik").then_some(entry)
+}
+
+fn desktop_fields(text: &str) -> Fields {
     let mut in_entry = false;
     let mut get = std::collections::HashMap::new();
     for line in text.lines() {
@@ -475,33 +646,7 @@ pub(crate) fn parse_desktop(text: &str) -> Option<Entry> {
                 .or_insert_with(|| v.trim().to_string());
         }
     }
-    let is = |k: &str| get.get(k).is_some_and(|v| v == "true");
-    if get.get("Type").map(String::as_str) != Some("Application") || is("Hidden") || is("NoDisplay")
-    {
-        return None;
-    }
-    if !get
-        .get("MimeType")?
-        .split(';')
-        .any(|m| m.starts_with("image/"))
-    {
-        return None;
-    }
-    if let Some(try_exec) = get.get("TryExec") {
-        if !runnable(&unescape(try_exec)) {
-            return None;
-        }
-    }
-    let argv = exec_argv(&unescape(get.get("Exec")?))?;
-    let program = Path::new(&argv[0]).file_name()?.to_str()?;
-    if program == "blik" {
-        return None;
-    }
-    Some(Entry {
-        name: unescape(get.get("Name")?),
-        argv,
-        copy: EditCopy::Off,
-    })
+    Fields(get)
 }
 
 /// The desktop-entry string escapes: `\s` `\n` `\t` `\r` `\\`.
@@ -599,6 +744,96 @@ fn runnable(program: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join(program).is_file()))
 }
 
+/// What `entry` starts for `path`: its own program, or for the default app on Linux the one that the system has for this kind
+/// of file (D-531). The kind is that of the name's ending. `xdg-open` leaves it to the desktop, and where it knows none (sway,
+/// i3) it looks into the file, where a picture's name can stand over a program. It asks another program and may take a
+/// moment, so not on the window's thread.
+pub fn settle(entry: &Entry, path: &Path) -> Result<Entry, String> {
+    if entry.is_default_app() {
+        for_default_app(path)?;
+        let found = default_app_in(&data_dirs(), path, |kind| {
+            let mut ask = crate::os::tool("xdg-mime");
+            ask.args(["query", "default", kind]);
+            let limit = std::time::Duration::from_secs(5);
+            match crate::videotools::answer(&mut ask, limit) {
+                Ok(said) => Ok(String::from_utf8_lossy(&said.stdout).into_owned()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
+                    "xdg-mime is missing: {}",
+                    crate::os::install("xdg-utils")
+                )),
+                Err(e) => Err(format!("xdg-mime: {e}")),
+            }
+        })?;
+        return Ok(Entry {
+            copy: entry.copy,
+            ..found
+        });
+    }
+    Ok(entry.clone())
+}
+
+/// The program for `path`'s kind of file, whose `.desktop` name `ask` tells. Unlike in the list, one that shows itself in no
+/// menu counts, and so does blik.
+fn default_app_in(
+    data: &[PathBuf],
+    path: &Path,
+    ask: impl Fn(&str) -> Result<String, String>,
+) -> Result<Entry, String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let ext = ext.to_ascii_lowercase();
+    let kind = kind_in(data, &ext).ok_or(format!("the system knows no kind of file for .{ext}"))?;
+    let said = ask(&kind)?;
+    let id = said.lines().map(str::trim).find(|l| !l.is_empty());
+    let id = id.ok_or(format!("no program is set for {kind}"))?;
+    if !id.ends_with(".desktop") || id.contains('/') {
+        return Err(format!("xdg-mime does not name a program for {kind}"));
+    }
+    // vendor-app.desktop may lie in a folder of the vendor's
+    let names = [id.to_string(), id.replacen('-', "/", 1)];
+    let text = data.iter().find_map(|d| {
+        let there = |n: &String| crate::os::read_text(&d.join("applications").join(n)).ok();
+        names.iter().find_map(there)
+    });
+    let fields = desktop_fields(&text.ok_or(format!("{id}, set for {kind}, is not there"))?);
+    let app = fields.entry().filter(|e| runnable(&e.argv[0]));
+    let app = app.ok_or(format!("{id}, set for {kind}, cannot be started"))?;
+    match fields.is("Terminal") {
+        true => Err(format!("{}, set for {kind}, needs a terminal", app.name)),
+        false => Ok(app),
+    }
+}
+
+/// The kind of a picture or a video whose name ends in `.ext`, by the system's own list (`mime/globs2`): the names differ
+/// from version to version. A line is `weight:type:*.ext`, and the highest weight counts.
+fn kind_in(data: &[PathBuf], ext: &str) -> Option<String> {
+    // videos that go by another name
+    const VIDEOS: [&str; 3] = [
+        "application/vnd.ms-asf",
+        "application/vnd.rn-realmedia",
+        "application/mxf",
+    ];
+    let shows = |t: &str| t.starts_with("image/") || t.starts_with("video/") || VIDEOS.contains(&t);
+    let mut best: Option<(u32, String)> = None;
+    for dir in data {
+        let list = crate::os::read_text(&dir.join("mime/globs2")).unwrap_or_default();
+        for line in list.lines() {
+            let mut parts = line.split(':');
+            let (Some(weight), Some(kind), Some(glob)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            if glob.strip_prefix("*.") != Some(ext) || !shows(kind) {
+                continue;
+            }
+            let weight = weight.parse().unwrap_or(0);
+            if best.as_ref().is_none_or(|(w, _)| weight > *w) {
+                best = Some((weight, kind.to_string()));
+            }
+        }
+    }
+    best.map(|(_, kind)| kind)
+}
+
 /// Opens a text of blik's own, its config, in the program the desktop has for texts.
 pub fn edit_text(path: &Path) -> Result<(), String> {
     // the name alone decides what Windows starts: one from `--config` may be anything
@@ -656,6 +891,9 @@ pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String>
     }
     if program == OPENER {
         for_default_app(Path::new(args.last().ok_or("no file")?))?;
+        if !cfg!(target_os = "macos") {
+            return Err("the default app was not looked up".into());
+        }
     }
     start(argv)
 }
@@ -837,7 +1075,7 @@ mod tests {
     #[test]
     fn a_shell_never_reads_the_name_of_a_file() {
         let words = |line: &str| line.split('|').map(String::from).collect::<Vec<_>>();
-        for no in [
+        let read = [
             "sh|-c|tool '{path}'",
             "/usr/bin/bash|-lc|tool {path}",
             "sh|-c|{path}",
@@ -853,9 +1091,60 @@ mod tests {
             "C:\\Windows\\System32\\CMD.EXE|/K|tool {path}",
             "powershell|-Command|tool|{path}",
             "pwsh.exe|tool|{path}",
-        ] {
-            assert!(text_fault(&words(no)).is_some(), "{no}");
-        }
+            // D-532: options written together, and more of them in front of the text
+            "env|bash|-ce|tool '{path}'",
+            "sh|-ce|{path}",
+            "sh|-c|-e|{path}",
+            "sh|-c|--|{path}",
+            "sh|-co|errexit|{path}",
+            "bash|-o|errexit|-c|{path}",
+            "bash|--rcfile|x|-ec|{path}",
+            "fish|--command|{path}",
+            "su|-c|{path}",
+            "su|somebody|-c|{path}",
+            "flatpak|run|--command=sh|org.x.App|-c|{path}",
+            "python|-c|{path}",
+            "python|-Ic|print('{path}')",
+            "perl|-ne|print '{path}'",
+            "perl|-w|-e|{path}",
+            "ruby|-ne|puts '{path}'",
+            "node|-p|'{path}'",
+            "perl5.40|-e{path}",
+            "awk|BEGIN{print \"{path}\"}",
+            "sed|-n|w {path}",
+            "sed|{path}",
+            "gnome-terminal|--command=tool {path}",
+            "nix-shell|-p|tool|--run|tool {path}",
+            "tmux|new-window|tool {path}",
+            // env takes a text apart
+            "env|-S|sh -c 'tool {path}'",
+            "env|-S|tool {path}",
+            "env|-S|sh -c|{path}",
+            "env|-S|sh -c",
+            "env|-Ssh -c|{path}",
+            "env|-vS|sh -c|{path}",
+            "env|-i|-u|HOME|-S|A=1 sh -c|{path}",
+            "env|--split-string=sh -c|{path}",
+            "env|--split|sh -c|{path}",
+            "/usr/bin/env|--split-string|tool {path}",
+            // cmd and PowerShell, and what else makes one text of all words
+            "cmd|/s/c|tool|{path}",
+            "cmd|/V:ON/C|tool|{path}",
+            "cmd|/r|tool|{path}",
+            "cmd|/ctool|{path}",
+            "powershell|-Command|Show-Pic|-File|{path}",
+            "powershell|Show-Pic|-File|{path}",
+            "powershell|-NoProfile|-Command|a|-File|b.ps1|{path}",
+            "powershell|{path}",
+            "ssh|host|tool|{path}",
+            "watch|tool|{path}",
+            "swaymsg|exec|tool|{path}",
+        ];
+        let missed = read.iter().filter(|w| text_fault(&words(w)).is_none());
+        assert_eq!(
+            missed.collect::<Vec<_>>(),
+            [""; 0].iter().collect::<Vec<_>>()
+        );
         for yes in [
             "gimp|{path}",
             "gimp",
@@ -867,6 +1156,21 @@ mod tests {
             "python|tool.py|--file={path}",
             "powershell|-File|tool.ps1|{path}",
             "swappy|-f|{path}|-o|{path}",
+            "env|A=1|GDK_BACKEND=x11|tool|{path}",
+            "env|-u|HOME|tool|-S|{path}",
+            "env|-S|tool --fast|{path}",
+            "sh|script.sh|-cool|{path}",
+            "sh|-e|script.sh|{path}",
+            "bash|-o|errexit|script.sh|{path}",
+            "bash|-ec|tool \"$1\"|x|{path}",
+            "perl|tool.pl|-verbose|{path}",
+            "perl|-e|print $ARGV[0]|{path}",
+            "sed|-n|p|{path}",
+            "powershell|-NoProfile|-ExecutionPolicy|Bypass|-File|tool.ps1|{path}",
+            "pwsh|-NoLogo|-WindowStyle|Hidden|-file|tool.ps1|-Path|{path}",
+            "flatpak|run|--file-forwarding|org.x.App|@@|{path}|@@",
+            "foot|-e|tool|{path}",
+            "wine|start|/ProgIDOpen|jpegfile|{path}",
         ] {
             assert_eq!(text_fault(&words(yes)), None, "{yes}");
         }
@@ -1076,8 +1380,13 @@ mod tests {
         for name in ["a.exe", "a.JAR", "a.desktop", "a.command", "a", "a.jpg.sh"] {
             let path = Path::new("/no/such/folder").join(name);
             for entry in default_apps() {
-                let e = spawn(&entry.argv_for(&path)).unwrap_err();
-                assert!(e.contains("not that of a picture"), "{name}: {e}");
+                let start = |e: Entry| spawn(&e.argv_for(&path)).map(drop);
+                for e in [
+                    settle(&entry, &path).and_then(start).unwrap_err(),
+                    start(entry).unwrap_err(),
+                ] {
+                    assert!(e.contains("not that of a picture"), "{name}: {e}");
+                }
             }
         }
         let shown = |name: &str| for_default_app(Path::new(name)).is_ok();
@@ -1088,6 +1397,109 @@ mod tests {
             [there; 3],
             "a picture, a video, a RAW"
         );
+    }
+
+    /// auditer bcb312bb (D-531): the ending says what the default app is asked for, and what is in the file says nothing.
+    #[test]
+    fn the_default_app_goes_by_the_ending() {
+        let d = crate::testutil::Scratch::new("openwith", "default");
+        let (own, all) = (d.join("own"), d.join("all"));
+        for dir in [own.join("applications/vendor"), all.join("applications")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::create_dir_all(all.join("mime")).unwrap();
+        let list = "# a comment\n50:image/jpeg:*.jpg\n40:image/old:*.jpg\n60:application/java-archive:*.jpg\n\
+                    50:text/x-linguist:*.ts\n50:video/mp2t:*.ts\n50:application/mxf:*.mxf\n50:image/png:*.png\n";
+        std::fs::write(all.join("mime/globs2"), list).unwrap();
+        let app = |at: &Path, name: &str, more: &str| {
+            let text =
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec=sh %f\n{more}\n");
+            std::fs::write(at, text).unwrap();
+        };
+        app(
+            &own.join("applications/hidden.desktop"),
+            "Hidden one",
+            "NoDisplay=true",
+        );
+        app(&all.join("applications/hidden.desktop"), "Another", "");
+        app(
+            &own.join("applications/vendor/show.desktop"),
+            "Vendor's",
+            "",
+        );
+        app(
+            &all.join("applications/term.desktop"),
+            "Term",
+            "Terminal=true",
+        );
+        app(
+            &all.join("applications/gone.desktop"),
+            "Gone",
+            "TryExec=/no/such/program",
+        );
+        app(&all.join("applications/text.desktop"), "Text", "");
+        let text = "[Desktop Entry]\nType=Application\nName=Text\nExec=sh -c \"tool %f\"\n";
+        std::fs::write(all.join("applications/text.desktop"), text).unwrap();
+        // a Java program under a picture's name: nobody looks
+        let file = d.join("a.JPG");
+        std::fs::write(&file, b"PK\x03\x04META-INF/MANIFEST.MF").unwrap();
+        let data = [own, all];
+        let asked = std::cell::RefCell::new(Vec::new());
+        let get = |path: &Path, said: &str| {
+            default_app_in(&data, path, |kind| {
+                asked.borrow_mut().push(kind.to_string());
+                Ok(said.to_string())
+            })
+        };
+        let found = get(&file, "\nhidden.desktop\n").unwrap();
+        assert_eq!(
+            (&*found.name, &found.argv[..]),
+            ("Hidden one", &["sh".into(), PATH.into()][..])
+        );
+        assert_eq!(
+            get(Path::new("b.ts"), "vendor-show.desktop\n")
+                .unwrap()
+                .name,
+            "Vendor's"
+        );
+        assert!(get(Path::new("b.mxf"), "hidden.desktop").is_ok());
+        assert_eq!(
+            *asked.borrow(),
+            ["image/jpeg", "video/mp2t", "application/mxf"]
+        );
+        for (said, why) in [
+            ("", "no program is set for image/jpeg"),
+            ("java", "does not name a program"),
+            ("../../x.desktop", "does not name a program"),
+            ("none.desktop", "is not there"),
+            ("gone.desktop", "cannot be started"),
+            ("text.desktop", "cannot be started"),
+            ("term.desktop", "Term, set for image/jpeg, needs a terminal"),
+        ] {
+            let e = get(&file, said).unwrap_err();
+            assert!(e.contains(why), "{said}: {e}");
+        }
+        let e = get(Path::new("b.edl"), "hidden.desktop").unwrap_err();
+        assert!(e.contains("no kind of file for .edl"), "{e}");
+    }
+
+    /// D-531: `xdg-open` itself never gets a picture, not from an entry of the user's own either.
+    #[test]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn xdg_open_is_never_started_for_a_picture() {
+        let own = Entry {
+            name: "mine".into(),
+            argv: vec![OPENER.into(), PATH.into()],
+            copy: EditCopy::Same,
+        };
+        assert!(own.is_default_app());
+        let e = spawn(&own.argv_for(Path::new("/a.jpg"))).unwrap_err();
+        assert!(e.contains("not looked up"), "{e}");
+        let other = Entry {
+            argv: vec!["gimp".into()],
+            ..own
+        };
+        assert_eq!(settle(&other, Path::new("/a.jpg")), Ok(other.clone()));
     }
 
     #[test]
