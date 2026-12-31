@@ -21,7 +21,7 @@ fn crop(path: &Path) -> EditUndo {
         h: 8,
     };
     let policy = UndoPolicy::new(UndoMode::Trash, 1);
-    let (_, rec) = write_crop_undoable(path, rect, 0, policy, &SystemTrash).unwrap();
+    let (_, rec) = write_crop_undoable(path, rect, 0, policy, &SystemTrash, &[]).unwrap();
     rec.unwrap()
 }
 

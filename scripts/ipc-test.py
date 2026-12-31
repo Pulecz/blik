@@ -1732,6 +1732,77 @@ def outside(rig, kb):
             press(b, "Escape")
             c.cmd("blik", "filter_all")
         c.cmd("quit")
+        b.stop()
+
+        # D-529: a link that leads out of its folder is asked about before the file it leads to changes
+        d, _ = folder("asks", 2)
+        away, was = folder("asks-away", 1)
+        there = away / "1.png"
+        (d / "3.png").symlink_to(there)
+        size = lambda p: Image.open(p).size  # noqa: E731
+        b, c = start("asks", d / "3.png")
+
+        def edit(what, how):
+            n0 = len(b.out)
+            what()
+            return wait_for(lambda: any(x.startswith(f"blik: edit {how}") for x in b.out[n0:]), 10)
+        turn = lambda: c.cmd("blik", "write_rotate_cw")  # noqa: E731
+        asks = edit(turn, "RotateCW: asks about another folder")
+        kept = there.read_bytes() == was[1]
+        c.cmd("blik", "zoom_in")
+        again = edit(turn, "RotateCW: asks about another folder")
+        check("asks: the first press turns nothing, and another command in between ends the question", asks and kept and again and there.read_bytes() == was[1],
+              str((asks, kept, again)))
+        check("asks: the second press turns the file there, the link stays", edit(turn, "RotateCW: written") and size(there) == (300, 400)
+              and (d / "3.png").is_symlink(), str(size(there)))
+        c.ok("asks: undo", "blik", "undo")
+        check("asks: undo asks nothing", wait_for(lambda: there.read_bytes() == was[1], 5))
+        c.cmd("blik", "scale_fit")
+        press(b, "alt+c")
+        r = wait_for(lambda: sway_node(drv, b.proc.pid))["rect"]
+        x, y = r["x"] + r["width"] // 2, r["y"] + r["height"] // 2
+        with kb.held("shift"):
+            ptr.drag(x - 60, y - 60, x + 60, y + 60)
+        asks = edit(lambda: kb.tap("Return"), "crop: asks about another folder")
+        kept = there.read_bytes() == was[1]
+        check("asks: Enter in the crop asks too, a second one cuts", asks and kept and edit(lambda: kb.tap("Return"), "crop: written")
+              and size(there) != (400, 300), str((asks, kept, size(there))))
+        c.ok("asks: undo", "blik", "undo")
+        wait_for(lambda: there.read_bytes() == was[1], 5)
+
+        # many: one question; an answer while other pictures are being turned waits for them (T-639)
+        noise = Image.effect_noise((3000, 2200), 60).convert("RGB")
+        noise.save(d / "4.png", compress_level=1)
+        many = [d / f"{i}.png" for i in range(4, 16)]
+        for p in many[1:]:
+            shutil.copy(many[0], p)
+        wait_for(lambda: count(c) == 15, 10)
+        drawing_stopped(b, 0.3, 10)
+        for i in (1, 2):
+            c.cmd("set_property", "playlist-pos", i)
+            c.cmd("blik", "mark_toggle")
+        n0 = len(b.out)
+        turn()
+        frames_after(b, n0, 3, 5)
+        drawing_stopped(b, 0.5, 5)
+        kept = size(d / "2.png") == (400, 300) and there.read_bytes() == was[1]
+        c.cmd("blik", "mark_invert")
+        turn()
+        busy = wait_for(lambda: any(size(p) == (2200, 3000) for p in many if p.exists()), 20)
+        kb.tap("Return")
+        done = wait_for(lambda: all(p.exists() and size(p) == (2200, 3000) for p in many), 60)
+        waits = size(d / "2.png") == (400, 300)
+        drawing_stopped(b, 0.5, 10)
+        kb.tap("Return")
+        both = wait_for(lambda: size(d / "2.png") == (300, 400) and size(there) == (300, 400), 10)
+        check("asks: many get one question, and its answer waits for the write that runs", kept and busy and done and waits and both,
+              str((kept, busy, done, waits, both)))
+        for _ in range(2):
+            c.cmd("blik", "undo")
+        back = wait_for(lambda: size(d / "2.png") == (400, 300) and there.read_bytes() == was[1]
+                        and all(p.exists() and size(p) == (3000, 2200) for p in many), 60)
+        check("asks: undo gives both back", back)
+        c.cmd("quit")
     finally:
         ptr.close()
         for w in windows:

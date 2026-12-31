@@ -13,6 +13,25 @@ pub struct Saved {
     pub stamp: Stamp,
     /// The trash item undo made (`fileops::trash_with_id`), for redo.
     pub trash_id: Option<fileops::TrashId>,
+    /// Where its folder really was: a link can have that name later (D-529).
+    home: Option<PathBuf>,
+}
+
+impl Saved {
+    /// The copy that was just written at `path`.
+    pub fn new(path: PathBuf) -> Result<Saved, String> {
+        Ok(Saved {
+            stamp: Stamp::at(&path)?,
+            home: path.parent().and_then(crate::os::real_place),
+            trash_id: None,
+            path,
+        })
+    }
+
+    fn at_home(&self) -> Result<(), String> {
+        let dir = self.path.parent().unwrap_or(&self.path);
+        crate::os::still_at(dir, self.home.as_deref())
+    }
 }
 
 /// The name the picker starts with: the picture's own name, or a URL's last segment. A server chooses the latter, so only the
@@ -68,11 +87,7 @@ pub fn write_new(dest: &Path, bytes: &[u8], from: Option<&Path>) -> Result<Saved
         crate::besteffort::remove_file(dest);
         return Err(format!("{}: {e}", dest.display()));
     }
-    Ok(Saved {
-        path: dest.to_path_buf(),
-        stamp: Stamp::of(dest)?,
-        trash_id: None,
-    })
+    Saved::new(dest.to_path_buf())
 }
 
 /// Undo a save: the copy to the trash while it is as written; a copy changed since is kept.
@@ -81,7 +96,8 @@ pub fn undo(s: &Saved) -> Result<(String, Saved), String> {
     if !fileops::occupied(&s.path) {
         return Err(format!("{name} is gone already"));
     }
-    match Stamp::of(&s.path) {
+    s.at_home()?;
+    match Stamp::at(&s.path) {
         Ok(now) if now == s.stamp => {
             let id = fileops::trash_with_id(&s.path)?;
             Ok((
@@ -104,14 +120,11 @@ pub fn redo(s: &Saved) -> Result<(String, Saved), String> {
         .trash_id
         .as_ref()
         .ok_or_else(|| format!("{name}: not found in the trash"))?;
+    s.at_home()?;
     fileops::restore_trashed(id, &s.path)?;
     Ok((
         format!("redo: the copy {name} is back"),
-        Saved {
-            path: s.path.clone(),
-            stamp: Stamp::of(&s.path)?,
-            trash_id: None,
-        },
+        Saved::new(s.path.clone())?,
     ))
 }
 
@@ -173,6 +186,30 @@ mod tests {
             write_new(&d.join(name), b"x", of.made_of()).unwrap();
             assert_eq!(crate::testutil::mode_of(&d.join(name)), 0o600, "{name}");
         }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// D-529: a saved copy goes and comes back in the folder it was saved in, not in one that has its name by then.
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_copy_stays_with_its_folder() {
+        let d = scratch("home");
+        let (dir, other) = (d.join("dir"), d.join("other"));
+        for f in [&dir, &other] {
+            std::fs::create_dir(f).unwrap();
+        }
+        let mut saved = write_new(&dir.join("a.png"), b"x", None).unwrap();
+        saved.trash_id = Some(fileops::TrashId {
+            at: d.join("no.trashinfo"),
+            mark: String::new(),
+        });
+        std::fs::rename(&dir, d.join("away")).unwrap();
+        std::os::unix::fs::symlink(&other, &dir).unwrap();
+        std::fs::write(other.join("a.png"), b"y").unwrap();
+        for said in [undo(&saved).unwrap_err(), redo(&saved).unwrap_err()] {
+            assert!(said.contains("leads to another folder now"), "{said}");
+        }
+        assert_eq!(std::fs::read(other.join("a.png")).unwrap(), b"y");
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -56,7 +56,8 @@ versions below was checked by blik's own tests alone. The first release waits fo
   asked for without the login, and an https picture is never fetched from an address without encryption (journals 0563,
   0564, 0565).
 - A rotate, flip or crop, its undo and its redo write to the file they read, or not at all: when another one lies under its
-  name by then, both stay as they are (0.8.8, journal 0598).
+  name by then, both stay as they are (0.8.8, journal 0598). A picture that is a link to another folder is asked about first,
+  and a copy takes no companion file that is a link (0.8.8, journal 0599).
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
   stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no
   link there (0.7.0, journals 0564, 0567).

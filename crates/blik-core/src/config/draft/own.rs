@@ -268,7 +268,22 @@ impl Draft {
 
     /// `typed` as the folder of the key `n`; nothing typed: none.
     pub fn set_folder(&mut self, n: u8, typed: &str) -> Result<Step, String> {
-        let typed = typed.trim();
+        self.put_folder(n, typed.trim())
+    }
+
+    /// [`Draft::set_folder`] for one that was picked from the disk: every sign of its name counts, a blank at its end too,
+    /// and a name the file cannot hold is refused (D-529).
+    pub fn pick_folder(&mut self, n: u8, dir: &Path) -> Result<Step, String> {
+        match dir.to_str() {
+            Some(_) => self.put_folder(n, &as_written(dir)),
+            None => Err(format!(
+                "{}: the name is not UTF-8, config.toml cannot hold it",
+                dir.display()
+            )),
+        }
+    }
+
+    fn put_folder(&mut self, n: u8, typed: &str) -> Result<Step, String> {
         let whole = |t: &str| t == "~" || expand_tilde(t).is_absolute();
         if !typed.is_empty() && !whole(typed) {
             return Err(format!(
@@ -471,6 +486,17 @@ mod tests {
         assert_eq!((rows(&step), d.unsaved()), (vec!["targets"], 1));
         assert_eq!(step.config.targets[1], Some("/mine".into()));
         assert_eq!(said(&d, 2), ("/mine".to_string(), false));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let mut d = Draft::open(Some(&file)).unwrap();
+            let step = d.pick_folder(4, Path::new("/mine ")).unwrap();
+            assert_eq!(step.config.targets[3], Some("/mine ".into()), "as it is");
+            let odd = Path::new(std::ffi::OsStr::from_bytes(b"/m\xff"));
+            let e = d.pick_folder(4, odd).err().unwrap();
+            assert!(e.contains("not UTF-8"), "{e}");
+            assert_eq!(d.folders_now()[3], Some("/mine ".into()));
+        }
         assert!(d
             .set_folder(4, "mine")
             .err()

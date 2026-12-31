@@ -155,7 +155,7 @@ pub const DEFAULT_JPEG_FALLBACK_QUALITY: u8 = 95;
 
 /// How a write-back should behave; mirrors the `[edit]` config section plus the caller's confirm state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EditOptions {
+pub struct EditOptions<'a> {
     /// Restore the file's mtime after the write (`[edit] rotate_keeps_mtime`). Applies to the lossy
     /// re-encode path too (owner ruling 2026-09-22: one mental model per operation).
     pub keep_mtime: bool,
@@ -167,22 +167,25 @@ pub struct EditOptions {
     /// The caller saw [`WriteOutcome::NeedsLossyConfirm`] for this same file + op and the user pressed
     /// again: actually do the lossy re-encode this time.
     pub allow_lossy: bool,
+    /// The files outside of their picture's folder that the user agreed to change ([`WriteOutcome::LeadsOut`]).
+    pub agreed: &'a [PathBuf],
 }
 
-impl EditOptions {
+impl EditOptions<'_> {
     /// Options matching the built-in config defaults (lossy fallback on, quality 95, no confirm yet).
-    pub fn new(keep_mtime: bool) -> EditOptions {
+    pub fn new(keep_mtime: bool) -> Self {
         EditOptions {
             keep_mtime,
             jpeg_lossy_fallback: true,
             jpeg_fallback_quality: DEFAULT_JPEG_FALLBACK_QUALITY,
             allow_lossy: false,
+            agreed: &[],
         }
     }
 }
 
-/// A successful [`write_transform`] call: either the file was written, or the write needs the user to
-/// confirm a lossy re-encode first (nothing touched yet).
+/// A successful [`write_transform`] or [`write_crop_undoable`] call: either the file was written, or the user has to agree
+/// first (nothing touched yet).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteOutcome {
     /// The file was written; the string is the status-line message.
@@ -190,6 +193,9 @@ pub enum WriteOutcome {
     /// A lossless transform is impossible and the lossy fallback wants a second key press; the string is
     /// the warning for the status line. The file is untouched.
     NeedsLossyConfirm(String),
+    /// The picture is a link to this file, which lies in another folder (D-529). A second call with it in
+    /// [`EditOptions::agreed`] changes it.
+    LeadsOut(PathBuf),
 }
 
 /// Rotate/flip `path` on disk so the result shows what the user sees plus `op`: the net transform is
@@ -222,10 +228,12 @@ pub fn write_transform_undoable(
     bin: &dyn TrashBin,
 ) -> Result<(WriteOutcome, Option<EditUndo>), String> {
     let extra = view.into().then(op.orient());
-    let mut sink = Sink::new(policy, bin);
-    let outcome = match write_extra(path, op, extra, options, &mut sink)? {
-        WriteOutcome::Done(msg) => WriteOutcome::Done(msg + &sink.link_words),
-        asks @ WriteOutcome::NeedsLossyConfirm(_) => asks,
+    let mut sink = Sink::new(policy, bin, options.agreed);
+    let wrote = write_extra(path, op, extra, options, &mut sink);
+    let outcome = match (sink.asks, wrote) {
+        (Some(real), _) => WriteOutcome::LeadsOut(real),
+        (None, Ok(WriteOutcome::Done(msg))) => WriteOutcome::Done(msg + &sink.link_words),
+        (None, other) => other?,
     };
     Ok((outcome, sink.record))
 }
@@ -260,11 +268,12 @@ pub(crate) fn write_inverse(rec: &EditUndo, extra: Orient, keep_mtime: bool) -> 
         jpeg_lossy_fallback: false,
         jpeg_fallback_quality: DEFAULT_JPEG_FALLBACK_QUALITY,
         allow_lossy: false,
+        agreed: &[],
     };
     let (path, mut sink) = (rec.path(), Sink::undoing(rec));
     match write_extra(path, EditOp::RotateCW, extra.inverse(), &options, &mut sink)? {
         WriteOutcome::Done(_) => Ok(()),
-        WriteOutcome::NeedsLossyConfirm(_) => {
+        WriteOutcome::NeedsLossyConfirm(_) | WriteOutcome::LeadsOut(_) => {
             Err("undo: turning back is not lossless here - file kept as is".into())
         }
     }
@@ -313,6 +322,8 @@ pub struct BulkResult {
     pub again: Vec<PathBuf>,
     /// How many of `written` are links (D-517).
     pub links: usize,
+    /// How many of `skipped` are links to files in other folders that nobody agreed to (D-529).
+    pub kept_links: usize,
     /// Errors, with the file name.
     pub failed: Vec<String>,
 }
@@ -334,6 +345,11 @@ impl BulkResult {
             0 => {}
             1 => s.push_str("; one is a link: the file it leads to changed"),
             n => s.push_str(&format!("; {n} are links: the files they lead to changed")),
+        }
+        match self.kept_links {
+            0 => {}
+            1 => s.push_str("; one leads to another folder: left as it is"),
+            n => s.push_str(&format!("; {n} lead to other folders: left as they are")),
         }
         s
     }
@@ -398,6 +414,10 @@ pub fn write_bulk(
                 }
                 // The header said lossless but libjpeg-turbo refused: left as is, like a skip.
                 Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => r.skipped += 1,
+                Ok((WriteOutcome::LeadsOut(_), _)) => {
+                    r.skipped += 1;
+                    r.kept_links += 1;
+                }
                 Err(e) => {
                     let name = path.file_name().unwrap_or_default().to_string_lossy();
                     r.failed.push(format!("{name}: {e}"));
@@ -449,18 +469,22 @@ pub fn crop_grid(path: &Path, view: impl Into<Orient>) -> (u32, u32) {
 /// defense. PNG = decode, orient, pixel crop, re-encode. A crop changes WHAT the photo is, so the
 /// mtime always updates - no config key (owner ruling 2026-09-16).
 pub fn write_crop(path: &Path, rect: CropRect, view: impl Into<Orient>) -> Result<String, String> {
-    write_crop_undoable(path, rect, view, UndoPolicy::OFF, &NoTrash).map(|(msg, _)| msg)
+    match write_crop_undoable(path, rect, view, UndoPolicy::OFF, &NoTrash, &[])?.0 {
+        WriteOutcome::Done(msg) | WriteOutcome::NeedsLossyConfirm(msg) => Ok(msg),
+        WriteOutcome::LeadsOut(real) => Err(format!("it is a link to {}", real.display())),
+    }
 }
 
 /// [`write_crop`] that keeps the original in the `policy` store first (D-048, D-053) and returns
-/// the undo record; a refused store refuses the crop, file untouched.
+/// the undo record; a refused store refuses the crop, file untouched. `agreed` as in [`EditOptions`].
 pub fn write_crop_undoable(
     path: &Path,
     rect: CropRect,
     view: impl Into<Orient>,
     policy: UndoPolicy,
     bin: &dyn TrashBin,
-) -> Result<(String, Option<EditUndo>), String> {
+    agreed: &[PathBuf],
+) -> Result<(WriteOutcome, Option<EditUndo>), String> {
     if rect.w == 0 || rect.h == 0 {
         return Err("crop region is empty - file kept as is".to_string());
     }
@@ -469,22 +493,26 @@ pub fn write_crop_undoable(
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    let mut sink = Sink::new(policy, bin);
-    let msg = match ext.as_str() {
+    let mut sink = Sink::new(policy, bin, agreed);
+    let wrote = match ext.as_str() {
         "jpg" | "jpeg" => jpeg::crop(path, rect, view.into(), &mut sink),
         "png" => crop_png(path, rect, view.into(), &mut sink),
         _ => Err(format!(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
-    }?;
-    Ok((msg + &sink.link_words, sink.record))
+    };
+    let outcome = match sink.asks {
+        Some(real) => WriteOutcome::LeadsOut(real),
+        None => WriteOutcome::Done(wrote? + &sink.link_words),
+    };
+    Ok((outcome, sink.record))
 }
 
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
 fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Result<String, String> {
     let _picture = crate::share::Scope::enter();
-    let (from, img, exif) = open_png(path)?;
+    let (from, img, exif) = open_png(path, sink)?;
     let oriented = apply_orient_dynamic(&img, exif.then(view));
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
         return Err("crop region is outside the image - file kept as is".to_string());
@@ -504,8 +532,8 @@ fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Resul
 
 /// The PNG at `path` as it is stored, and the turn its EXIF asks for (T-621: a turn or a cut was made as if it had none, on
 /// another part of the picture than the one shown).
-fn open_png(path: &Path) -> Result<(Opened, image::DynamicImage, Orient), String> {
-    let from = Opened::read(path)?;
+fn open_png(path: &Path, sink: &mut Sink) -> Result<(Opened, image::DynamicImage, Orient), String> {
+    let from = sink.open(path)?;
     let img = crate::decode::open_image(&from.bytes)
         .map_err(|e| format!("decode {}: {e}", path.display()))?;
     let turn = crate::exif::read_orientation_bytes(&from.bytes).unwrap_or(1);
@@ -544,7 +572,7 @@ fn write_png(
     sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
     let _picture = crate::share::Scope::enter();
-    let (from, img, exif) = open_png(path)?;
+    let (from, img, exif) = open_png(path, sink)?;
     let out = apply_orient_dynamic(&img, exif.then(extra));
     let mut bytes = Vec::new();
     out.write_to(
@@ -621,7 +649,7 @@ mod jpeg {
         options: &EditOptions,
         sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
-        let from = Opened::read(path)?;
+        let from = sink.open(path)?;
         let bytes = &from.bytes;
         let exif_orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
         let net = Orient::from_exif(exif_orientation).then(extra);
@@ -900,7 +928,7 @@ mod jpeg {
         view: Orient,
         sink: &mut Sink,
     ) -> Result<String, String> {
-        let from = Opened::read(path)?;
+        let from = sink.open(path)?;
         let bytes = &from.bytes;
         let header = turbojpeg::read_header(bytes).map_err(|e| format!("read JPEG header: {e}"))?;
         // T-421: the lossless crop's transform is held to the ceiling too
@@ -1184,11 +1212,89 @@ mod tests {
         assert!(one.ends_with(&said), "{one}");
     }
 
+    /// D-529: a link that leads out of its folder is asked about before the file it leads to changes, by each kind of edit
+    /// and once for many. A yes is for that one file.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_that_would_leave_the_folder_asks_first() {
+        let (shown, other) = (scratch_dir("asks"), scratch_dir("asks-other"));
+        let (file, near) = (other.join("a.png"), shown.join("near.png"));
+        for f in [&file, &near] {
+            probe().save(f).unwrap();
+        }
+        let before = std::fs::read(&file).unwrap();
+        let [out, inside] = ["out.png", "inside.png"].map(|n| shown.join(n));
+        std::os::unix::fs::symlink(&file, &out).unwrap();
+        std::os::unix::fs::symlink("near.png", &inside).unwrap();
+        let real = file.canonicalize().unwrap();
+        assert_eq!(crate::edit_undo::outside(&out), Some(real.clone()));
+        assert_eq!(crate::edit_undo::outside(&inside), None);
+        assert_eq!(crate::edit_undo::outside(&near), None);
+
+        let options = EditOptions::new(true);
+        let turn = |options: &EditOptions, p: &Path| {
+            write_transform(p, EditOp::RotateCW, 0, options).unwrap()
+        };
+        let asks = WriteOutcome::LeadsOut(real.clone());
+        assert_eq!(turn(&options, &out), asks);
+        let rect = CropRect {
+            x: 0,
+            y: 0,
+            w: 1,
+            h: 1,
+        };
+        let crop = |agreed: &[PathBuf]| {
+            write_crop_undoable(&out, rect, 0, UndoPolicy::OFF, &NoTrash, agreed)
+                .unwrap()
+                .0
+        };
+        assert_eq!(crop(&[]), asks);
+        assert_eq!(
+            crop(std::slice::from_ref(&near)),
+            asks,
+            "a yes for another file"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        done(Ok(turn(&options, &inside)));
+
+        let names = [&out, &near].map(|n| (n.clone(), Orient::from_quarters(0)));
+        let bulk = |agreed: &[PathBuf]| {
+            let options = EditOptions { agreed, ..options };
+            let op = EditOp::RotateCW;
+            write_bulk(
+                &names,
+                op,
+                &options,
+                false,
+                UndoPolicy::OFF,
+                &NoTrash,
+                &|| {},
+            )
+        };
+        let r = bulk(&[]);
+        assert_eq!(
+            (r.written.len(), r.skipped, r.kept_links),
+            (1, 1, 1),
+            "{r:?}"
+        );
+        let line = r.line(EditOp::RotateCW);
+        assert!(
+            line.ends_with("one leads to another folder: left as it is"),
+            "{line}"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(bulk(std::slice::from_ref(&real)).links, 1);
+        assert_eq!(image::image_dimensions(&file).unwrap(), (2, 3));
+        done(Ok(crop(&[real])));
+        assert_eq!(image::image_dimensions(&file).unwrap(), (1, 1));
+        assert!(out.is_symlink());
+    }
+
     /// Unwrap a write that must have actually written (Done), returning its status message.
     fn done(result: Result<WriteOutcome, String>) -> String {
         match result.unwrap() {
             WriteOutcome::Done(msg) => msg,
-            WriteOutcome::NeedsLossyConfirm(msg) => panic!("unexpected confirm request: {msg}"),
+            other => panic!("it asks first: {other:?}"),
         }
     }
 
@@ -1554,7 +1660,7 @@ mod tests {
             w: 10,
             h: 10,
         };
-        let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
+        let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin, &[]).unwrap();
         assert_eq!(image::open(&path).unwrap().width(), 10);
         crate::edit_undo::undo(&rec.unwrap(), &bin, false).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), original);
@@ -1658,7 +1764,7 @@ mod tests {
                 &path,
                 rect,
                 Orient::IDENTITY,
-                &mut Sink::new(UndoPolicy::OFF, &NoTrash),
+                &mut Sink::new(UndoPolicy::OFF, &NoTrash, &[]),
             )
             .unwrap_err();
             assert!(refused(e.clone()) && e.ends_with("file kept as is"), "{e}");
@@ -1721,7 +1827,7 @@ mod tests {
                 w: 32,
                 h: 32,
             };
-            let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
+            let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin, &[]).unwrap();
             undo(&rec.unwrap(), &bin, false).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), original);
             // Confirmed lossy re-encode, memory store: byte-identical original back.
@@ -2176,7 +2282,7 @@ mod tests {
                     assert!(msg.contains("press again"), "{msg}");
                     assert!(msg.contains("quality 95"), "{msg}");
                 }
-                WriteOutcome::Done(msg) => panic!("wrote without confirm: {msg}"),
+                other => panic!("no question about the quality: {other:?}"),
             }
             assert_eq!(
                 std::fs::read(&path).unwrap(),

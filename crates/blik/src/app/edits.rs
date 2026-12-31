@@ -56,7 +56,7 @@ impl UndoRun {
     }
 }
 
-/// The count prompt before a bulk write, shown only when some JPEG cannot turn losslessly.
+/// The count prompt before a bulk write, shown only when some JPEG cannot turn losslessly or some file lies elsewhere.
 pub(crate) struct BulkPrompt {
     op: EditOp,
     /// Each with its list's turn.
@@ -64,6 +64,28 @@ pub(crate) struct BulkPrompt {
     lossless: usize,
     reencode: usize,
     unsupported: usize,
+    /// The files in other folders that links among them lead to (D-529).
+    outside: Vec<PathBuf>,
+}
+
+impl BulkPrompt {
+    fn asks(&self) -> bool {
+        self.reencode > 0 || !self.outside.is_empty()
+    }
+
+    /// Whether there is more to agree to than what goes without a question.
+    fn has_all(&self, fallback: bool) -> bool {
+        self.reencode > 0 && fallback || !self.outside.is_empty()
+    }
+
+    /// The button for the rest.
+    fn few(&self) -> &'static str {
+        match (self.reencode > 0, self.outside.is_empty()) {
+            (_, true) => "lossless only",
+            (false, false) => "without the links",
+            (true, false) => "lossless only, without the links",
+        }
+    }
 }
 
 /// A single write-back (rotate / flip / crop) on its worker thread (T-049): the write and its
@@ -76,12 +98,20 @@ pub(crate) struct EditRun {
     started: Instant,
 }
 
-pub(crate) enum EditDone {
-    Transform {
-        op: EditOp,
-        result: Result<(WriteOutcome, Option<EditUndo>), String>,
-    },
-    Crop(Result<(String, Option<EditUndo>), String>),
+/// An edit of one picture and what was asked about it so far; the same key again is the yes.
+pub(crate) struct Asked {
+    id: ItemId,
+    /// None = the crop.
+    op: Option<EditOp>,
+    /// A JPEG may be compressed anew.
+    lossy: bool,
+    /// The file in another folder that a link leads to (D-529).
+    pub(crate) agreed: Vec<PathBuf>,
+}
+
+pub(crate) struct EditDone {
+    pub(crate) asked: Asked,
+    pub(crate) result: Result<(WriteOutcome, Option<EditUndo>), String>,
 }
 
 fn bulk_verb(op: EditOp) -> &'static str {
@@ -127,21 +157,41 @@ impl App {
         } else {
             0
         };
-        // A second press of the SAME op on the SAME image confirms a pending lossy re-encode.
         let seen = item.source.turn().then(view_quarters.into());
-        let allow_lossy = self.pending_lossy == Some((id, op));
-        self.pending_lossy = None;
-        let options = EditOptions {
+        let asked = self.answered(id, Some(op));
+        let options = self.edit_options();
+        let policy = self.undo_policy;
+        self.run_edit(id, view_quarters, ctx, move || {
+            let options = EditOptions {
+                allow_lossy: asked.lossy,
+                agreed: &asked.agreed,
+                ..options
+            };
+            let result = write_transform_undoable(&path, op, seen, &options, policy, &SystemTrash);
+            EditDone { asked, result }
+        });
+    }
+
+    /// `[edit]` as a write takes it; nothing is agreed to.
+    fn edit_options(&self) -> EditOptions<'static> {
+        EditOptions {
             keep_mtime: self.rotate_keeps_mtime,
             jpeg_lossy_fallback: self.jpeg_lossy_fallback,
             jpeg_fallback_quality: self.jpeg_fallback_quality,
-            allow_lossy,
-        };
-        let policy = self.undo_policy;
-        self.run_edit(id, view_quarters, ctx, move || EditDone::Transform {
+            allow_lossy: false,
+            agreed: &[],
+        }
+    }
+
+    /// What this press agrees to: the SAME edit of the SAME picture a second time is the yes to what was asked.
+    pub(crate) fn answered(&mut self, id: ItemId, op: Option<EditOp>) -> Asked {
+        let same = |a: &Asked| a.id == id && a.op == op;
+        self.asked.take().filter(same).unwrap_or(Asked {
+            id,
             op,
-            result: write_transform_undoable(&path, op, seen, &options, policy, &SystemTrash),
-        });
+            lossy: false,
+            agreed: Vec::new(),
+        })
     }
 
     /// Run one write-back on a worker (T-049); `quarters` = the view rotation it bakes in.
@@ -188,51 +238,56 @@ impl App {
         self.edit_run = None;
         if self.verbose {
             // The kind and the outcome only, never the file name (the owner tests on real photos).
-            let (what, how) = match &done {
-                EditDone::Transform { op, result } => (
-                    format!("{op:?}"),
-                    match result {
-                        Ok((WriteOutcome::Done(_), _)) => "written",
-                        Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => "asks to re-encode",
-                        Err(_) => "refused",
-                    },
-                ),
-                EditDone::Crop(result) => (
-                    "crop".to_string(),
-                    if result.is_ok() { "written" } else { "refused" },
-                ),
+            let what = done
+                .asked
+                .op
+                .map_or("crop".to_string(), |op| format!("{op:?}"));
+            let how = match &done.result {
+                Ok((WriteOutcome::Done(_), _)) => "written",
+                Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => "asks to re-encode",
+                Ok((WriteOutcome::LeadsOut(_), _)) => "asks about another folder",
+                Err(_) => "refused",
             };
             println!(
                 "blik: edit {what}: {how}, {:.0} ms",
                 started.elapsed().as_secs_f64() * 1000.0
             );
         }
-        let wrote = |app: &mut Self, msg: String, rec: Option<EditUndo>| {
-            if app.playlist.current_id() == Some(id) {
-                app.view.rotation_quarters = (app.view.rotation_quarters + 4 - quarters) % 4;
-            }
-            app.turns_written(&[id]);
-            app.after_disk_edit(id);
-            app.status = Some(app.record_edit_undo(rec, msg));
-        };
-        match done {
-            EditDone::Transform { op, result } => match result {
-                Ok((WriteOutcome::Done(msg), rec)) => wrote(self, msg, rec),
-                Ok((WriteOutcome::NeedsLossyConfirm(msg), _)) => {
-                    self.pending_lossy = Some((id, op));
-                    self.status = Some(msg);
-                }
-                Err(e) => self.alert(e),
-            },
-            EditDone::Crop(result) => match result {
-                Ok((msg, rec)) => {
+        let mut asked = done.asked;
+        match done.result {
+            Ok((WriteOutcome::Done(msg), rec)) => {
+                if asked.op.is_none() {
                     self.crop = None;
-                    wrote(self, msg, rec);
                 }
-                Err(e) => self.alert(e),
-            },
+                if self.playlist.current_id() == Some(id) {
+                    self.view.rotation_quarters = (self.view.rotation_quarters + 4 - quarters) % 4;
+                }
+                self.turns_written(&[id]);
+                self.after_disk_edit(id);
+                self.status = Some(self.record_edit_undo(rec, msg));
+            }
+            Ok((WriteOutcome::NeedsLossyConfirm(msg), _)) => {
+                asked.lossy = true;
+                self.ask_edit(asked, msg);
+            }
+            Ok((WriteOutcome::LeadsOut(file), _)) => {
+                let folder = file.parent().unwrap_or(&file).display();
+                let msg =
+                    format!("a link: the file is in {folder} - press again to change it there");
+                asked.agreed = vec![file];
+                self.ask_edit(asked, msg);
+            }
+            Err(e) => self.alert(e),
         }
         self.quit_if_asked(ctx);
+    }
+
+    /// A question holds for the picture it was asked about, while that one is shown.
+    fn ask_edit(&mut self, asked: Asked, msg: String) {
+        if self.playlist.current_id() == Some(asked.id) {
+            self.asked = Some(asked);
+        }
+        self.status = Some(msg);
     }
 
     /// Classify the marked files by header (T-046) on a worker: all lossless = write at once; otherwise the
@@ -247,6 +302,7 @@ impl App {
             lossless: 0,
             reencode: 0,
             unsupported: 0,
+            outside: Vec::new(),
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let total = sorted.paths.len();
@@ -260,6 +316,7 @@ impl App {
                     blik_core::BulkClass::Reencode => sorted.reencode += 1,
                     blik_core::BulkClass::Unsupported(_) => sorted.unsupported += 1,
                 }
+                sorted.outside.extend(edit_undo::outside(p));
                 blik_core::besteffort::send(&tx, BulkMsg::Progress);
                 ctx.request_repaint();
             }
@@ -275,26 +332,15 @@ impl App {
         });
     }
 
-    /// Write `op` into `paths` on a worker; `lossy` = re-encode the unaligned JPEGs too.
-    fn run_bulk(
-        &mut self,
-        op: EditOp,
-        paths: Vec<(PathBuf, Orient)>,
-        lossy: bool,
-        ctx: &egui::Context,
-    ) {
-        // The count prompt can be answered after a tree drop started a move (D-107).
-        if self.disk_busy() {
+    /// Write what was sorted on a worker; `all` = also what was asked about: the unaligned JPEGs, compressed anew, and the
+    /// files that links lead to in other folders.
+    fn run_bulk(&mut self, sorted: BulkPrompt, all: bool, ctx: &egui::Context) {
+        if self.disk_busy() || self.bulk_busy() {
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
-        let total = paths.len();
-        let options = EditOptions {
-            keep_mtime: self.rotate_keeps_mtime,
-            jpeg_lossy_fallback: self.jpeg_lossy_fallback,
-            jpeg_fallback_quality: self.jpeg_fallback_quality,
-            allow_lossy: false,
-        };
+        let (op, total) = (sorted.op, sorted.paths.len());
+        let options = self.edit_options();
         let policy = self.undo_policy;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -302,7 +348,12 @@ impl App {
                 blik_core::besteffort::send(&tx, BulkMsg::Progress);
                 ctx.request_repaint();
             };
-            let r = blik_core::write_bulk(&paths, op, &options, lossy, policy, &SystemTrash, &tick);
+            let options = EditOptions {
+                agreed: if all { &sorted.outside } else { &[] },
+                ..options
+            };
+            let paths = &sorted.paths;
+            let r = blik_core::write_bulk(paths, op, &options, all, policy, &SystemTrash, &tick);
             blik_core::besteffort::send(&tx, BulkMsg::Finished(Box::new(r)));
             ctx.request_repaint();
         });
@@ -336,8 +387,8 @@ impl App {
                     run.done += 1;
                     self.status = Some(format!("{} {}/{} ...", run.verb, run.done, run.total));
                 }
-                Ok(BulkMsg::Sorted(sorted)) if sorted.reencode == 0 => {
-                    self.run_bulk(sorted.op, sorted.paths, false, ctx);
+                Ok(BulkMsg::Sorted(sorted)) if !sorted.asks() => {
+                    self.run_bulk(*sorted, false, ctx);
                     return;
                 }
                 Ok(BulkMsg::Sorted(sorted)) => {
@@ -378,6 +429,7 @@ impl App {
         };
         let fallback = self.jpeg_lossy_fallback;
         let quality = self.jpeg_fallback_quality;
+        let (has_all, few) = (p.has_all(fallback), p.few());
         let (mut all, mut only, mut cancel) = (false, false, false);
         let modal = style::modal(ctx, self.ui_id("bulk_prompt"), |ui| {
             ui.heading(format!(
@@ -390,14 +442,21 @@ impl App {
                  written back (format)",
                 p.lossless, p.reencode, p.unsupported
             ));
+            match p.outside.len() {
+                0 => {}
+                1 => drop(ui.label("One is a link to a file in another folder: that file changes")),
+                n => drop(ui.label(format!(
+                    "{n} are links to files in other folders: those files change"
+                ))),
+            }
             ui.horizontal(|ui| {
-                if fallback {
+                if has_all {
                     all |= ui.button("Enter  all").clicked();
                 }
-                only |= ui.button("s  lossless only").clicked();
+                only |= ui.button(format!("s  {few}")).clicked();
                 cancel |= ui.button("Esc  cancel").clicked();
             });
-            if !fallback {
+            if !fallback && p.reencode > 0 {
                 ui.label("[edit] jpeg_lossy_fallback = false: the unaligned ones are skipped");
             }
         });
@@ -409,9 +468,18 @@ impl App {
         }
     }
 
-    pub(crate) fn confirm_bulk(&mut self, lossy: bool, ctx: &egui::Context) {
+    /// The answer to the count prompt. It can come after a drop in the tree started a move (D-107) or a command from
+    /// elsewhere another write: the question stays then, until that one is done.
+    pub(crate) fn confirm_bulk(&mut self, all: bool, ctx: &egui::Context) {
+        let fallback = self.jpeg_lossy_fallback;
+        if all && !(self.bulk_prompt.as_ref()).is_some_and(|p| p.has_all(fallback)) {
+            return;
+        }
+        if self.disk_busy() || self.bulk_busy() {
+            return;
+        }
         if let Some(p) = self.bulk_prompt.take() {
-            self.run_bulk(p.op, p.paths, lossy && self.jpeg_lossy_fallback, ctx);
+            self.run_bulk(p, all, ctx);
         }
     }
 

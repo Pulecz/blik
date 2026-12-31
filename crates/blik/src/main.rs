@@ -82,7 +82,7 @@ pub(crate) use app::args::open_files;
 use app::args::{name_x_authority, pin_malloc_mmap_threshold, pwd_follows_cwd, raise_open_files};
 use app::books::BookReturn;
 use app::culling::CullRun;
-pub(crate) use app::edits::EditDone;
+pub(crate) use app::edits::{Asked, EditDone};
 use app::edits::{BulkPrompt, BulkRun, EditRun, UndoRun};
 pub(crate) use app::exports::Copied;
 #[cfg(feature = "video")]
@@ -120,9 +120,8 @@ use blik_core::history::History;
 use blik_core::input::OrderPick;
 use blik_core::tone::Tone;
 use blik_core::{
-    batch, cull, prefetch_radius, Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode,
-    Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState,
-    FRAME_BYTES_ESTIMATE,
+    batch, cull, prefetch_radius, Command, ItemId, Key, KeyChord, Keymap, Limits, Mode, Palette,
+    Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
 };
 use eframe::egui;
 use std::collections::{BTreeMap, HashMap};
@@ -763,9 +762,9 @@ struct App {
     history: History,
     /// The turns of the list that writes took over (T-553).
     turns: blik_core::turns::Turns,
-    /// A lossy re-encode waiting for its confirming second key press: (image, op). Cleared by any other
+    /// An edit waiting for its confirming second key press. Cleared by any other
     /// command and by navigation, so a stale confirm can never fire.
-    pending_lossy: Option<(ItemId, EditOp)>,
+    asked: Option<Asked>,
     /// Crop mode (alt+c): Some while the rubber-band overlay is up. It owns the keyboard (Enter
     /// writes, Esc cancels) and the pointer (drag frames instead of panning). Cleared on navigation.
     crop: Option<crop::CropState>,

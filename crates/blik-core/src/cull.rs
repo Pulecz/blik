@@ -49,13 +49,26 @@ fn restore_from_trash(original: &Path, id: Option<&TrashId>) -> Result<(), Miss>
     }
 }
 
+/// Size and time of a file as blik left it. Not known of one that nobody could ask right after.
+type Mark = Option<crate::edit_undo::Stamp>;
+
+/// Refuses to take back `dest` when it is not as the move left it: another file, or somebody's work by now (D-529).
+fn as_moved(dest: &Path, mark: &Mark) -> Result<(), String> {
+    let now = crate::edit_undo::Stamp::at(dest).ok();
+    if now.is_some() && now == *mark {
+        return Ok(());
+    }
+    Err(format!("changed since the move, stays: {}", dest.display()))
+}
+
 /// One moved item: its original list index, the `Item` (original source), where the file now lives,
-/// and each companion as `(where it now lives, where it came from)`.
+/// and each companion as `(where it now lives, where it came from)`, all with their mark.
 pub struct MoveEntry {
     pub idx: usize,
     pub item: Item,
     pub dest: PathBuf,
-    pub companions: Vec<(PathBuf, PathBuf)>,
+    mark: Mark,
+    companions: Vec<(PathBuf, PathBuf, Mark)>,
     /// Where its folder really was ([`home_of`]).
     pub home: Option<PathBuf>,
 }
@@ -308,9 +321,30 @@ struct Tally {
     companions: usize,
     errors: usize,
     first_error: Option<String>,
+    /// Copied pictures that are links: what they lead to was copied (D-529).
+    links: usize,
+    /// Companions that are links: left out of a copy, for what they lead to is nothing of this folder.
+    left_links: usize,
 }
 
 impl Tally {
+    /// What a copy says of the links in it, behind its hint. One picture alone was meant as it is.
+    fn link_words(&self, images: usize) -> String {
+        let mut s = String::new();
+        match self.links {
+            0 => {}
+            _ if images == 1 => {}
+            1 => s.push_str("; 1 of them a link: what it leads to was copied"),
+            n => s = format!("; {n} of them links: what they lead to was copied"),
+        }
+        match self.left_links {
+            0 => {}
+            1 => s.push_str("; one companion is a link: left out"),
+            n => s.push_str(&format!("; {n} companions are links: left out")),
+        }
+        s
+    }
+
     fn fail(&mut self, e: String) {
         self.errors += 1;
         self.first_error.get_or_insert(e);
@@ -615,20 +649,24 @@ pub fn plan_send(
     }))
 }
 
-fn run_copy(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) -> Done {
+fn run_copy(mut planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) -> Done {
     let mut made = Vec::new();
     let mut tally = Tally::default();
     let mut images = 0;
     let stamped = |m: PathBuf| crate::edit_undo::Stamp::of(&m).map(|stamp| (m, stamp));
-    for plan in &planned {
+    for plan in &mut planned {
         if tally.first_label.is_none() {
             tally.first_label = Some(plan.item.source.label());
         }
+        let all = plan.companions.len();
+        plan.companions.retain(|c| !c.is_symlink());
+        tally.left_links += all - plan.companions.len();
         let copied = fileops::copy_into(&plan.path, &plan.companions, &dir)
             .and_then(|(dest, rest)| Ok((stamped(dest)?, rest)));
         match copied {
             Ok((m, rest)) => {
                 images += 1;
+                tally.links += usize::from(plan.path.is_symlink());
                 made.push(m);
                 let copies = with_companions(
                     plan.companions.iter().zip(rest),
@@ -666,13 +704,18 @@ fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) 
             Ok((dest, rest)) => {
                 let moved = with_companions(
                     plan.companions.into_iter().zip(rest),
-                    |(c, to)| fileops::rename_noclobber(&c, &to).map(|()| (to, c)),
+                    |(c, to)| {
+                        fileops::rename_noclobber(&c, &to)?;
+                        let mark = crate::edit_undo::Stamp::at(&to).ok();
+                        Ok((to, c, mark))
+                    },
                     &mut tally.errors,
                     &mut tally.first_error,
                 );
                 tally.companions += moved.len();
                 entries.push(MoveEntry {
                     home,
+                    mark: crate::edit_undo::Stamp::at(&dest).ok(),
                     idx: plan.idx,
                     item: plan.item,
                     dest,
@@ -822,19 +865,6 @@ fn undo_status(
     text
 }
 
-/// Restore an entry's companions after its image came back; failures are counted, never fatal.
-fn restore_companions<'a>(
-    pairs: impl Iterator<Item = (&'a Path, &'a Path)>,
-    restore: impl Fn(&Path, &Path) -> Result<(), String>,
-    tally: &mut Tally,
-) {
-    for (from, to) in pairs {
-        if let Err(e) = restore(from, to) {
-            tally.fail(e);
-        }
-    }
-}
-
 /// Reverse the cull op in `undo`. Entries whose restore fails stay in the record, so pressing `u` again
 /// retries just those; the list only ever gains entries whose file is really back.
 pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
@@ -915,15 +945,15 @@ fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Do
                     let why = format!("not there any more: {}", e.dest.display());
                     return Err(Miss { why, lost: true });
                 }
+                as_moved(&e.dest, &e.mark).map_err(|why| Miss { why, lost: true })?;
                 at_home(p, e.home.as_deref())?;
                 fileops::move_back(&e.dest, p)?;
-                restore_companions(
-                    e.companions
-                        .iter()
-                        .map(|(dest, orig)| (dest.as_path(), orig.as_path())),
-                    fileops::move_back,
-                    &mut companions,
-                );
+                for (dest, orig, mark) in &e.companions {
+                    let back = as_moved(dest, mark).and_then(|()| fileops::move_back(dest, orig));
+                    if let Err(why) = back {
+                        companions.fail(why);
+                    }
+                }
                 Ok(())
             }
             None => Err("not a file source".to_string().into()),
@@ -1065,7 +1095,7 @@ pub fn apply(
                 tally.companions,
                 tally.errors,
                 tally.first_error.as_deref(),
-                &hint,
+                &(hint + &tally.link_words(images)),
             );
             if !made.is_empty() {
                 *undo = Some(CullOp::Copied { made, sources, dir });
@@ -1190,6 +1220,87 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     static COUNTER: AtomicU32 = AtomicU32::new(0);
+
+    fn everything() -> CompanionRule {
+        CompanionRule::builtin()
+    }
+
+    /// D-529: what lies at the target now can be another file, or somebody's work. It stays; the rest comes back.
+    #[test]
+    fn undo_of_a_move_leaves_what_was_changed_since() {
+        let (inbox, bin, mut pl, targets) = setup(2, 0);
+        for i in 0..2 {
+            std::fs::write(inbox.join(format!("img_{i}.xmp")), b"stars").unwrap();
+        }
+        let ids: Vec<_> = pl.items().iter().map(|it| it.id).collect();
+        let mut undo = None;
+        let dir = targets[0].clone().unwrap();
+        send_to_dir(&mut pl, &mut undo, &ids, &dir, false, "", &everything());
+        std::fs::write(bin.join("img_0.png"), b"retouched").unwrap();
+        std::fs::write(bin.join("img_1.xmp"), b"more stars").unwrap();
+        let out = undo_last(&mut pl, &mut undo);
+        let said = &out.status;
+        assert!(
+            said.contains("moved 1 back, 1 failed: changed since the move"),
+            "{said}"
+        );
+        assert!(
+            said.contains("1 companion file not restored: changed since"),
+            "{said}"
+        );
+        assert!(undo.is_none(), "nothing to try again");
+        assert_eq!(std::fs::read(bin.join("img_0.png")).unwrap(), b"retouched");
+        assert_eq!(std::fs::read(bin.join("img_1.xmp")).unwrap(), b"more stars");
+        assert!(!inbox.join("img_0.png").exists() && inbox.join("img_1.png").exists());
+        assert_eq!(pl.len(), 1);
+        for d in [inbox, bin] {
+            crate::testutil::remove_tree(&d);
+        }
+    }
+
+    /// D-529: a copy takes no companion that is a link, and says how many of many pictures are links.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_counts_the_links_in_it() {
+        let (inbox, bin, _, _) = setup(1, 0);
+        let away = scratch();
+        std::fs::write(away.join("notes"), b"private").unwrap();
+        std::fs::write(away.join("p.png"), b"p").unwrap();
+        std::os::unix::fs::symlink(away.join("notes"), inbox.join("img_0.txt")).unwrap();
+        std::os::unix::fs::symlink(away.join("p.png"), inbox.join("l.png")).unwrap();
+        std::fs::write(inbox.join("l.xmp"), b"stars").unwrap();
+        let files = ["img_0.png", "l.png"].map(|n| Source::File(inbox.join(n)));
+        let mut pl = Playlist::new(files, 0);
+        let ids: Vec<_> = pl.items().iter().map(|it| it.id).collect();
+        let mut copy = |ids: &[ItemId], to: &str| {
+            std::fs::create_dir(bin.join(to)).unwrap();
+            let dir = bin.join(to);
+            send_to_dir(
+                &mut pl,
+                &mut None,
+                ids,
+                &dir,
+                true,
+                "u to undo",
+                &everything(),
+            )
+            .status
+        };
+        assert_eq!(
+            copy(&ids, "all"),
+            "copied 2 images +1 companion  (u to undo; 1 of them a link: what it leads to was copied; one companion is a \
+             link: left out)"
+        );
+        assert!(!bin.join("all/img_0.txt").exists());
+        assert_eq!(std::fs::read(bin.join("all/l.png")).unwrap(), b"p");
+        assert_eq!(
+            copy(&ids[1..], "one"),
+            "copied l.png +1 companion  (u to undo)"
+        );
+        for d in [inbox, bin, away] {
+            crate::testutil::remove_tree(&d);
+        }
+    }
 
     /// A unique empty scratch dir under the system temp dir. Removed by the test.
     fn scratch() -> PathBuf {

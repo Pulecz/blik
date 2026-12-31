@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0599 | 2026-12-31 | Links, and what changed since | this commit | T-639; D-529, D-517 |
 | 0598 | 2026-12-31 | An edit changes the file it read | 9387d2e5 and this commit | T-638; D-528, D-514 |
 | 0597 | 2026-12-31 | The source goes public, without a release | this commit | T-637; D-527, D-450 |
 | 0596 | 2026-12-30 | Names people know, and a list that stays where it is scrolled | this commit | T-633, T-634, T-635, T-636; D-526, D-524 |

@@ -168,17 +168,37 @@ pub fn can_be_named(folder: &Path) -> bool {
     (folder.to_str()).is_some_and(|f| parts(f, cfg!(windows)).is_some())
 }
 
-/// What the folder of `path` really is still lies in what `folder` really is, and the file is there. The file may be a
-/// link: it is shown, not followed.
-fn really_there(path: &Path, folder: &Path) -> Result<(), No> {
+/// Where `path` really lies, when what its folder really is lies in what `folder` really is, and the file is there. This
+/// place is shown, not `path`: a link on the way could lead elsewhere by then (D-529). The file may be a link: it is shown,
+/// not followed.
+fn really_there(path: &Path, folder: &Path) -> Result<PathBuf, No> {
     let real = |p: &Path| std::fs::canonicalize(p).map_err(|_| No::Gone);
-    let within = real(path.parent().ok_or(No::Gone)?)?.starts_with(real(folder)?);
-    if !within {
+    let home = real(path.parent().ok_or(No::Gone)?)?;
+    if !home.starts_with(real(folder)?) {
         return Err(No::Elsewhere);
     }
-    std::fs::symlink_metadata(path)
-        .map(drop)
-        .map_err(|_| No::Gone)
+    let file = home.join(path.file_name().ok_or(No::Gone)?);
+    match std::fs::symlink_metadata(&file) {
+        Ok(_) => Ok(plain(file)),
+        Err(_) => Err(No::Gone),
+    }
+}
+
+/// The Explorer takes no path in the form in which Windows gives a real one, `\\?\C:\` or `\\?\UNC\`.
+#[cfg(windows)]
+fn plain(real: PathBuf) -> PathBuf {
+    let Some(rest) = real.to_str().and_then(|t| t.strip_prefix(r"\\?\")) else {
+        return real;
+    };
+    match rest.strip_prefix(r"UNC\") {
+        Some(share) => format!(r"\\{share}").into(),
+        None => rest.into(),
+    }
+}
+
+#[cfg(not(windows))]
+fn plain(real: PathBuf) -> PathBuf {
+    real
 }
 
 /// How long a disk may take: a link that waits for a dead one would leave a process behind at every click.
@@ -192,11 +212,10 @@ pub fn follow(link: &str, links: &Links) -> Result<(), No> {
     }
     let folder = named(&path, &links.folders, cfg!(windows)).ok_or(No::Elsewhere)?;
     let (path, folder) = (own_signs(path), folder.to_path_buf());
-    let file = path.clone();
-    within(DISK, move || really_there(&file, &folder)).unwrap_or(Err(No::NoAnswer))?;
+    let file = within(DISK, move || really_there(&path, &folder)).unwrap_or(Err(No::NoAnswer))?;
     // a page may ask a hundred times: one window a second is enough
     match seldom("link", Duration::from_secs(1)) {
-        Some(_turn) => show(&path, &links.program).map_err(No::Failed),
+        Some(_turn) => show(&file, &links.program).map_err(No::Failed),
         None => Ok(()),
     }
 }
@@ -742,15 +761,20 @@ mod tests {
         symlink("nowhere", pics.join("broken.jpg")).unwrap();
         symlink(&pics, dir.join("door")).unwrap();
         let at = |p: PathBuf| really_there(&p, &pics);
-        assert_eq!(at(pics.join("a.jpg")), Ok(()));
-        assert_eq!(at(pics.join("linked.jpg")), Ok(()));
-        assert_eq!(at(pics.join("broken.jpg")), Ok(()));
+        let real = pics.canonicalize().unwrap();
+        for name in ["a.jpg", "linked.jpg", "broken.jpg"] {
+            assert_eq!(at(pics.join(name)), Ok(real.join(name)));
+        }
         assert_eq!(at(pics.join("away/a.jpg")), Err(No::Elsewhere));
         assert_eq!(at(pics.join("none.jpg")), Err(No::Gone));
         assert_eq!(at(pics.join("none/a.jpg")), Err(No::Gone));
         // the named folder is a link itself
         let door = dir.join("door");
-        assert_eq!(really_there(&door.join("a.jpg"), &door), Ok(()));
+        assert_eq!(
+            really_there(&door.join("a.jpg"), &door),
+            Ok(real.join("a.jpg")),
+            "the place that was looked at"
+        );
     }
 
     #[test]

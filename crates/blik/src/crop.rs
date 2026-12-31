@@ -227,8 +227,11 @@ impl App {
         };
         let (quarters, policy) = (self.view.rotation_quarters, self.undo_policy);
         let seen = item.source.turn().then(quarters.into());
+        let asked = self.answered(id, None);
         self.run_edit(id, quarters, ctx, move || {
-            EditDone::Crop(write_crop_undoable(&path, rect, seen, policy, &SystemTrash))
+            let agreed = &asked.agreed;
+            let result = write_crop_undoable(&path, rect, seen, policy, &SystemTrash, agreed);
+            EditDone { asked, result }
         });
     }
 

@@ -70,9 +70,9 @@ impl App {
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
     /// clock, and re-center the prefetch window.
     pub(crate) fn on_current_changed(&mut self) {
-        // Neither a lossy-confirm nor a half-framed crop survives leaving the image, by a key, by the mouse, or because
+        // Neither a question about an edit nor a half-framed crop survives leaving the image, by a key, by the mouse, or because
         // another program took the file away: Enter cut the next picture then (T-621).
-        self.pending_lossy = None;
+        self.asked = None;
         self.crop = None;
         self.zoom_settle();
         // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
@@ -762,7 +762,7 @@ impl App {
         if !matches!(cmd, Command::Next | Command::Prev) {
             self.list_end = None;
         }
-        // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
+        // Anything but an immediate write-back press drops a question that waits (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
         if !matches!(
             cmd,
@@ -771,7 +771,7 @@ impl App {
                 | Command::WriteFlipHorizontal
                 | Command::WriteFlipVertical
         ) {
-            self.pending_lossy = None;
+            self.asked = None;
         }
     }
 

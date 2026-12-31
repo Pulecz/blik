@@ -561,7 +561,7 @@ impl App {
                 }
                 h
             },
-            pending_lossy: None,
+            asked: None,
             crop: None,
             palette: loaded.palette,
             tree: tree_panel,

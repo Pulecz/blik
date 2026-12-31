@@ -2,7 +2,6 @@
 //! of its own, for a disk in the network may take its time.
 
 use super::*;
-use blik_core::config::draft::as_written;
 use blik_core::input::Command;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -125,7 +124,7 @@ impl App {
         let Some(mut s) = self.settings.take() else {
             return;
         };
-        let step = s.draft.set_folder(n, &as_written(dir));
+        let step = s.draft.pick_folder(n, dir);
         self.settings_step(&mut s, step, ctx);
         self.settings = Some(s);
     }

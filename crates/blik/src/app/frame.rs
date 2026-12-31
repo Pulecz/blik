@@ -687,7 +687,7 @@ impl App {
                         self.bulk_prompt = None;
                         self.status = Some("rotating cancelled".to_string());
                     }
-                    Key::Enter if self.jpeg_lossy_fallback => self.confirm_bulk(true, ctx),
+                    Key::Enter => self.confirm_bulk(true, ctx),
                     Key::Char('s') if !chord.mods.ctrl && !chord.mods.alt => {
                         self.confirm_bulk(false, ctx)
                     }

@@ -35,9 +35,9 @@ fn crop_undo_round_trips_through_the_system_trash() {
 
     // Two crops of the same path in a row: the second record must point at ITS original (the first
     // crop's output), not at whichever trash item for the path is newest.
-    let (_, first) = write_crop_undoable(&path, rect, 0, policy, &SystemTrash).unwrap();
+    let (_, first) = write_crop_undoable(&path, rect, 0, policy, &SystemTrash, &[]).unwrap();
     let after_first = std::fs::read(&path).unwrap();
-    let (_, second) = write_crop_undoable(&path, rect, 0, policy, &SystemTrash).unwrap();
+    let (_, second) = write_crop_undoable(&path, rect, 0, policy, &SystemTrash, &[]).unwrap();
     let second = second.unwrap();
     match &second {
         EditUndo::Trash { trash_id, .. } => {

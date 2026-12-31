@@ -252,13 +252,12 @@ undo.**
 selects none, alt+shift+m selects from the last selected one to here, ctrl+shift+m inverts the selection,
 ctrl+g does so inside one burst (chapter 4).
 
-**Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again.
-A move, a copy, the trash, a crop and a rename are all undone the same way.
+**Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again. A move, a copy, the trash,
+a crop and a rename are all undone the same way. A file that was changed after blik moved or copied it stays where it is.
 
-Nothing is ever overwritten: a file of the same name in that folder gets a number. Companion files
-go with a picture: the RAW of a pair, `photo.jpg.xmp`, `photo.json` (`[cull]
-companion_exts`), and get the same number, so they still belong to it there. A move to another drive
-runs in the background while you go on.
+Nothing is ever overwritten: a file of the same name in that folder gets a number. Companion files go with a picture: the RAW
+of a pair, `photo.jpg.xmp`, `photo.json` (`[cull] companion_exts`), and get the same number, so they still belong to it there.
+A copy leaves out one that is a link. A move to another drive runs in the background while you go on.
 
 Undo takes from the trash only the very file blik put there. When the trash was emptied since, it says
 so and leaves your folder as it is.
@@ -280,8 +279,9 @@ A JPEG is rotated and cropped without loss. One whose size does not allow it say
 same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and HEIC are refused,
 because each save would cost quality. u gives the file back byte for byte.
 
-A picture that is a link: the file it leads to changes, the link stays, and blik says in which folder
-that file lies. When another program has changed or replaced a file since blik read it, the edit stops and the file stays.
+A picture that is a link: the file it leads to changes, and the link stays. When that file lies in another folder, blik says
+where and changes nothing; the same key again changes it there. For many selected pictures it asks once, with the number of
+such links. When another program has changed or replaced a file since blik read it, the edit stops and the file stays.
 
 **The crop.** Drag a frame; a drag inside moves it, its corners and sides resize it. shift snaps to
 common aspect ratios, ctrl to a square, alt grows it from the middle. The line at the bottom says what the

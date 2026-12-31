@@ -312,6 +312,11 @@ impl Opened {
         self.stamp() == rec.edited() && rec.real().is_none_or(|real| real == self.real)
     }
 
+    /// The file itself when the name is a link and leads out of the folder it lies in (D-529).
+    fn leads_out(&self) -> Option<&Path> {
+        leads_out(&self.name, &self.at, &self.real).then_some(&self.real)
+    }
+
     /// What a write adds to its message when the name is a link: which file changed (D-517). Else nothing.
     fn link_words(&self) -> String {
         if self.at == self.name {
@@ -328,17 +333,27 @@ pub(crate) struct Sink<'a> {
     bin: &'a dyn TrashBin,
     /// The record an edit is the undo of: it changes that record's file only.
     undoes: Option<&'a EditUndo>,
+    /// [`crate::EditOptions::agreed`].
+    agreed: &'a [PathBuf],
+    /// The file outside of its folder that nobody agreed to: nothing was written.
+    pub(crate) asks: Option<PathBuf>,
     pub(crate) record: Option<EditUndo>,
     /// [`Opened::link_words`] of the file that was written.
     pub(crate) link_words: String,
 }
 
 impl<'a> Sink<'a> {
-    pub(crate) fn new(policy: UndoPolicy, bin: &'a dyn TrashBin) -> Sink<'a> {
+    pub(crate) fn new(
+        policy: UndoPolicy,
+        bin: &'a dyn TrashBin,
+        agreed: &'a [PathBuf],
+    ) -> Sink<'a> {
         Sink {
             policy,
             bin,
             undoes: None,
+            agreed,
+            asks: None,
             record: None,
             link_words: String::new(),
         }
@@ -348,8 +363,20 @@ impl<'a> Sink<'a> {
     pub(crate) fn undoing(rec: &'a EditUndo) -> Sink<'a> {
         Sink {
             undoes: Some(rec),
-            ..Sink::new(UndoPolicy::OFF, &NoTrash)
+            ..Sink::new(UndoPolicy::OFF, &NoTrash, &[])
         }
+    }
+
+    /// The picture `name` for an edit. A link that leads out of its folder is asked about first; an undo changes the file
+    /// its edit changed, and that was asked then.
+    pub(crate) fn open(&mut self, name: &Path) -> Result<Opened, String> {
+        let from = Opened::read(name)?;
+        let out = from.leads_out().filter(|_| self.undoes.is_none());
+        if let Some(real) = out.filter(|real| !self.agreed.iter().any(|a| a == real)) {
+            self.asks = Some(real.to_path_buf());
+            return Err(format!("{} leads to another folder", name.display()));
+        }
+        Ok(from)
     }
 
     /// Put `bytes` in the place of the file `from` (atomically: tmp beside it + rename), keeping the original where
@@ -452,6 +479,18 @@ fn real_file(path: &Path) -> PathBuf {
     let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
     let real = link.then(|| path.canonicalize().ok()).flatten();
     real.unwrap_or_else(|| path.to_path_buf())
+}
+
+/// The file that an edit of `path` changes, when it is a link and that file lies in another folder (D-529).
+pub fn outside(path: &Path) -> Option<PathBuf> {
+    let at = real_file(path);
+    let real = at.canonicalize().ok()?;
+    leads_out(path, &at, &real).then_some(real)
+}
+
+fn leads_out(name: &Path, at: &Path, real: &Path) -> bool {
+    let folder = || absolute(name).parent()?.canonicalize().ok();
+    at != name && !folder().is_some_and(|f| real.starts_with(f))
 }
 
 fn forget_thumbs(path: &Path) {
@@ -878,7 +917,7 @@ pub(crate) mod tests {
         old_mtime(&f);
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
-        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin, &[]);
         sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
             .unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
@@ -904,7 +943,7 @@ pub(crate) mod tests {
             old_mtime(&f);
             let original = Stamp::of(&f).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
-            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin, &[]);
             sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
                 .unwrap();
             let edited = Stamp::of(&f).unwrap();
@@ -935,7 +974,7 @@ pub(crate) mod tests {
         std::fs::write(&f, b"original").unwrap();
         let mut bin = FolderTrash::new(&d.join("bin"));
         bin.refuse = true;
-        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin, &[]);
         let err = sink
             .commit(Opened::read(&f).unwrap(), b"cropped", false)
             .unwrap_err();
@@ -957,7 +996,7 @@ pub(crate) mod tests {
         old_mtime(&f);
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
-        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &bin);
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &bin, &[]);
         sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
             .unwrap();
         let rec = sink.record.take().unwrap();
@@ -986,7 +1025,7 @@ pub(crate) mod tests {
         let f = d.join("a.jpg");
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
-        let mut sink = Sink::new(UndoPolicy::OFF, &bin);
+        let mut sink = Sink::new(UndoPolicy::OFF, &bin, &[]);
         sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
             .unwrap();
         assert!(sink.record.is_none());
@@ -1000,7 +1039,7 @@ pub(crate) mod tests {
         let f = d.join("a.jpg");
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
-        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin, &[]);
         sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
             .unwrap();
         let rec = sink.record.take().unwrap();
@@ -1119,7 +1158,7 @@ pub(crate) mod tests {
             std::fs::write(&real, b"original").unwrap();
             std::os::unix::fs::symlink("real.jpg", &link).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
-            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin, &[]);
             sink.commit(Opened::read(&link).unwrap(), b"edited", false)
                 .unwrap();
             let led = |what: &[u8]| {
@@ -1151,7 +1190,7 @@ pub(crate) mod tests {
                 old_mtime(&pic);
                 old_mtime(&other);
                 let bin = FolderTrash::new(&d.join("bin"));
-                let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+                let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin, &[]);
                 let from = Opened::read(&pic).unwrap();
                 std::fs::rename(&pic, &moved).unwrap();
                 match by_link {
@@ -1181,7 +1220,7 @@ pub(crate) mod tests {
             std::fs::write(&pic, b"original").unwrap();
             std::os::unix::fs::symlink("pic.jpg", &link).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
-            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin, &[]);
             sink.commit(Opened::read(&link).unwrap(), b"edited", false)
                 .unwrap();
             let rec = sink.record.take().unwrap();

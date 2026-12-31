@@ -613,19 +613,14 @@ impl App {
                 }
             }
         };
-        let made = r
-            .and_then(|note| blik_core::edit_undo::Stamp::of(&run.dest).map(|stamp| (note, stamp)));
+        let made = r.and_then(|note| Ok((note, blik_core::save::Saved::new(run.dest.clone())?)));
         match made {
-            Ok((note, stamp)) => {
+            Ok((note, saved)) => {
                 if self.verbose {
                     println!("blik: video tool {name} made {}", run.dest.display());
                 }
                 let msg = format!("{name} -> {}{note}  (u to undo)", file_name_of(&run.dest));
-                let pushed = self.history.push(Action::Saved(blik_core::save::Saved {
-                    path: run.dest,
-                    stamp,
-                    trash_id: None,
-                }));
+                let pushed = self.history.push(Action::Saved(saved));
                 self.status = Some(match pushed {
                     Some(n) => format!("{msg}  ({n})"),
                     None => msg,
