@@ -113,10 +113,13 @@ To build one of the files yourself, with podman and git: `bash scripts/release-f
 - On Arch, `just build` makes a package: it stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `just` lists the recipes.
 
-  | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit | |---|---|---| | `all` (the default) | turbo avif-out
-  heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics | libjpeg-turbo, libheif, libwebp, libdeflate, libjxl,
-  mpv, libarchive | | `default` | cargo's default: all but heif, libwebp and wasm | libjpeg-turbo, libdeflate, libjxl, mpv,
-  libarchive | | `minimal` | none: the pure-Rust viewer | nothing |
+  `_preset=` in `dist/PKGBUILD` picks the features and with them what the package needs:
+
+  | `_preset=` | features | needs besides the toolkit |
+  |---|---|---|
+  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics | libjpeg-turbo, libheif, libwebp, libdeflate, libjxl, mpv, libarchive |
+  | `default` | cargo's default: all but heif, libwebp and wasm | libjpeg-turbo, libdeflate, libjxl, mpv, libarchive |
+  | `minimal` | none: the pure-Rust viewer | nothing |
 
   `_features=(...)` lists features exactly and overrides the preset.
 

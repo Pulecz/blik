@@ -10,9 +10,13 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.8.3, 2026-11-14 .. 2026-12-27)
+## What has been checked (0.6.104 .. 0.8.7, 2026-11-14 .. 2026-12-31)
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
+
+**auditer has read blik up to 0.7.0 (2026-12-25), and nothing that came after.** 0.8.0 to 0.8.7 added about 28,000 lines of code
+and tests, among them the settings window, the links from web pages, the list view and the macOS version. What is said of those
+versions below was checked by blik's own tests alone. The first release waits for auditer to read them.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
@@ -57,14 +61,12 @@ the code without being told what its author claims. Nobody outside has reviewed 
 - A video file opens no other file and no address (0.6.155, D-448, journal 0545): a playlist, an HLS list or an EDL named
   as a video is not followed, and the files an `.edl` names are looked at before libmpv gets it.
 - A link in a web page (`blik://show?path=...`, 0.8.4, journal 0589) shows a file in the file manager and does nothing else.
-  blik follows none until you name folders, looks at nothing outside of them, and answers the page nothing. auditer has not
-  read this yet.
+  blik follows none until you name folders, looks at nothing outside of them, and answers the page nothing.
 - The settings window (0.8.5, journals 0590, 0594 and 0595) writes `config.toml` when you press Save, and nothing else does
   after the first start. The new text is read back and held against the old one before it takes its place, beside the file and
   renamed over it, with the file's own rights. It starts one program, the text editor your desktop has, with that file. Since
   0.8.6 it also writes your own programs for `o` and `e`, from what the system lists for pictures or as you type them; it starts
   none of them.
-  auditer has not read this yet.
 - What a controller sends for a menu on a tile (0.6.156, journal 0556): its file is read once, up to a cap on its size and
   its lines, before the reply; a line that is not understood refuses the whole menu.
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
