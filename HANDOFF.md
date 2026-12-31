@@ -18,6 +18,9 @@ this order:
 3. **What it still finds** is repaired; a LOW does not hold up the stamp (the owner, 2026-12-31). `~/.cache/blik/run-0.8.8/`.
 4. **The release day:** docs/public-release.md, "The release". The README's table of packages
    is back in a commit that lies in the local copy alone, for auditer to read; it is pushed on that day.
+   **Until then nobody pushes `main` of the copy:** the README would promise packages that do not exist. publish.sh refuses
+   (`RELEASE_DAY=yes` lets it). A repair that has to go out before that day: `git revert` of that commit first, then the
+   repair, the push, and the table once more as the last commit. After it came one commit with two tests, nothing else.
 - `origin` is the private repo of this one, not the public one. The owner was asked three times whether `main` goes there, and
   did not answer: no push. The plan of 2026-12-30
   leaves it out by name, and the owner approved that.
