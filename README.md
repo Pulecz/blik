@@ -10,8 +10,9 @@ wrote any of it line by line. Treat it as potentially dangerous: it may contain 
 Bug reports and pull requests go to https://github.com/Pulecz/blik/issues. For a security problem, which stays private, do
 what `SECURITY.md` says.
 
-Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
-(`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
+Supported: Arch Linux on Wayland. There is no release and no package yet, you build it yourself (Install, below). Licence:
+GPL-3.0-or-later (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against, what not, and what nobody
+has checked yet: `SECURITY.md`.
 
 blik opens a picture, riffles through its folder, shows the folder as a grid, as rows or as a list
 beside a folder tree, and sorts files into folders by single keys, with 100 steps of undo.
@@ -67,35 +68,28 @@ B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw
 (123 ms, B-87), and its first version was the slowest of seven to open.
 
 ## Install
+**There is no release and no package yet.** The first one, an alpha, comes after a look for security holes at everything that
+is new since 0.7.0 (`SECURITY.md`). Until then blik is built from its source.
+
 blik is made for Wayland. On a desktop with X11 it works too, but videos are decoded by the processor and there is no HDR.
 
-| system | how |
-|---|---|
-| Arch Linux and what is built on it | `blik` from the AUR |
-| Ubuntu 26.04, Debian 13 | `blik-VERSION-debian-13-ubuntu-26.04.deb`, then `sudo apt install ./blik-*.deb` |
-| Debian testing | `blik-VERSION-debian-testing.deb`, the same way |
-| Fedora 45 | `blik-VERSION-fedora.rpm`, then `sudo dnf install ./blik-*.rpm` |
-| openSUSE Tumbleweed | `blik-VERSION-opensuse.rpm`, then `sudo zypper install --allow-unsigned-rpm ./blik-*.rpm` |
-| Nix | `nix run github:Pulecz/blik/TAG -- PICTURE`, with flakes on |
-| Windows 10, 11 | `blik-VERSION-windows.zip`, a version to try: see Windows below |
-| macOS | no package, build it yourself: see macOS below |
+**Arch Linux and what is built on it.** These lines make a package, run its tests and install it. That
+took 3 to 6 minutes on a PC with 16 cores (0.8.8, 2026-12-31), and it needs 5 GB of disk:
 
-The files are on [GitHub's release page](https://github.com/Pulecz/blik/releases), each with its checksum. GitHub built them
-from the release's tag (`.github/workflows/release.yml`) and tried each in a fresh system. They are not signed, and they do
-not update themselves: a new version is a new download. Ubuntu before 26.04 has libraries too old for blik, and so has
-Debian 12.
+    sudo pacman -S --needed base-devel git just
+    git clone --depth 1 https://github.com/Pulecz/blik.git
+    cd blik && just dist
+    cd dist && makepkg -si
 
-Some systems have libraries older than blik needs. There it is built without that part, and `blik --version` lists what it
-has:
+`sudo pacman -R blik` removes it again.
 
-- Fedora 45: no JPEG XL. HEIC photos and H.265 videos need the decoders from RPM Fusion.
-- Tumbleweed: no histogram and no other plugin. HEIC photos and H.265 videos need the decoders from Packman.
-- Debian 13, Ubuntu 26.04: no JPEG XL, no lossless turns and crops of JPEG files.
-- Debian testing and Nix: everything. With Nix on another distribution than NixOS and Nvidia's own driver, blik draws
-  with the processor.
+**Nix**, with flakes on: `nix run github:Pulecz/blik -- PICTURE`. On another distribution than NixOS, with Nvidia's own
+driver, blik draws with the processor.
 
-To build one of the files yourself, with podman and git: `bash scripts/release-file.sh KIND TAG`, where KIND is `debian-13`,
-`debian-testing`, `fedora`, `opensuse` or `windows`; it lands in `target/release-files`.
+**Windows 10 and 11, macOS:** versions to try, not supported ones. How to build them is below.
+
+**Debian, Ubuntu, Fedora, openSUSE:** their packages come with the first release. They are made by the recipes in `pkg/`, which
+need a release's tag. Debian 12 and Ubuntu before 26.04 have libraries too old for blik.
 
 ## Build / run
 - `cargo build --release`, then `target/release/blik <file...|dir>`. `blik --version` names the
@@ -124,11 +118,10 @@ To build one of the files yourself, with podman and git: `bash scripts/release-f
   `_features=(...)` lists features exactly and overrides the preset.
 
 ## Windows
-A version to try, not a supported one. Unpack the zip of a release and start `blik.exe`, nothing is installed. It is not
-signed, so Windows warns at the first start, and a PC with Smart App Control on refuses it. MANUAL.md chapter 20 says what
-differs.
+A version to try, not a supported one. There is no zip to download yet, it comes with the first release. MANUAL.md chapter 20
+says what differs. blik.exe is not signed: a PC with Smart App Control on refuses it.
 
-To build it yourself on Windows you need [Rust](https://rustup.rs) with Microsoft's C++ build tools, which its installer
+To build it on Windows you need [Rust](https://rustup.rs) with Microsoft's C++ build tools, which its installer
 offers. In a copy of this repo:
 
     cargo build --release -p blik --no-default-features --features chrome-icons,http,video,comics
@@ -136,8 +129,8 @@ offers. In a copy of this repo:
 `target\release\blik.exe` then runs by itself. For videos and comic books put the `lib` folder of the zip beside it. This
 build has no HEIC, AVIF or JPEG XL, no lossless JPEG turns and no plugins: they need libraries that Windows does not have.
 
-The same zip as GitHub's comes from `bash scripts/windows-zip.sh` on Linux with podman: 24 libraries from their pinned
-sources, then blik, all in one container; 10 minutes the first time, about 1 after that.
+The whole zip, with that `lib` folder, comes from `bash scripts/windows-zip.sh` on Linux with podman: 24 libraries from
+their pinned sources, then blik, all in one container; 10 minutes the first time, about 1 after that.
 
 ## macOS
 A version to try, not a supported one, and there is no package. MANUAL.md chapter 21 says what differs. With
@@ -148,7 +141,7 @@ A version to try, not a supported one, and there is no package. MANUAL.md chapte
     cargo build --release -p blik-jxl
 
 With [Homebrew](https://brew.sh) the first line is `brew install rust pkgconf jpeg-turbo libdeflate jpeg-xl libheif webp mpv`;
-GitHub builds and tests each release that way. `target/release/blik` then runs from there; elsewhere it needs
+GitHub builds and tests blik that way. `target/release/blik` then runs from there; elsewhere it needs
 `libblik_jxl.dylib` beside it, for JPEG XL. mpv is for videos and can be left out.
 
 ## Known limits
