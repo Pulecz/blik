@@ -11,4 +11,4 @@ accept	path	crates/blik/src/info_view.rs	1	a test's made-up path, cut in the mid
 accept	path	crates/blik/src/fit.rs	1	the same test before it moved
 accept	mail	crates/blik-core/src/source.rs	8	a test's made-up names: a file with an @ in it, which must not be taken for a login, and a login before a made-up host
 contributor	169f3a5b106c	the Mac version, by a friend of the owner who wants no name: "mac user" (D-523), merged in 2026-12-29 (D-515)
-read-through	9ccd375bf2d3a5d52c7669ad8815801d607da131	2026-12-31
+read-through	909c2e74c5aa4397816dd7de66bf3992199b7e5b	2026-12-31
