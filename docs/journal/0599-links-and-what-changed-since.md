@@ -1,7 +1,7 @@
 # 0599 - Links, and what changed since
 
 - **Date:** 2026-12-31
-- **Commits:** this one (files and links)
+- **Commits:** 69f7b11d (files and links), and the ones after it that name T-639
 - **Tier:** 2
 - **Tasks:** T-639
 - **Decisions:** D-529 (amends D-517)
@@ -34,6 +34,9 @@ the name it had been given.
 
 **An answer waits.** While the question for many pictures is up, a command from another program can start a write of its own.
 The answer started a second one beside it. Now it is refused with a line, and the question stays.
+
+**The kit is 2.43.6.** docs-check reads each long line once, and a line of a document over 10,000 bytes ends its run. No line
+here is that long.
 
 ## Concepts explained
 - **`EditOptions<'_>`:** the options hold a borrowed list of the files the user agreed to. The '_ says that the
