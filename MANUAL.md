@@ -281,7 +281,7 @@ same key again saves it anew at quality 95. PNG is always exact. WebP, AVIF and 
 because each save would cost quality. u gives the file back byte for byte.
 
 A picture that is a link: the file it leads to changes, the link stays, and blik says in which folder
-that file lies.
+that file lies. When another program has changed or replaced a file since blik read it, the edit stops and the file stays.
 
 **The crop.** Drag a frame; a drag inside moves it, its corners and sides resize it. shift snaps to
 common aspect ratios, ctrl to a square, alt grows it from the middle. The line at the bottom says what the
@@ -304,8 +304,8 @@ starts by itself when it comes; Esc ends that wait.
 all of them work on the command line on whole folders (chapter 17).
 
 **Other programs.** o lists the programs that open pictures, e runs the first of your own
-(`[open_with]`). blik shows the file again when that program saves it. ctrl+c copies the picture,
-ctrl+shift+c its path.
+(`[open_with]`). blik shows the file again when that program saves it. The default app gets pictures and videos only, by the
+file's name. ctrl+c copies the picture, ctrl+shift+c its path.
 
 ## 8. Sorting, filter, finding a file
 
@@ -491,7 +491,7 @@ The redirects of videos are libmpv's; it follows them.
 
 **Logins for the web,** and who can see them:
 - `https://user:password@host/...`: the whole address, with the password, can be read in the list of
-  running programs (`ps`) as long as blik runs. blik's own window and messages show only the server.
+  running programs (`ps`) as long as blik runs. blik's own window and messages show neither it nor what stands behind a `?`.
 - `--http-header-fields`: on Linux blik overwrites them in that list as soon as it has read them, a
   few milliseconds after the start. A program that hands them over the control socket (chapter 18)
   never shows them there.

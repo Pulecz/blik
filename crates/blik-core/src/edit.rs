@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::edit_undo::{
-    link_words, memory_bytes, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy,
+    memory_bytes, EditUndo, NoTrash, Opened, Sink, TrashBin, UndoMode, UndoPolicy,
 };
 
 /// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
@@ -224,7 +224,7 @@ pub fn write_transform_undoable(
     let extra = view.into().then(op.orient());
     let mut sink = Sink::new(policy, bin);
     let outcome = match write_extra(path, op, extra, options, &mut sink)? {
-        WriteOutcome::Done(msg) => WriteOutcome::Done(msg + &link_words(path)),
+        WriteOutcome::Done(msg) => WriteOutcome::Done(msg + &sink.link_words),
         asks @ WriteOutcome::NeedsLossyConfirm(_) => asks,
     };
     Ok((outcome, sink.record))
@@ -254,14 +254,14 @@ fn write_extra(
 
 /// Undo of a lossless rotate / flip: turn the file back by the inverse of `extra`. Lossless only -
 /// if the inverse would need a re-encode, refuse (the file stays as the edit left it).
-pub(crate) fn write_inverse(path: &Path, extra: Orient, keep_mtime: bool) -> Result<(), String> {
+pub(crate) fn write_inverse(rec: &EditUndo, extra: Orient, keep_mtime: bool) -> Result<(), String> {
     let options = EditOptions {
         keep_mtime,
         jpeg_lossy_fallback: false,
         jpeg_fallback_quality: DEFAULT_JPEG_FALLBACK_QUALITY,
         allow_lossy: false,
     };
-    let mut sink = Sink::new(UndoPolicy::OFF, &NoTrash);
+    let (path, mut sink) = (rec.path(), Sink::undoing(rec));
     match write_extra(path, EditOp::RotateCW, extra.inverse(), &options, &mut sink)? {
         WriteOutcome::Done(_) => Ok(()),
         WriteOutcome::NeedsLossyConfirm(_) => {
@@ -477,14 +477,14 @@ pub fn write_crop_undoable(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
     }?;
-    Ok((msg + &link_words(path), sink.record))
+    Ok((msg + &sink.link_words, sink.record))
 }
 
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
 fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Result<String, String> {
     let _picture = crate::share::Scope::enter();
-    let (img, exif) = open_png(path)?;
+    let (from, img, exif) = open_png(path)?;
     let oriented = apply_orient_dynamic(&img, exif.then(view));
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
         return Err("crop region is outside the image - file kept as is".to_string());
@@ -498,18 +498,18 @@ fn crop_png(path: &Path, rect: CropRect, view: Orient, sink: &mut Sink) -> Resul
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    sink.commit(path, &bytes, false)?;
+    sink.commit(from, &bytes, false)?;
     Ok(format!("cropped to {w}x{h} on disk (PNG re-encoded)"))
 }
 
 /// The PNG at `path` as it is stored, and the turn its EXIF asks for (T-621: a turn or a cut was made as if it had none, on
 /// another part of the picture than the one shown).
-fn open_png(path: &Path) -> Result<(image::DynamicImage, Orient), String> {
-    let img =
-        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let bytes = crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let turn = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
-    Ok((img, Orient::from_exif(turn)))
+fn open_png(path: &Path) -> Result<(Opened, image::DynamicImage, Orient), String> {
+    let from = Opened::read(path)?;
+    let img = crate::decode::open_image(&from.bytes)
+        .map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let turn = crate::exif::read_orientation_bytes(&from.bytes).unwrap_or(1);
+    Ok((from, img, Orient::from_exif(turn)))
 }
 
 fn op_word(op: EditOp) -> &'static str {
@@ -544,7 +544,7 @@ fn write_png(
     sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
     let _picture = crate::share::Scope::enter();
-    let (img, exif) = open_png(path)?;
+    let (from, img, exif) = open_png(path)?;
     let out = apply_orient_dynamic(&img, exif.then(extra));
     let mut bytes = Vec::new();
     out.write_to(
@@ -552,7 +552,7 @@ fn write_png(
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    sink.commit(path, &bytes, keep_mtime)?;
+    sink.commit(from, &bytes, keep_mtime)?;
     Ok(WriteOutcome::Done(format!(
         "{} on disk (PNG re-encoded)",
         op_word(op)
@@ -592,7 +592,9 @@ fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::Dynami
 /// feature (system libjpeg-turbo via pkg-config); a build without it refuses with a message instead.
 #[cfg(feature = "turbo")]
 mod jpeg {
-    use super::{op_verb, op_word, CropRect, EditOp, EditOptions, Orient, Sink, WriteOutcome};
+    use super::{
+        op_verb, op_word, CropRect, EditOp, EditOptions, Opened, Orient, Sink, WriteOutcome,
+    };
     use crate::jpeg_meta::{metadata_segments, patch_exif_orientation, splice_after_app0};
     use std::path::Path;
 
@@ -619,11 +621,11 @@ mod jpeg {
         options: &EditOptions,
         sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
-        let bytes =
-            crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-        let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
+        let from = Opened::read(path)?;
+        let bytes = &from.bytes;
+        let exif_orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
         let net = Orient::from_exif(exif_orientation).then(extra);
-        let mut out = match transform_bytes(&bytes, net)? {
+        let mut out = match transform_bytes(bytes, net)? {
             Turned::Lossless(out) => out,
             Turned::Impossible(e) if !options.jpeg_lossy_fallback => {
                 // `[edit] jpeg_lossy_fallback = false`: the pre-2026-09-22 pure refusal.
@@ -640,7 +642,7 @@ mod jpeg {
                 )));
             }
             Turned::Impossible(_) => {
-                return reencode(path, &bytes, net, exif_orientation, op, options, sink)
+                return reencode(from, net, exif_orientation, op, options, sink)
             }
         };
         if exif_orientation != 1 {
@@ -650,7 +652,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, options.keep_mtime)?;
+        sink.commit(from, &out, options.keep_mtime)?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (lossless)",
             op_word(op)
@@ -660,8 +662,7 @@ mod jpeg {
     /// The confirmed lossy fallback: [`reencode_bytes`] at the configured quality, the Orientation tag
     /// reset - same honesty rule as the lossless path.
     fn reencode(
-        path: &Path,
-        bytes: &[u8],
+        from: Opened,
         net: Orient,
         exif_orientation: u32,
         op: EditOp,
@@ -669,13 +670,12 @@ mod jpeg {
         sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
         let quality = options.jpeg_fallback_quality.clamp(1, 100);
-        let mut out =
-            reencode_bytes(bytes, net, quality).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut out = reencode_bytes(&from.bytes, net, quality)?;
         if exif_orientation != 1 {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, options.keep_mtime)?;
+        sink.commit(from, &out, options.keep_mtime)?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (re-encoded, quality {quality} - NOT lossless)",
             op_word(op)
@@ -900,14 +900,13 @@ mod jpeg {
         view: Orient,
         sink: &mut Sink,
     ) -> Result<String, String> {
-        let bytes =
-            crate::os::read_file(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-        let header =
-            turbojpeg::read_header(&bytes).map_err(|e| format!("read JPEG header: {e}"))?;
+        let from = Opened::read(path)?;
+        let bytes = &from.bytes;
+        let header = turbojpeg::read_header(bytes).map_err(|e| format!("read JPEG header: {e}"))?;
         // T-421: the lossless crop's transform is held to the ceiling too
-        within_ceiling(&bytes, crate::decode::max_mb())
+        within_ceiling(bytes, crate::decode::max_mb())
             .map_err(|e| format!("{e} - file kept as is"))?;
-        let (net, exif_orientation) = net_orient(&bytes, view);
+        let (net, exif_orientation) = net_orient(bytes, view);
         let (mw, mh) = (
             header.subsamp.mcu_width() as u32,
             header.subsamp.mcu_height() as u32,
@@ -938,7 +937,7 @@ mod jpeg {
             height: Some(h as usize),
         });
         let mut out = transformer()?
-            .transform_to_vec(&transform, &bytes)
+            .transform_to_vec(&transform, bytes)
             .map_err(|e| format!("lossless crop impossible ({e}) - file kept as is"))?;
         // the camera's small copy still shows what was cut off
         out = crate::previews::drop_from_jpeg(&out);
@@ -946,7 +945,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, false)?;
+        sink.commit(from, &out, false)?;
         Ok(format!("cropped to {w}x{h} on disk (lossless)"))
     }
 }
@@ -1444,6 +1443,7 @@ mod tests {
         .unwrap();
         let rec = EditUndo::Inverse {
             path: path.clone(),
+            real: None,
             extra: Orient::from_quarters(1).then(op.orient()),
             keep_mtime: true,
             edited: Stamp::of(&path).unwrap(),

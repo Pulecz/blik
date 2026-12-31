@@ -18,7 +18,10 @@
 //! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
 //! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
 //! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise.
+//!
+//! An edit, its undo and its redo change the file they looked at and no other ([`Opened`], D-528).
 
+use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -81,39 +84,57 @@ pub struct Stamp {
 impl Stamp {
     pub fn of(path: &Path) -> Result<Stamp, String> {
         let meta = std::fs::metadata(path).map_err(|e| format!("stat {}: {e}", path.display()))?;
-        let mtime = filetime::FileTime::from_last_modification_time(&meta);
-        Ok(Stamp {
+        Ok(Stamp::in_meta(&meta))
+    }
+
+    /// [`Stamp::of`] what lies at `path` itself: a link is not followed.
+    pub(crate) fn at(path: &Path) -> Result<Stamp, String> {
+        let meta = path.symlink_metadata();
+        let meta = meta.map_err(|e| format!("stat {}: {e}", path.display()))?;
+        Ok(Stamp::in_meta(&meta))
+    }
+
+    fn in_meta(meta: &Metadata) -> Stamp {
+        let mtime = filetime::FileTime::from_last_modification_time(meta);
+        Stamp {
             len: meta.len(),
             mtime_s: mtime.unix_seconds(),
             mtime_ns: mtime.nanoseconds(),
-        })
+        }
     }
 
-    fn set_mtime(&self, path: &Path) {
+    fn set_mtime(&self, file: &File) {
         // Best-effort, like the edit path: a filesystem that cannot set times still has the bytes.
         #[expect(
             let_underscore_drop,
             reason = "best-effort: a filesystem without settable times keeps the bytes"
         )]
-        let _ = filetime::set_file_mtime(
-            path,
-            filetime::FileTime::from_unix_time(self.mtime_s, self.mtime_ns),
+        let _ = filetime::set_file_handle_times(
+            file,
+            None,
+            Some(filetime::FileTime::from_unix_time(
+                self.mtime_s,
+                self.mtime_ns,
+            )),
         );
     }
 }
 
-/// One undoable edit.
+/// One undoable edit. `path` is the name it was made by, `real` where that led to then, every link on the way followed; a
+/// record that a blik before 0.8.8 kept has none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditUndo {
     /// The original is the trash item `trash_id`.
     Trash {
         path: PathBuf,
+        real: Option<PathBuf>,
         trash_id: TrashId,
         edited: Stamp,
     },
     /// The original bytes and mtime, in RAM (never persisted).
     Memory {
         path: PathBuf,
+        real: Option<PathBuf>,
         original: Vec<u8>,
         original_stamp: Stamp,
         edited: Stamp,
@@ -122,6 +143,7 @@ pub enum EditUndo {
     /// edit baked in on top of upright).
     Inverse {
         path: PathBuf,
+        real: Option<PathBuf>,
         extra: Orient,
         keep_mtime: bool,
         edited: Stamp,
@@ -134,6 +156,14 @@ impl EditUndo {
             EditUndo::Trash { path, .. }
             | EditUndo::Memory { path, .. }
             | EditUndo::Inverse { path, .. } => path,
+        }
+    }
+
+    fn real(&self) -> Option<&Path> {
+        match self {
+            EditUndo::Trash { real, .. }
+            | EditUndo::Memory { real, .. }
+            | EditUndo::Inverse { real, .. } => real.as_deref(),
         }
     }
 
@@ -204,11 +234,103 @@ impl TrashBin for NoTrash {
     }
 }
 
-/// Where an edit's bytes go: the undo policy, the trash, and the record the write leaves behind.
+/// A file opened to be changed (D-528). Where its name leads is asked once, before the read, and everything after goes to that
+/// place: asked a second time the name could lead to another file, which would get the pixels of this one.
+pub(crate) struct Opened {
+    name: PathBuf,
+    /// The name, or what it leads to when it is a link.
+    at: PathBuf,
+    /// `at` with every link on the way followed, for the record.
+    real: PathBuf,
+    was: Metadata,
+    pub(crate) bytes: Vec<u8>,
+    _held: Option<File>,
+}
+
+impl Opened {
+    /// The file `name` leads to, and what is in it.
+    pub(crate) fn read(name: &Path) -> Result<Opened, String> {
+        let wrong = |e| format!("read {}: {e}", name.display());
+        let (mut opened, file) = Opened::open(name).map_err(wrong)?;
+        opened.bytes = crate::os::read_opened(&file, opened.was.len()).map_err(wrong)?;
+        Ok(opened.holding(file))
+    }
+
+    /// The same without its bytes.
+    fn look(name: &Path) -> std::io::Result<Opened> {
+        Opened::open(name).map(|(opened, file)| opened.holding(file))
+    }
+
+    fn open(name: &Path) -> std::io::Result<(Opened, File)> {
+        let at = real_file(name);
+        // some of Windows' drives cannot say it
+        let real = at.canonicalize().unwrap_or_else(|_| absolute(&at));
+        let (file, was) = crate::os::open_regular(&at)?;
+        let opened = Opened {
+            name: name.to_path_buf(),
+            at,
+            real,
+            was,
+            bytes: Vec::new(),
+            _held: None,
+        };
+        Ok((opened, file))
+    }
+
+    /// While it is open its number goes to no other file, on a camera's card too. Windows would not let it be replaced then,
+    /// and goes by its birth and its times.
+    fn holding(mut self, file: File) -> Opened {
+        self._held = cfg!(unix).then_some(file);
+        self
+    }
+
+    fn stamp(&self) -> Stamp {
+        Stamp::in_meta(&self.was)
+    }
+
+    /// Refuses when another file, a changed one or a link lies there now. Asked right before the file is moved or replaced;
+    /// between this and that a moment stays, which no system closes for a name.
+    fn still_there(&self) -> Result<(), String> {
+        let now = self.at.symlink_metadata();
+        let same = now.is_ok_and(|now| {
+            now.is_file()
+                && crate::os::same_file(&now, &self.was)
+                && Stamp::in_meta(&now) == self.stamp()
+        });
+        if same {
+            return Ok(());
+        }
+        let name = self.name.file_name().unwrap_or_default();
+        Err(format!(
+            "{} was changed by another program meanwhile - left as it is",
+            name.to_string_lossy()
+        ))
+    }
+
+    /// Whether this is the file a record is about.
+    fn is_of(&self, rec: &EditUndo) -> bool {
+        self.stamp() == rec.edited() && rec.real().is_none_or(|real| real == self.real)
+    }
+
+    /// What a write adds to its message when the name is a link: which file changed (D-517). Else nothing.
+    fn link_words(&self) -> String {
+        if self.at == self.name {
+            return String::new();
+        }
+        let dir = self.at.parent().unwrap_or(&self.at).display();
+        format!("; it is a link: the file in {dir} changed")
+    }
+}
+
+/// Where an edit's bytes go: the undo policy, the trash, and what the write leaves behind.
 pub(crate) struct Sink<'a> {
     policy: UndoPolicy,
     bin: &'a dyn TrashBin,
+    /// The record an edit is the undo of: it changes that record's file only.
+    undoes: Option<&'a EditUndo>,
     pub(crate) record: Option<EditUndo>,
+    /// [`Opened::link_words`] of the file that was written.
+    pub(crate) link_words: String,
 }
 
 impl<'a> Sink<'a> {
@@ -216,89 +338,111 @@ impl<'a> Sink<'a> {
         Sink {
             policy,
             bin,
+            undoes: None,
             record: None,
+            link_words: String::new(),
         }
     }
 
-    /// Replace `path` with `bytes` (atomically: tmp beside it + rename), keeping the original where
+    /// For turning the file of `rec` back.
+    pub(crate) fn undoing(rec: &'a EditUndo) -> Sink<'a> {
+        Sink {
+            undoes: Some(rec),
+            ..Sink::new(UndoPolicy::OFF, &NoTrash)
+        }
+    }
+
+    /// Put `bytes` in the place of the file `from` (atomically: tmp beside it + rename), keeping the original where
     /// the policy says. Every failure leaves the file as it was and removes the tmp. A lossless
     /// rotate / flip keeps its original too (D-108): turning the file back gives the same picture
     /// but not the same bytes, so undo restores the original instead. Behind a link the file it leads to is the one that
-    /// changes ([`real_file`]); the record names the link.
+    /// changes; the record names the link.
     pub(crate) fn commit(
         &mut self,
-        path: &Path,
+        from: Opened,
         bytes: &[u8],
         keep_mtime: bool,
     ) -> Result<(), String> {
-        let done = self.commit_inner(path, bytes, keep_mtime);
+        let (name, at) = (from.name.clone(), from.at.clone());
+        let done = self.commit_inner(from, bytes, keep_mtime);
         // a kept mtime would let the cached thumbnail pass for the new picture (T-015, D-112)
-        forget_thumbs(path);
+        crate::thumb_cache::forget(&name);
+        if at != name {
+            crate::thumb_cache::forget(&at);
+        }
         done
     }
 
-    fn commit_inner(&mut self, name: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
+    fn commit_inner(
+        &mut self,
+        mut from: Opened,
+        bytes: &[u8],
+        keep_mtime: bool,
+    ) -> Result<(), String> {
         self.record = None;
-        let path = &real_file(name);
+        if self.undoes.is_some_and(|rec| !from.is_of(rec)) {
+            return Err("it changed since the edit - left as it is".into());
+        }
+        let mtime = keep_mtime.then(|| from.stamp());
+        let (path, real) = (absolute(&from.name), Some(from.real.clone()));
         match self.policy.mode {
-            UndoMode::Off => overwrite_atomic(path, bytes, keep_mtime),
+            UndoMode::Off => overwrite(&from, bytes, mtime)?,
             UndoMode::Memory => {
-                let original_stamp = Stamp::of(path)?;
-                if original_stamp.len > self.policy.memory_cap_bytes {
+                if from.was.len() > self.policy.memory_cap_bytes {
                     return Err(format!(
                         "{} MiB is over [edit] undo_memory_mb = {} - file kept as is (raise the cap, \
                          or [edit] undo = \"trash\")",
-                        original_stamp.len.div_ceil(1024 * 1024),
+                        from.was.len().div_ceil(1024 * 1024),
                         self.policy.memory_cap_bytes / (1024 * 1024)
                     ));
                 }
-                let original = crate::os::read_file(path)
-                    .map_err(|e| format!("read {}: {e}", path.display()))?;
-                overwrite_atomic(path, bytes, keep_mtime)?;
+                overwrite(&from, bytes, mtime)?;
                 self.record = Some(EditUndo::Memory {
-                    path: absolute(name),
-                    original,
-                    original_stamp,
-                    edited: Stamp::of(path)?,
+                    path,
+                    real,
+                    original: std::mem::take(&mut from.bytes),
+                    original_stamp: from.stamp(),
+                    edited: Stamp::at(&from.at)?,
                 });
-                Ok(())
             }
             UndoMode::Trash => {
-                let original_stamp = Stamp::of(path)?;
-                let tmp = write_tmp(path, bytes)?;
-                let id = match self.bin.trash(path) {
+                let tmp = write_tmp(&from, bytes, mtime)?;
+                let gone = from.still_there().and_then(|()| {
+                    self.bin.trash(&from.at).map_err(|e| {
+                        format!(
+                            "{e} - file kept as is (no trash here: set [edit] undo = \"memory\" \
+                             or \"off\")"
+                        )
+                    })
+                });
+                let id = match gone {
                     Ok(id) => id,
                     Err(e) => {
                         crate::besteffort::remove_file(&tmp);
-                        return Err(format!(
-                            "{e} - file kept as is (no trash here: set [edit] undo = \"memory\" \
-                             or \"off\")"
-                        ));
+                        return Err(e);
                     }
                 };
-                if let Err(e) = std::fs::rename(&tmp, path) {
+                // the place is free now: what somebody put there meanwhile is not blik's to replace
+                if let Err(e) = crate::fileops::rename_noclobber(&tmp, &from.at) {
                     crate::besteffort::remove_file(&tmp);
-                    let back = self.bin.restore(&id, path);
+                    let back = self.bin.restore(&id, &from.at);
                     return Err(match back {
-                        Ok(()) => format!("rename to {}: {e} - original restored", path.display()),
-                        Err(b) => format!(
-                            "rename to {}: {e}; restoring the original failed ({b}) - it is in \
-                             the trash",
-                            path.display()
-                        ),
+                        Ok(()) => format!("{e} - original restored"),
+                        Err(b) => {
+                            format!("{e}; restoring the original failed ({b}) - it is in the trash")
+                        }
                     });
                 }
-                if keep_mtime {
-                    original_stamp.set_mtime(path);
-                }
                 self.record = Some(EditUndo::Trash {
-                    path: absolute(name),
+                    path,
+                    real,
                     trash_id: id,
-                    edited: Stamp::of(path)?,
+                    edited: Stamp::at(&from.at)?,
                 });
-                Ok(())
             }
         }
+        self.link_words = from.link_words();
+        Ok(())
     }
 }
 
@@ -308,16 +452,6 @@ fn real_file(path: &Path) -> PathBuf {
     let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
     let real = link.then(|| path.canonicalize().ok()).flatten();
     real.unwrap_or_else(|| path.to_path_buf())
-}
-
-/// What a write to `path` adds to its message when that is a link: which file changed (D-517). Else nothing.
-pub(crate) fn link_words(path: &Path) -> String {
-    let real = real_file(path);
-    if real == path {
-        return String::new();
-    }
-    let dir = real.parent().unwrap_or(&real).display();
-    format!("; it is a link: the file in {dir} changed")
 }
 
 fn forget_thumbs(path: &Path) {
@@ -338,12 +472,13 @@ fn absolute(path: &Path) -> PathBuf {
 /// the rename puts them in the original's place (T-030 audit F4). Without the sync a power cut right
 /// after the rename can leave an EMPTY file where the photo was on filesystems without ext4's
 /// rename heuristic (exFAT camera cards), and with undo "memory" / "off" there is no other copy. A
-/// leftover tmp of that name (a crash mid-edit) is refused, never overwritten. It has the original's rights.
-fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+/// leftover tmp of that name (a crash mid-edit) is refused, never overwritten. It has the original's rights, and the time
+/// `mtime` when there is one: set here, since by its later name it could be another file.
+fn write_tmp(from: &Opened, bytes: &[u8], mtime: Option<Stamp>) -> Result<PathBuf, String> {
     use std::io::Write;
-    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    let mut tmp_name = from.at.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(".blik-tmp");
-    let tmp = path.with_file_name(tmp_name);
+    let tmp = from.at.with_file_name(tmp_name);
     let mut open = std::fs::OpenOptions::new();
     let f = match crate::os::private(open.write(true).create_new(true)).open(&tmp) {
         Ok(f) => f,
@@ -355,8 +490,7 @@ fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
         }
         Err(e) => return Err(format!("create {}: {e}", tmp.display())),
     };
-    let rights = || crate::os::give_rights(&std::fs::metadata(path)?, &f);
-    if let Err(e) = rights()
+    if let Err(e) = crate::os::give_rights(&from.was, &f)
         .and_then(|()| (&f).write_all(bytes))
         .and_then(|()| crate::os::sync(&f))
     {
@@ -364,22 +498,24 @@ fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
         crate::besteffort::remove_file(&tmp);
         return Err(format!("write {}: {e}", tmp.display()));
     }
+    if let Some(mtime) = mtime {
+        mtime.set_mtime(&f);
+    }
     Ok(tmp)
 }
 
-/// Overwrite `path` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over, and
-/// restore the pre-write mtime when `keep_mtime`. The tmp file is removed on any failure.
-pub(crate) fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
-    let before = Stamp::of(path)?;
-    let tmp = write_tmp(path, bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
+/// Overwrite the file `from` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over. The tmp file is removed
+/// on any failure.
+fn overwrite(from: &Opened, bytes: &[u8], mtime: Option<Stamp>) -> Result<(), String> {
+    let tmp = write_tmp(from, bytes, mtime)?;
+    let rename = |()| {
+        std::fs::rename(&tmp, &from.at).map_err(|e| format!("rename to {}: {e}", from.at.display()))
+    };
+    let done = from.still_there().and_then(rename);
+    if done.is_err() {
         crate::besteffort::remove_file(&tmp);
-        return Err(format!("rename to {}: {e}", path.display()));
     }
-    if keep_mtime {
-        before.set_mtime(path);
-    }
-    Ok(())
+    done
 }
 
 /// Undo `rec` - or, with `redo`, apply a record this function returned earlier. Refuses unless the file
@@ -407,12 +543,21 @@ fn undo_inner(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let now = Stamp::of(path).map_err(|_| format!("{verb}: {name} is gone - nothing restored"))?;
-    if now != rec.edited() {
+    let now = match rec {
+        EditUndo::Memory { .. } if path.exists() => {
+            Opened::read(path).map_err(|e| format!("{verb}: {e}"))?
+        }
+        _ => Opened::look(path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("{verb}: {name} is gone - nothing restored"),
+            _ => format!("{verb}: {name}: {e}"),
+        })?,
+    };
+    if !now.is_of(rec) {
         return Err(format!(
             "{verb}: {name} changed since the edit - refused, file kept as is"
         ));
     }
+    let real = Some(now.real.clone());
     match rec {
         EditUndo::Trash { trash_id, .. } => {
             // before anything moves: an emptied trash gave its place to another file, or to none (T-621)
@@ -421,12 +566,12 @@ fn undo_inner(
                     "{verb}: the {back} {name} is not in the trash any more - file kept as is"
                 ));
             }
-            let real = &real_file(path);
-            let current_id = bin
-                .trash(real)
+            let current_id = now
+                .still_there()
+                .and_then(|()| bin.trash(&now.at))
                 .map_err(|e| format!("{verb}: {e} - file kept as is"))?;
-            bin.restore(trash_id, real)
-                .map_err(|e| match bin.restore(&current_id, real) {
+            bin.restore(trash_id, &now.at)
+                .map_err(|e| match bin.restore(&current_id, &now.at) {
                     Ok(()) => format!("{verb}: {e} - file kept as is"),
                     Err(_) => format!(
                         "{verb}: {e}; the {other} {name} is in the trash too - restore it from there"
@@ -434,8 +579,9 @@ fn undo_inner(
                 })?;
             let reverse = EditUndo::Trash {
                 path: path.to_path_buf(),
+                real,
                 trash_id: current_id,
-                edited: Stamp::of(path)?,
+                edited: Stamp::at(&now.at)?,
             };
             Ok((
                 format!(
@@ -449,28 +595,26 @@ fn undo_inner(
             original_stamp,
             ..
         } => {
-            let current = crate::os::read_file(path)
-                .map_err(|e| format!("{verb}: read {}: {e}", path.display()))?;
-            let real = &real_file(path);
-            overwrite_atomic(real, original, false)?;
-            original_stamp.set_mtime(real);
+            overwrite(&now, original, Some(*original_stamp)).map_err(|e| format!("{verb}: {e}"))?;
             let reverse = EditUndo::Memory {
                 path: path.to_path_buf(),
-                original: current,
-                original_stamp: now,
-                edited: Stamp::of(path)?,
+                real,
+                original_stamp: now.stamp(),
+                edited: Stamp::at(&now.at)?,
+                original: now.bytes,
             };
             Ok((format!("{verb}: {back} {name} restored"), reverse))
         }
         EditUndo::Inverse {
             extra, keep_mtime, ..
         } => {
-            crate::edit::write_inverse(path, *extra, *keep_mtime)?;
+            crate::edit::write_inverse(rec, *extra, *keep_mtime)?;
             let reverse = EditUndo::Inverse {
                 path: path.to_path_buf(),
+                real,
                 extra: extra.inverse(),
                 keep_mtime: *keep_mtime,
-                edited: Stamp::of(path)?,
+                edited: Stamp::at(&now.at)?,
             };
             Ok((format!("{verb}: {name} turned on disk (lossless)"), reverse))
         }
@@ -561,6 +705,11 @@ fn write_record(file: &Path, rec: &EditUndo) -> Result<(), String> {
         .to_str()
         .ok_or("a non-UTF-8 path is not persisted (undo works until quit)")?;
     t.insert("path".into(), path_str.into());
+    if let Some(real) = rec.real() {
+        let real = real.to_str();
+        let real = real.ok_or("a non-UTF-8 path is not persisted (undo works until quit)")?;
+        t.insert("real".into(), real.into());
+    }
     let edited = rec.edited();
     t.insert("len".into(), toml::Value::Integer(edited.len as i64));
     t.insert("mtime_s".into(), toml::Value::Integer(edited.mtime_s));
@@ -606,6 +755,10 @@ fn load_from(file: &Path) -> Option<EditUndo> {
     let t = toml::from_str::<toml::Table>(&text).ok()?;
     let int = |k: &str| t.get(k).and_then(|v| v.as_integer());
     let path = PathBuf::from(t.get("path")?.as_str()?);
+    let real = match t.get("real") {
+        Some(real) => Some(PathBuf::from(real.as_str()?)),
+        None => None, // of a blik before 0.8.8
+    };
     let edited = Stamp {
         len: u64::try_from(int("len")?).ok()?,
         mtime_s: int("mtime_s")?,
@@ -614,6 +767,7 @@ fn load_from(file: &Path) -> Option<EditUndo> {
     match t.get("kind")?.as_str()? {
         "trash" => Some(EditUndo::Trash {
             path,
+            real,
             trash_id: TrashId {
                 at: t.get("trash_id")?.as_str()?.into(),
                 mark: t.get("trash_mark")?.as_str()?.to_string(),
@@ -622,6 +776,7 @@ fn load_from(file: &Path) -> Option<EditUndo> {
         }),
         "inverse" => Some(EditUndo::Inverse {
             path,
+            real,
             extra: Orient {
                 flip: t.get("flip")?.as_bool()?,
                 quarters: u8::try_from(int("quarters")?).ok()? % 4,
@@ -724,7 +879,8 @@ pub(crate) mod tests {
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        sink.commit(&f, b"cropped", false).unwrap();
+        sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
         let rec = sink.record.take().unwrap();
         assert!(matches!(rec, EditUndo::Trash { .. }));
@@ -749,7 +905,8 @@ pub(crate) mod tests {
             let original = Stamp::of(&f).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
             let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
-            sink.commit(&f, b"cropped", false).unwrap();
+            sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+                .unwrap();
             let edited = Stamp::of(&f).unwrap();
             let rec = sink.record.take().unwrap();
             let (msg, redo) = undo(&rec, &bin, false).unwrap();
@@ -779,7 +936,9 @@ pub(crate) mod tests {
         let mut bin = FolderTrash::new(&d.join("bin"));
         bin.refuse = true;
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        let err = sink.commit(&f, b"cropped", false).unwrap_err();
+        let err = sink
+            .commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap_err();
         assert!(
             err.contains("file kept as is") && err.contains("[edit] undo"),
             "{err}"
@@ -799,7 +958,8 @@ pub(crate) mod tests {
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &bin);
-        sink.commit(&f, b"cropped", false).unwrap();
+        sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap();
         let rec = sink.record.take().unwrap();
         undo(&rec, &bin, false).unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"original");
@@ -809,7 +969,9 @@ pub(crate) mod tests {
         // Over the cap: refused, file untouched.
         let big = d.join("big.jpg");
         std::fs::write(&big, vec![0u8; 2 * 1024 * 1024]).unwrap();
-        let err = sink.commit(&big, b"cropped", false).unwrap_err();
+        let err = sink
+            .commit(Opened::read(&big).unwrap(), b"cropped", false)
+            .unwrap_err();
         assert!(
             err.contains("undo_memory_mb = 1") && err.contains("kept as is"),
             "{err}"
@@ -825,7 +987,8 @@ pub(crate) mod tests {
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::OFF, &bin);
-        sink.commit(&f, b"cropped", false).unwrap();
+        sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap();
         assert!(sink.record.is_none());
         assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
         std::fs::remove_dir_all(&d).unwrap();
@@ -838,7 +1001,8 @@ pub(crate) mod tests {
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        sink.commit(&f, b"cropped", false).unwrap();
+        sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap();
         let rec = sink.record.take().unwrap();
         // Something else now sits at the path (another tool wrote it): D-019, never overwrite it.
         std::fs::write(&f, b"someone else's file").unwrap();
@@ -863,6 +1027,7 @@ pub(crate) mod tests {
         };
         let trash = EditUndo::Trash {
             path: d.join("a b.jpg"),
+            real: Some("/elsewhere/a b.jpg".into()),
             trash_id: TrashId {
                 at: "/home/user/.local/share/Trash/info/a b.jpg.trashinfo".into(),
                 mark: "81:1700000000.000000005 7:1700000000.000000123".into(),
@@ -873,6 +1038,7 @@ pub(crate) mod tests {
         assert_eq!(load_from(&file), Some(trash));
         let inverse = EditUndo::Inverse {
             path: d.join("c.png"),
+            real: None,
             extra: Orient {
                 flip: true,
                 quarters: 3,
@@ -884,6 +1050,7 @@ pub(crate) mod tests {
         assert_eq!(load_from(&file), Some(inverse));
         let memory = EditUndo::Memory {
             path: d.join("c.png"),
+            real: None,
             original: vec![1, 2],
             original_stamp: edited,
             edited,
@@ -904,6 +1071,7 @@ pub(crate) mod tests {
         let file = d.join("state/edit-undo.toml");
         let of = |name: &[u8]| EditUndo::Trash {
             path: d.join(std::ffi::OsStr::from_bytes(name)),
+            real: None,
             trash_id: TrashId {
                 at: "/trash/info/a.jpg.trashinfo".into(),
                 mark: "1:2.3".into(),
@@ -934,7 +1102,7 @@ pub(crate) mod tests {
         ] {
             let f = d.join(name);
             file_with_mode(&f, mode, b"original");
-            overwrite_atomic(&f, b"edited", false).unwrap();
+            overwrite(&Opened::read(&f).unwrap(), b"edited", None).unwrap();
             assert_eq!(std::fs::read(&f).unwrap(), b"edited");
             assert_eq!(mode_of(&f), mode & 0o777, "{name}");
         }
@@ -952,7 +1120,8 @@ pub(crate) mod tests {
             std::os::unix::fs::symlink("real.jpg", &link).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
             let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
-            sink.commit(&link, b"edited", false).unwrap();
+            sink.commit(Opened::read(&link).unwrap(), b"edited", false)
+                .unwrap();
             let led = |what: &[u8]| {
                 assert!(link.symlink_metadata().unwrap().is_symlink(), "{mode:?}");
                 assert_eq!(std::fs::read(&real).unwrap(), what, "{mode:?}");
@@ -968,13 +1137,80 @@ pub(crate) mod tests {
         }
     }
 
+    /// D-528: what is written goes to the file that was read. Another one that lies under its name by then stays as it is, one
+    /// behind a link and one of the same size and time too, and so does the file that was read.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_changes_the_file_it_read_and_no_other() {
+        for mode in [UndoMode::Trash, UndoMode::Memory, UndoMode::Off] {
+            for by_link in [true, false] {
+                let d = scratch(&format!("swap-{mode:?}-{by_link}"));
+                let [pic, moved, other] = ["pic.jpg", "moved.jpg", "other.jpg"].map(|n| d.join(n));
+                std::fs::write(&pic, b"original").unwrap();
+                std::fs::write(&other, b"notes...").unwrap();
+                old_mtime(&pic);
+                old_mtime(&other);
+                let bin = FolderTrash::new(&d.join("bin"));
+                let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+                let from = Opened::read(&pic).unwrap();
+                std::fs::rename(&pic, &moved).unwrap();
+                match by_link {
+                    true => std::os::unix::fs::symlink(&other, &pic).unwrap(),
+                    false => std::fs::rename(&other, &pic).unwrap(),
+                }
+                let e = sink.commit(from, b"edited", false).unwrap_err();
+                assert!(e.contains("changed by another program"), "{mode:?}: {e}");
+                assert_eq!(std::fs::read(&pic).unwrap(), b"notes...", "{mode:?}");
+                assert_eq!(pic.is_symlink(), by_link);
+                assert_eq!(std::fs::read(&moved).unwrap(), b"original", "{mode:?}");
+                assert!(sink.record.is_none() && bin.len() == 0, "{mode:?}");
+                assert!(!d.join("pic.jpg.blik-tmp").exists());
+                assert!(!d.join("other.jpg.blik-tmp").exists());
+                crate::testutil::remove_tree(&d);
+            }
+        }
+    }
+
+    /// The same for the way back: a name that leads to another file by then, whose size and time are those of the edited one.
+    #[cfg(unix)]
+    #[test]
+    fn an_undo_changes_the_file_that_was_edited_and_no_other() {
+        for mode in [UndoMode::Trash, UndoMode::Memory] {
+            let d = scratch(&format!("undo-swap-{mode:?}"));
+            let [link, pic, other] = ["link.jpg", "pic.jpg", "other.jpg"].map(|n| d.join(n));
+            std::fs::write(&pic, b"original").unwrap();
+            std::os::unix::fs::symlink("pic.jpg", &link).unwrap();
+            let bin = FolderTrash::new(&d.join("bin"));
+            let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
+            sink.commit(Opened::read(&link).unwrap(), b"edited", false)
+                .unwrap();
+            let rec = sink.record.take().unwrap();
+            let time = std::fs::metadata(&pic).unwrap();
+            let time = filetime::FileTime::from_last_modification_time(&time);
+            std::fs::write(&other, b"notes.").unwrap();
+            filetime::set_file_mtime(&other, time).unwrap();
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink("other.jpg", &link).unwrap();
+            let e = undo(&rec, &bin, false).unwrap_err();
+            assert!(e.contains("changed since the edit"), "{mode:?}: {e}");
+            assert_eq!(std::fs::read(&other).unwrap(), b"notes.", "{mode:?}");
+            assert_eq!(std::fs::read(&pic).unwrap(), b"edited", "{mode:?}");
+            // the link leads back: so does the undo
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink("pic.jpg", &link).unwrap();
+            undo(&rec, &bin, false).unwrap();
+            assert_eq!(std::fs::read(&pic).unwrap(), b"original", "{mode:?}");
+            crate::testutil::remove_tree(&d);
+        }
+    }
+
     #[test]
     fn a_leftover_tmp_is_refused_and_kept() {
         let d = scratch("leftover");
         let f = d.join("p.jpg");
         std::fs::write(&f, b"original").unwrap();
         std::fs::write(d.join("p.jpg.blik-tmp"), b"someone's").unwrap();
-        let e = overwrite_atomic(&f, b"edited", false).unwrap_err();
+        let e = overwrite(&Opened::read(&f).unwrap(), b"edited", None).unwrap_err();
         assert!(e.contains("exists"), "{e}");
         assert_eq!(std::fs::read(&f).unwrap(), b"original");
         assert_eq!(

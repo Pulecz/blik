@@ -312,7 +312,8 @@ pub fn open_file(path: &Path) -> std::io::Result<File> {
     open_regular(path).map(|(file, _)| file)
 }
 
-fn open_regular(path: &Path) -> std::io::Result<(File, u64)> {
+/// [`open_file`], and what the system says of the file that was opened: a look at its name afterwards may meet another one.
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<(File, Metadata)> {
     let opened = never_waits(OpenOptions::new().read(true)).open(path);
     let file = match opened {
         // another program (a Samba server) holds a lease on it and gives it up when asked: this wait ends
@@ -325,13 +326,13 @@ fn open_regular(path: &Path) -> std::io::Result<(File, u64)> {
     if !meta.is_file() {
         return Err(std::io::Error::other("not a regular file"));
     }
-    Ok((file, meta.len()))
+    Ok((file, meta))
 }
 
 /// The whole of a regular file of at most `most` bytes ([`open_file`]).
 pub fn read_most(path: &Path, most: u64) -> std::io::Result<Vec<u8>> {
-    let (file, len) = open_regular(path)?;
-    read_within(file, len, most)
+    let (file, meta) = open_regular(path)?;
+    read_within(file, meta.len(), most)
 }
 
 /// [`read_most`] of a file that said it was `len` bytes long.
@@ -353,7 +354,16 @@ fn read_within(file: impl std::io::Read, len: u64, most: u64) -> std::io::Result
 
 /// A picture's file, at most as large as a picture may be in memory (`[perf] decode_max_mb`).
 pub fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
-    read_most(path, (crate::decode::max_mb() as u64) << 20)
+    read_most(path, picture_most())
+}
+
+/// [`read_file`] of one that is open already and said it was `len` bytes long.
+pub(crate) fn read_opened(file: &File, len: u64) -> std::io::Result<Vec<u8>> {
+    read_within(file, len, picture_most())
+}
+
+fn picture_most() -> u64 {
+    (crate::decode::max_mb() as u64) << 20
 }
 
 /// A file of UTF-8 text.

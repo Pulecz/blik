@@ -35,10 +35,9 @@ pub(crate) fn limits_for(max_mb: usize) -> image::Limits {
 
 /// `image::open` under blik's ceiling instead of the image crate's default, for an edit: the picture, the changed one and a
 /// part cut out of it are counted in beside the other decodes under way, in the caller's `share::Scope`.
-pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicImage> {
+pub fn open_image(bytes: &[u8]) -> image::ImageResult<image::DynamicImage> {
     use image::ImageDecoder;
-    let file = std::io::BufReader::new(crate::os::open_file(path)?);
-    let mut reader = image::ImageReader::new(file).with_guessed_format()?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     reader.limits(image_limits());
     let mut decoder = reader.into_decoder()?;
     let need = decoder.total_bytes();

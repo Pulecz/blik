@@ -190,6 +190,7 @@ mod tests {
         };
         Action::Edit(EditUndo::Memory {
             path: PathBuf::from("/x"),
+            real: None,
             original: vec![0; n],
             original_stamp: s,
             edited: s,

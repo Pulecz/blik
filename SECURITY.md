@@ -55,6 +55,8 @@ versions below was checked by blik's own tests alone. The first release waits fo
   info panel and the log (journal 0545). Since 0.7.0 a video's subtitles, sounds and other files from another server are
   asked for without the login, and an https picture is never fetched from an address without encryption (journals 0563,
   0564, 0565).
+- A rotate, flip or crop, its undo and its redo write to the file they read, or not at all: when another one lies under its
+  name by then, both stay as they are (0.8.8, journal 0598).
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
   stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no
   link there (0.7.0, journals 0564, 0567).
@@ -72,8 +74,8 @@ versions below was checked by blik's own tests alone. The first release waits fo
 - On Windows (0.6.156, D-456, not a supported system): the libraries are opened by their full path in the `lib` folder
   beside blik.exe, and what those need comes from that folder or from Windows' own, never from the folder blik was started
   in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
-  Windows goes by a file's name when it opens one, so `o` hands on only names of pictures and videos there, whatever is
-  in the file (0.8.3, D-514).
+- A desktop goes by a file's name when it opens one, so the default app in `o` gets only names of pictures and videos, whatever
+  is in the file (Windows 0.8.3, D-514; everywhere 0.8.8, D-528). Programs of your own get what you give them.
 - Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
   15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
   crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not
