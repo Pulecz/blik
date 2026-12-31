@@ -37,18 +37,25 @@ pub fn open(file: &Path) -> Result<Module, String> {
     }
 }
 
-/// Opens a library that the system or its package manager brings, by its file's name. macOS looks for a bare name in none
-/// of the folders of Homebrew and MacPorts.
-#[cfg(unix)]
+/// Opens a library that the system or its package manager brings, by its file's name.
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn system(name: &str) -> Result<Module, String> {
-    #[cfg(target_os = "macos")]
-    for dir in ["/opt/homebrew/lib", "/opt/local/lib", "/usr/local/lib"] {
-        let file = Path::new(dir).join(name);
-        if file.is_file() {
-            return open(&file);
-        }
-    }
     open(Path::new(name))
+}
+
+/// Opens a library that macOS brings, by its whole path, or one of Homebrew or MacPorts, by its file's name. The loader
+/// never gets a bare name: it looks in none of their folders, but in the one blik was started in (D-528).
+#[cfg(target_os = "macos")]
+pub fn system(name: &str) -> Result<Module, String> {
+    const DIRS: [&str; 3] = ["/opt/homebrew/lib", "/opt/local/lib", "/usr/local/lib"];
+    if Path::new(name).is_absolute() {
+        return open(Path::new(name));
+    }
+    let places = DIRS.iter().map(|d| Path::new(d).join(name));
+    match places.into_iter().find(|f| f.is_file()) {
+        Some(file) => open(&file),
+        None => Err(format!("not in {}", DIRS.join(", "))),
+    }
 }
 
 /// Opens the library at a whole path; what it needs itself comes from its own folder and from Windows'.
@@ -137,6 +144,14 @@ mod tests {
         // SAFETY: never called: there is no such function
         let e = unsafe { m.function::<unsafe extern "C" fn()>(c"blik_has_none") }.unwrap_err();
         assert!(e.starts_with("it has no blik_has_none"), "{e}");
+    }
+
+    /// D-528: a library is taken from the folders it belongs in, never from the one blik was started in.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_library_that_is_not_installed_is_not_looked_for_elsewhere() {
+        let e = system("libblik-has-none.2.dylib").err().unwrap();
+        assert!(e.starts_with("not in /opt/homebrew/lib"), "{e}");
     }
 
     #[test]

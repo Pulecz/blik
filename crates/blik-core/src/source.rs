@@ -272,11 +272,12 @@ impl Source {
         }
     }
 
-    /// Where it is, to show or to log: the file's path, or the URL without its login (auditer 2b78bc36).
+    /// Where it is, to show or to log: the file's path, or the URL without its login (auditer 2b78bc36) and without what is
+    /// behind its `?`, where a key can stand (D-528).
     pub fn location(&self) -> String {
         match self {
             Source::Turned { of, .. } => of.location(),
-            Source::Url { url, .. } => without_login(url),
+            Source::Url { url, .. } => open_part(url),
             other => other.address(),
         }
     }
@@ -593,12 +594,15 @@ pub fn header_field(text: &str) -> Option<(String, String)> {
     (!wrong).then(|| (name.to_string(), value.trim().to_string()))
 }
 
-/// An entry as it may be shown: an address without its login.
-pub fn shown(entry: &str) -> String {
-    if is_url(entry) {
-        without_login(entry)
-    } else {
-        entry.to_string()
+/// The name of an entry of a list as it may be shown or logged: a file's, or an address's last part. The file name of an
+/// address as if it were a path can be its login, and holds the key behind its `?` (D-528).
+pub fn entry_name(entry: &std::ffi::OsStr) -> String {
+    match entry.to_str() {
+        Some(url) if is_url(url) => url_last_segment(url).to_string(),
+        _ => {
+            let name = Path::new(entry).file_name().unwrap_or(entry);
+            name.to_string_lossy().into_owned()
+        }
     }
 }
 
@@ -636,8 +640,9 @@ fn url_host(url: &str) -> Option<&str> {
 /// The label of a URL whose host cannot be told from its login (T-520).
 const NAMELESS_URL: &str = "picture from the web";
 
-/// `url` without its login; [`NAMELESS_URL`] when the login cannot be told from the host.
-fn without_login(url: &str) -> String {
+/// `url` as anybody may read it: without its login, and `...` for what is behind its `?`; [`NAMELESS_URL`] when the login
+/// cannot be told from the host.
+fn open_part(url: &str) -> String {
     let Some(host) = url_host(url) else {
         return NAMELESS_URL.to_string();
     };
@@ -646,7 +651,11 @@ fn without_login(url: &str) -> String {
         None => (String::new(), url),
     };
     let path = rest.strip_prefix(authority_of(rest)).unwrap_or_default();
-    format!("{scheme}{host}{path}")
+    let path = path.split('#').next().unwrap_or_default();
+    match path.split_once('?') {
+        Some((path, _)) => format!("{scheme}{host}{path}?..."),
+        None => format!("{scheme}{host}{path}"),
+    }
 }
 
 /// The last non-empty path segment of a URL (query and fragment dropped), else its host. No part of
@@ -1138,7 +1147,7 @@ mod tests {
         assert_eq!(s.label(), "abc123");
         assert_eq!(s.ext(), None);
         assert!(s.path().is_none());
-        assert_eq!(s.location(), "http://h:1/blob/abc123?fit=1920");
+        assert_eq!(s.location(), "http://h:1/blob/abc123?...");
         let s = Source::from_arg("http://h/p/Photo.JPG#x", &no_headers());
         assert_eq!(s.label(), "Photo.JPG");
         assert_eq!(s.ext().as_deref(), Some("jpg"));
@@ -1174,7 +1183,11 @@ mod tests {
         for (url, want) in [
             (
                 "https://me:secret@example.org/a/b.jpg?w=1#x",
-                "https://example.org/a/b.jpg?w=1#x",
+                "https://example.org/a/b.jpg?...",
+            ),
+            (
+                "https://example.org?token=secret",
+                "https://example.org?...",
             ),
             ("http://me@example.org:8443", "http://example.org:8443"),
             (
@@ -1187,6 +1200,24 @@ mod tests {
             let s = Source::from_arg(url, &no_headers());
             assert_eq!(s.location(), want, "{url}");
             assert_eq!(s.address(), url);
+        }
+    }
+
+    /// D-528: a tile names what it plays, and that was the login where an address has nothing behind its host.
+    #[test]
+    fn an_entry_of_a_list_is_named_without_login_and_key() {
+        for (entry, want) in [
+            ("https://me:secret@example.org/", "example.org"),
+            (
+                "https://me:secret@example.org/v/a.mp4?token=secret",
+                "a.mp4",
+            ),
+            ("HTTPS://me:se/cret@example.org/a.mp4", NAMELESS_URL),
+            ("/v/a?b.mp4", "a?b.mp4"),
+            ("b.mkv", "b.mkv"),
+            ("/", "/"),
+        ] {
+            assert_eq!(entry_name(entry.as_ref()), want, "{entry}");
         }
     }
 
@@ -1252,8 +1283,6 @@ mod tests {
             "[\"X-Key\"]",
             "no value in a debug line"
         );
-        assert_eq!(shown("http://me:pw@home:9/a.jpg"), "http://home:9/a.jpg");
-        assert_eq!(shown("a@b.jpg"), "a@b.jpg");
     }
 
     /// auditer bb4bf35c (D-474): who writes a list does not choose the server that gets the login.

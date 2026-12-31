@@ -7,7 +7,7 @@
 //!    PNG is deleted, T-362, D-356).
 //! 2. The desktop's applications that declare an `image/*` MimeType (freedesktop `.desktop`
 //!    files under `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, flatpak exports included).
-//! 3. `xdg-open`, on macOS `open`, the desktop's default for the file.
+//! 3. `xdg-open`, on macOS `open`, the desktop's default for the file: for a picture or a video only (D-528).
 //!
 //! On Windows 2 and 3 are the program that belongs to the kind of file, and Windows' own question which one it shall
 //! be (D-514).
@@ -566,12 +566,28 @@ pub fn edit_text(path: &Path) -> Result<(), String> {
         };
         let mut argv: Vec<OsString> = opens.iter().map(OsString::from).collect();
         argv.push(std::path::absolute(path).map_err(|e| e.to_string())?.into());
-        spawn(&argv).map(drop)
+        start(&argv).map(drop)
     }
 }
 
-/// Start `argv` detached: no shell, stdio to /dev/null, a thread reaps it. Only a failure to
-/// START is an error; what the program does afterwards is its own business. The receiver hears
+/// Whether the desktop may have `path` for its default app: the file's name decides what that is, and for some names it is
+/// what runs the file (D-528). macOS goes by the name behind a link.
+fn for_default_app(path: &Path) -> Result<(), String> {
+    let shows = |p: &Path| {
+        crate::scan::is_image(p) || crate::scan::is_video(p) || crate::raw::is_raw_path(p)
+    };
+    let behind = || match cfg!(target_os = "macos") {
+        true => path.canonicalize().is_ok_and(|p| shows(&p)),
+        false => true,
+    };
+    match shows(path) && behind() {
+        true => Ok(()),
+        false => Err("its name is not that of a picture or a video".into()),
+    }
+}
+
+/// Starts `argv`, a program and what it gets of the shown file. Only a failure to START is an error; what the program does
+/// afterwards is its own business. The receiver hears
 /// once, when the program has exited (T-362: a PNG edit goes back to its original's format then);
 /// a caller that does not wait for the exit drops it.
 pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
@@ -579,17 +595,20 @@ pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String>
     #[cfg(windows)]
     if let Some((_, opens)) = ASKS_WINDOWS.iter().find(|(name, _)| program == name) {
         let path = Path::new(args.first().ok_or("no file")?);
-        if !(crate::scan::is_image(path)
-            || crate::scan::is_video(path)
-            || crate::raw::is_raw_path(path))
-        {
-            // the name alone decides what Windows does with a file: a picture named x.bat would be run
-            return Err("its name is not that of a picture or a video".into());
-        }
+        for_default_app(path)?;
         // Windows does not say when that program ends
         let path = std::path::absolute(path).map_err(|e| e.to_string())?;
         return opens(&path).map(|()| std::sync::mpsc::channel().1);
     }
+    if program == OPENER {
+        for_default_app(Path::new(args.last().ok_or("no file")?))?;
+    }
+    start(argv)
+}
+
+/// Start `argv` detached: no shell, stdio to /dev/null, a thread reaps it.
+fn start(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
+    let (program, args) = argv.split_first().ok_or("empty command")?;
     let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
@@ -945,6 +964,26 @@ mod tests {
         let left = not_yours(apps.to_vec(), &own);
         let names: Vec<_> = left.iter().map(|e| &*e.name).collect();
         assert_eq!(names, ["beta", "gamma"]);
+    }
+
+    /// D-528: the default app gets pictures and videos. For another file it can be the program that runs it.
+    #[test]
+    fn the_default_app_gets_pictures_and_videos_only() {
+        for name in ["a.exe", "a.JAR", "a.desktop", "a.command", "a", "a.jpg.sh"] {
+            let path = Path::new("/no/such/folder").join(name);
+            for entry in default_apps() {
+                let e = spawn(&entry.argv_for(&path)).unwrap_err();
+                assert!(e.contains("not that of a picture"), "{name}: {e}");
+            }
+        }
+        let shown = |name: &str| for_default_app(Path::new(name)).is_ok();
+        // macOS asks what lies there
+        let there = !cfg!(target_os = "macos");
+        assert_eq!(
+            ["a.JPG", "a.mkv", "a.nef"].map(shown),
+            [there; 3],
+            "a picture, a video, a RAW"
+        );
     }
 
     #[test]

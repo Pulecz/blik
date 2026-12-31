@@ -8,7 +8,6 @@ use crate::{video, App};
 use blik_core::collage::Layout;
 use blik_core::config::TileSound;
 use eframe::egui;
-use std::path::Path;
 
 impl Tile {
     /// This tile's core started, its files loaded. The answer is what went wrong, for the plate.
@@ -71,7 +70,7 @@ impl Tile {
             if !v.load_list(&self.files) {
                 let why = v
                     .refusal()
-                    .unwrap_or_else(|| blik_core::source::shown(&first.to_string_lossy()));
+                    .unwrap_or_else(|| blik_core::source::entry_name(first));
                 wrong = Some(format!("cannot open: {why}"));
             }
         }
@@ -194,7 +193,7 @@ impl Tiles {
             let clip = tile.clip.is_some();
             for b in v.take_all_broken(clip) {
                 let name = b.file.as_ref().or(tile.files.first());
-                let name = name.map_or_else(String::new, |f| crate::file_name_of(Path::new(f)));
+                let name = name.map_or_else(String::new, |f| blik_core::source::entry_name(f));
                 let line = format!("tile {}: cannot play {name}: {}", tile.n, b.why);
                 if verbose {
                     println!("blik: {line}");

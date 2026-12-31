@@ -1,7 +1,7 @@
 # 0598 - An edit changes the file it read
 
 - **Date:** 2026-12-31
-- **Commits:** this one (edits), and the next (libraries, the default app, addresses)
+- **Commits:** 9387d2e5 (edits), and this one (libraries, the default app, addresses)
 - **Tier:** 2
 - **Tasks:** T-638
 - **Decisions:** D-528

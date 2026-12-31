@@ -1255,9 +1255,10 @@ impl App {
             };
             let pos = v.playlist_index();
             let item = pos.and_then(|i| f.files.get(i));
+            let name = item.map(|s| blik_core::source::entry_name(s));
             // a URL tile (T-178) has no file to read a size or a date from
             let meta = item
-                .filter(|s| !s.to_string_lossy().contains("://"))
+                .filter(|s| !s.to_str().is_some_and(blik_core::source::is_url))
                 .and_then(|s| std::fs::metadata(s).ok());
             let position = format!(
                 "{}/{}",
@@ -1267,10 +1268,7 @@ impl App {
             let own = |field: blik_core::VideoInfoField| {
                 use blik_core::VideoInfoField as F;
                 match field {
-                    F::Name => item.map(|s| {
-                        let name = std::path::Path::new(s).file_name().unwrap_or(s);
-                        name.to_string_lossy().into_owned()
-                    }),
+                    F::Name => name.clone(),
                     F::Index => Some(position.clone()),
                     F::Size => meta.as_ref().map(|m| blik_core::units::bytes(m.len())),
                     F::MTime => meta
@@ -1280,7 +1278,7 @@ impl App {
                     _ => None,
                 }
             };
-            let ext = item
+            let ext = (name.as_deref())
                 .and_then(|s| std::path::Path::new(s).extension())
                 .and_then(|e| e.to_str())
                 .map(str::to_ascii_lowercase);
