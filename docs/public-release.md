@@ -72,8 +72,9 @@ would refuse every commit here.
 7. How GitHub's first run went goes to `../llm_vibecoding_standard` as a handoff: what broke, what the owner did by hand, how
    long it took, what a stranger would need to know. Its T-072 waits for that.
 
-## The source (D-527)
-The owner types 1 to 3, the session does the rest. No tag goes with it, the old `v0.6.*` ones neither, so nothing is built.
+## The source (D-527), done 2026-12-31
+The owner typed 1 to 3, the session did the rest in five minutes; nothing broke (journal 0597). The steps, for another project:
+the owner types 1 to 3, the session does the rest. No tag goes with it, the old `v0.6.*` ones neither, so nothing is built.
 1. An empty place on the own server.
 2. `main` there. A look at the page: up to here it can be taken back.
 3. An empty public repo on GitHub, and `main` there.

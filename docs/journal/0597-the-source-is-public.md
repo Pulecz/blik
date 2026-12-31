@@ -1,7 +1,7 @@
 # 0597 - The source goes public, without a release
 
 - **Date:** 2026-12-31
-- **Commits:** this commit and the ones up to the push
+- **Commits:** fd8a089f, 676c24cf, 479616b4, 6ee54e6b, 6294ab65, and this one after the push
 - **Tier:** 2
 - **Tasks:** T-637
 - **Decisions:** D-527 (amends D-449, D-450 and D-508 in when)
@@ -33,6 +33,13 @@ here, with the same text and the same two dates, and the copy came out with the 
 been no clean way back, had the text differed by one letter. The order is written down: copy, read, row here, copy again.
 
 **A table of the README was one long line** since a tool had wrapped it as text. Nobody had seen the page as GitHub shows it.
+
+**How it went.** The owner made the two places and pushed `main` to each; the session looked at the server's page before the
+second push, the last point from which there was a way back. On GitHub it switched on the private reports first, since the link
+in SECURITY.md is dead before, then the watch, four labels and six topics. As a stranger, without a login: both places have
+the same commit and no tag, a clone with `--depth 1` takes 6 seconds and 64 MB, Nix reads the flake, all 13 links of the pages
+answer, the three tables of the README are tables, no build has started, and GitHub names two people: the owner's public
+account and "mac user".
 
 ## Concepts explained
 - **Why the same commit gets the same id:** git computes the id from the files, the parent, the author, both dates with

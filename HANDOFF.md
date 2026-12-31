@@ -7,9 +7,11 @@ first; if any item fails, stop and fix your understanding before touching anythi
 0.8.7 is what goes out, and it is tried everywhere: the Arch package 0.8.7-2, Nix, GitHub's five packages and Mac, Windows
 (29 steps of the part `settings`; all 490 on 0.8.6). The names in it are the ones people know (D-526); the owner read the
 161 that no program has and changed none. The public copy holds everything up to it.
-**The source goes public first, `main` alone and without a tag (D-527, T-637; docs/public-release.md, "The source"); the
-release waits for auditer.** From the first push on the session pushes each update of the copy itself, after the reading and
-`release-check`. Then, in this order:
+**The source is public since 2026-12-31, `main` alone and without a tag (D-527): https://github.com/Pulecz/blik. The release
+waits for auditer.** The session pushes each update of the copy itself, in this order: `just public-copy`, read what is new in
+the copy, the read-through row in `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in
+the copy `git push origin main && git push github main`, then `~/.cache/blik/run-0.8.7/after-push.sh look`. What is left, in
+this order:
 1. **The standard's kit with auditer's stamp:** none up to 2.43.4 has one; 2.43.5 is with auditer (2026-12-31). It comes as
    `standard_handoff.md` and is one commit here; then `python -I scripts/public_copy.py`.
 2. **One line to auditer,** in its handoff file, with two commits: the one with the kit, and the last one of 0.8.7. It then asks
