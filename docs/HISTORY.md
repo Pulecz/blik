@@ -706,4 +706,7 @@ Names people know, and lists that stay where they are scrolled (T-633 to T-636, 
 package, its own 1,336 tests; testpc's suites on it ipc with window 479, look 341, video's tile, grid and slideshow parts 232,
 plugin 174, chrome 119, settings 110, compare 80, collage 61, dialog 40, answer 12, no fail; GitHub's five packages and
 Mac, Nix; Windows the part `settings`, 29 steps, no fail).
-No tag for any of the eight before auditer has read them.
+What auditer found in what came after 0.7.0 is repaired (T-638, T-639, D-528 to D-530) = 0.8.8 (2026-12-31, one Arch package,
+its own 1,350 tests; testpc's ten suites on it 1,426 checks; video's tile, grid and slideshow parts 232, headless on the PC it
+was built on; GitHub's Mac 1,313 tests and its openSUSE package; Windows 496 steps in 21 parts, no fail).
+No tag for any of the nine before auditer has read them.

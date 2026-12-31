@@ -24,10 +24,10 @@ rule as every other text, 64 MB at most. `--playlist=<(command)` and `/dev/stdin
 **A picture that is gone was tried.** Sorted by sharpness or by colour, a list with a missing file started one pass over the
 folder after the other. The pass now notes that it was there. When a file of that name comes back, it is read.
 
-**Passes do not pile up.** Each time the grid scrolled, four new threads began to read names and sizes, while those of the page
-before were still at their file; a video asks ffprobe, which has ten seconds. Now all passes of one kind share sixteen places,
-and a pass that nobody wants any more gives up its place in the queue at once. Sixteen and not four, so a server that does not
-answer holds up its own files and not those of the next folder. The first test of it was blind: it passed with the
+**Passes do not pile up.** Each time the grid scrolled, four new threads began to read names and sizes, while those of the
+page before were still at their file; a video asks ffprobe, which has ten seconds. Now all passes of one kind share sixteen
+places, and a pass that nobody wants any more gives up its place in the queue at once. Sixteen and not four, so a server that
+does not answer holds up its own files and not those of the next folder. The first test of it was blind: it passed with the
 bound taken out, because a pass that is dropped at once never comes to a file. It waits now until every thread is at its file
 or in the queue.
 
@@ -46,6 +46,20 @@ test finds any other use of the temp folder.
 built from by that number, and named in the release. The Windows test writes down what it changes in the account before it does,
 and puts it back when it ends, when it fails and when it was ended from outside; it compares before and after in every run.
 
+**The whole Windows test ran for the first time since the names changed.** On 0.8.7 only its part for the settings had. Two
+parts failed: one looked for "Information" where the menu says "Show info" now, and one clicked where a button had been. With
+the longer names the toolbar puts its four buttons for the view into one at that width, as it should. The test waits for the
+new places now. All 496 steps pass.
+
+**The part `tilebar` of the video test waits for the right things.** On a faster PC it failed in two of three runs, on 0.8.7
+too: it asked sway to resize a window that sway did not have yet, or read the tiles' places before they were laid out anew. It
+asks again until the window is there, and waits for places inside the new size.
+
+**Seen by hand on the package:** undo after the picture was swapped for a link writes to neither file; a file called `run.exe`
+in a list is not given to the default app, and the message says why; a tile with a login and a key in its address shows
+neither, and the terminal has neither; `--playlist=<(command)` opens, a pipe in a folder is refused at once. The list "Open
+with..." turned out to open too short when it is long, before this too (T-640).
+
 ## Concepts explained
 - **`Condvar::wait_while`:** a thread sleeps until somebody changes what it waits for. Here: until a place is free or its pass
   was dropped. Whoever changes that has to take the lock first, or the sleeper could miss it between its look and its sleep.
@@ -57,6 +71,7 @@ and puts it back when it ends, when it fails and when it was ended from outside;
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the first word names the shell, or `-c`, `-e` and their like say that a text follows. **Would break if:** a
   program reads a command from an option blik does not know (`--exec "tool {path}"`); it is let through as before.
+- **Assumed:** a test that names what is on the screen is run whole when names change. It was not, and nothing said so.
 - **Assumed:** nobody needs `{path}` behind `cmd /c`. **Would break if:** somebody copies with it; a script with
   `powershell -File` does the same, and blik says so.
 

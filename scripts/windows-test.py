@@ -187,7 +187,7 @@ title p1.png (1/4)
 mouse wheel 0.5 0.5
 then picture drawn
 mouse ctrlright 0.5 0.5
-pick menu|Information
+pick menu|Show info
 then menu picked toggle_info
 quit
 """
@@ -198,17 +198,23 @@ click toolbar view_details
 then details from 0: a1.png
 pick details headings|Size
 then details headings
+then toolbar views at
 click toolbar filter_videos
 then details from 0: v1.mp4
 click toolbar filter_any_kind
 then details from 0:
-click toolbar view_rows
+click toolbar views
+pick menu views|Rows
 then chrome picked view_rows
-click toolbar view_grid
+then toolbar views at
+click toolbar views
+pick menu views|Grid
 then chrome picked view_grid
+then toolbar grid_names at
 click toolbar grid_names
 then grid names from 0:
-click toolbar view_details
+click toolbar views
+pick menu views|Details
 then chrome picked view_details
 quit
 start -v --config {THERE}\tool.toml {THERE}\pics

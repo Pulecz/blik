@@ -153,8 +153,8 @@ def resized(drv, b, w, h, more=""):
         return window_rect(drv, b.proc.pid)[2:] == (w, h)
 
     def asked():
-        subprocess.run(cmd, env=drv, capture_output=True, check=True)
-        if not wait_for(there, 0.3):
+        # sway refuses while blik has no window yet: its lines about the tiles can come before it
+        if subprocess.run(cmd, env=drv, capture_output=True).returncode or not wait_for(there, 0.3):
             return False
         frames_after(b, len(b.out), 2, 0.4)
         return there()
@@ -9813,6 +9813,7 @@ def tilebar_part(rig, kb, ptr):
     try:
         wait_for(lambda: len(tile_rects(b)[2]) == 2, 20)
         resized(drv, b, 1400, 800, ", move position 300 200")
+        wait_for(lambda: all(r[0] + r[2] <= 1400 for r in tile_rects(b)[2]), 5)  # laid out in the new size
         beside = lambda rs: len(rs) == 2 and rs[1][0] >= rs[0][0] + rs[0][2]  # noqa: E731
         low = lambda rs: max((r[1] + r[3] for r in rs), default=0)  # noqa: E731
         x0, y0, bw0, bh0 = window_rect(drv, b.proc.pid)
