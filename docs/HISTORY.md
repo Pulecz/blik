@@ -709,4 +709,8 @@ Mac, Nix; Windows the part `settings`, 29 steps, no fail).
 What auditer found in what came after 0.7.0 is repaired (T-638, T-639, D-528 to D-530) = 0.8.8 (2026-12-31, one Arch package,
 its own 1,350 tests; testpc's ten suites on it 1,426 checks; video's tile, grid and slideshow parts 232, headless on the PC it
 was built on; GitHub's Mac 1,313 tests and its openSUSE package; Windows 496 steps in 21 parts, no fail).
-No tag for any of the nine before auditer has read them.
+What auditer left open after its look at 0.8.8 is repaired: the default app by the name, shells by rules, copies that follow
+no link (T-640 to T-642, D-531, D-532) = 0.8.9 (2026-12-31, one Arch package, its own 1,355 tests; testpc's ten suites on it
+1,426 checks, no fail; GitHub's Mac 1,317 tests; Windows 148 steps in the parts files, edit, settings and links, and both runs
+that are broken off).
+No tag for any of the ten before auditer has read them.
