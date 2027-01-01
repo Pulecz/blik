@@ -404,7 +404,8 @@ fn program(word: &str) -> Option<Known> {
     let folder = word.rsplit(['/', '\\']).nth(1);
     let own = name == "script" && folder.is_some_and(|f| !f.ends_with("bin"));
     // `-I/usr/lib/perl` names a folder
-    let none = own || option && !word.contains('=');
+    let folder_of = word.starts_with("-I") || word.starts_with("-L");
+    let none = own || option && folder_of && !word.contains('=');
     known(&name).filter(|_| !none)
 }
 
@@ -581,12 +582,18 @@ fn plain(word: &str) -> bool {
         .all(|c| c.is_alphanumeric() || "-_.,:/\\=#@%+~?&".contains(c))
 }
 
-/// The name of the program that `word` may be, and whether an option gives it (`--command=sh`).
+/// The name of the program that `word` may be, and whether an option gives it (`--command=sh`, or `-esh` and `-e/usr/bin/sh`, where
+/// it is written onto an option of one letter).
 fn named(word: &str) -> (String, bool) {
     let option = is_option(word);
-    let word = match option {
-        true => word.rsplit('=').next().unwrap_or_default(),
-        false => word,
+    let word = match word.rsplit_once('=') {
+        Some((_, value)) if option => value,
+        None if option && !word.starts_with("--") => {
+            let mut onto = word.chars();
+            onto.by_ref().take(2).for_each(drop);
+            onto.as_str()
+        }
+        _ => word,
     };
     let name = word.rsplit(['/', '\\']).next().unwrap_or_default();
     let name = name.to_ascii_lowercase();
@@ -1027,6 +1034,15 @@ mod tests {
             // an option behind a name that an option gives
             "podman|run|--entrypoint=perl|-e|A=1|IMAGE|{path}",
             "podman|run|--entrypoint=sh|-c|512|IMAGE|-c|{path}",
+            // T-649: a program written onto its option, with its folder and without one
+            "xterm|-T|perl|-e/usr/bin/ssh|host|tool|{path}",
+            "xterm|-T|perl|-essh|host|tool|{path}",
+            "foot|-T|perl|-e/usr/bin/sh|-c|{path}",
+            "foot|-T|sh|-c|x|-e/usr/bin/bash|-c|{path}",
+            "xterm|-essh|host|tool|{path}",
+            "xterm|-e/usr/bin/ssh|host|tool|{path}",
+            "xterm|-esh|-c|{path}",
+            "xterm|-epython|-c|{path}",
         ];
         let missed = in_two_words(&read).filter(|w| text_fault(&words(w)).is_none());
         assert_eq!(missed.collect::<Vec<_>>(), [""; 0]);
@@ -1093,6 +1109,9 @@ mod tests {
             "env|SHELL=/bin/sh|tool|{path}",
             "su|somebody|-c|tool \"$1\"|sh|{path}",
             "sed|-n|p|other.txt|{path}",
+            "perl|-I/usr/lib/perl|tool.pl|{path}",
+            "ruby|-I/opt/ruby|tool.rb|{path}",
+            "xterm|-e/usr/bin/tool|{path}",
         ];
         let refused = in_two_words(&fine).filter(|yes| text_fault(&words(yes)).is_some());
         assert_eq!(refused.collect::<Vec<_>>(), [""; 0]);
@@ -1130,6 +1149,8 @@ mod tests {
             "--title=sh",
             "--command=sh",
             "--entrypoint",
+            "-e/usr/bin/perl",
+            "-x",
         ];
         let none = std::iter::once(vec![]);
         let one = front.iter().map(|a| vec![*a]);
@@ -1137,7 +1158,9 @@ mod tests {
             .iter()
             .flat_map(|a| front.iter().map(|b| vec![*a, *b]));
         let fronts: Vec<Vec<&str>> = none.chain(one).chain(two).collect();
-        for name in ALL_ONE.iter().chain(&MANY_WAYS) {
+        let plain = ALL_ONE.iter().chain(&MANY_WAYS).map(|n| n.to_string());
+        let onto = |n: String| [format!("-e{n}"), format!("-e/usr/bin/{n}"), n];
+        for name in &plain.flat_map(onto).collect::<Vec<_>>() {
             for words in &fronts {
                 for at in 0..=words.len() {
                     let (before, behind) = words.split_at(at);

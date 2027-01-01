@@ -112,6 +112,7 @@ pub mod view;
 pub mod watch;
 pub mod webp;
 pub mod wide;
+pub mod written;
 pub mod xmp;
 
 pub use config::{

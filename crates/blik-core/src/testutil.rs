@@ -42,9 +42,11 @@ pub fn fifo(path: &Path) {
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
 }
 
+/// A folder of this name counts as a disk that keeps one time for a file, as a camera's card does (T-649).
+pub const CARD: &str = "a-card";
+
 /// What a program does that saves as many bytes and sets the old time again; gives what it saved. Done over until the clock of
-/// the disk shows it, which goes in steps of some milliseconds.
-#[cfg(unix)]
+/// the disk shows it, which goes in steps of some milliseconds; where no time shows it, once is enough.
 pub fn save_under_the_old_time(path: &Path) -> Vec<u8> {
     let was = path.symlink_metadata().unwrap();
     let work = vec![b'w'; was.len() as usize];
@@ -52,7 +54,11 @@ pub fn save_under_the_old_time(path: &Path) -> Vec<u8> {
         std::fs::write(path, &work).unwrap();
         filetime::set_file_mtime(path, filetime::FileTime::from_last_modification_time(&was))
             .unwrap();
-        (!crate::os::left_alone(path, &was)).then_some(())
+        #[cfg(unix)]
+        let shows = crate::written::keeps_two_times(path);
+        #[cfg(windows)]
+        let shows = false;
+        (!shows || !crate::os::unchanged(path, &was)).then_some(())
     })
     .expect("the disk keeps no time of the last change");
     work

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::encode::{self, Format, Meta, Settings};
+use crate::written::{Now, Written};
 use crate::DecodedImage;
 
 /// Built-in `[batch] shrink_size`: the long edge shrink fits into.
@@ -1007,42 +1008,40 @@ pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
         .collect()
 }
 
-/// A finished GUI export, as the undo history keeps it: the files it made (with what the disk said
-/// of them at the time) and what to run again on redo.
+/// A finished GUI export, as the undo history keeps it: the files it made and what to run again on redo.
 #[derive(Debug, Clone)]
 pub struct Export {
-    pub made: Vec<(PathBuf, std::fs::Metadata)>,
+    pub made: Vec<Written>,
     pub job: Job,
     pub items: Vec<Item>,
 }
 
-/// Undo an export: delete each file it made that nobody touched since ([`crate::os::left_alone`]); a file
+/// Undo an export: delete each file it made that nobody touched since ([`Written::now`]); a file
 /// changed since is KEPT and named - it may be someone's work now. Returns the status line and the
 /// files kept (an already-deleted file counts as undone).
-pub fn undo_export(made: &[(PathBuf, std::fs::Metadata)]) -> (String, Vec<PathBuf>) {
+pub fn undo_export(made: &[Written]) -> (String, Vec<PathBuf>) {
     let mut removed = 0;
     let mut kept = Vec::new();
     let mut error = None;
-    for (path, was) in made {
-        if !crate::fileops::occupied(path) {
-            removed += 1;
-            continue;
-        }
-        if !crate::os::left_alone(path, was) {
-            kept.push(path.clone());
-            continue;
-        }
-        match crate::fileops::permanent_delete(path) {
+    for file in made {
+        let path = file.path();
+        let left = match file.now() {
+            _ if !crate::fileops::occupied(path) => Ok(()),
+            Now::AsWritten => crate::fileops::permanent_delete(path),
+            Now::Changed => Err("changed since the export".to_string()),
+            Now::Unknown(why) => Err(format!("it may have changed since the export: {why}")),
+        };
+        match left {
             Ok(()) => removed += 1,
-            Err(e) => {
-                error.get_or_insert(e);
-                kept.push(path.clone());
+            Err(why) => {
+                error.get_or_insert(why);
+                kept.push(path.to_path_buf());
             }
         }
     }
     let mut msg = format!("undo: removed {removed} of {} exported files", made.len());
     if let Some(first) = kept.first() {
-        let why = error.unwrap_or_else(|| "changed since the export".into());
+        let why = error.unwrap_or_default();
         msg += &format!(
             "; kept {} ({why}: {})",
             kept.len(),
@@ -1723,17 +1722,17 @@ mod tests {
             if let Outcome::Written { dest, .. } = o {
                 made.lock()
                     .unwrap()
-                    .push((dest.clone(), dest.symlink_metadata().unwrap()));
+                    .push(Written::new(dest.clone()).unwrap());
             }
         });
         assert_eq!(s.written, 2);
         let made = made.into_inner().unwrap();
         // someone edits one export afterwards
-        let (edited, _) = &made[1];
+        let edited = &made[1].path().to_path_buf();
         std::fs::write(edited, b"my retouch").unwrap();
         let (msg, kept) = undo_export(&made);
         assert_eq!(kept, vec![edited.clone()], "{msg}");
-        assert!(!made[0].0.exists());
+        assert!(!made[0].path().exists());
         assert_eq!(std::fs::read(edited).unwrap(), b"my retouch");
         assert!(
             msg.contains("removed 1 of 2") && msg.contains("changed since"),
@@ -1743,22 +1742,26 @@ mod tests {
         assert!(a.is_file() && b.is_file());
     }
 
-    /// auditer ad53e85c (T-645): a program that saves as many bytes and sets the old time again.
-    #[cfg(unix)]
+    /// auditer ad53e85c (T-645) and d3a417fe (T-649): a program that saves as many bytes and sets the old time again, on a disk
+    /// that keeps two times and on one that keeps one.
     #[test]
     fn export_undo_keeps_a_file_saved_under_its_old_time() {
         let d = scratch("export_old_time");
-        let files = [d.join("a.webp"), d.join("b.webp")];
-        let made = files.clone().map(|f| {
-            std::fs::write(&f, b"an export").unwrap();
-            let was = f.symlink_metadata().unwrap();
-            (f, was)
-        });
-        let work = crate::testutil::save_under_the_old_time(&files[1]);
-        let (msg, kept) = undo_export(&made);
-        assert_eq!(kept, [files[1].clone()], "{msg}");
-        assert!(!files[0].exists());
-        assert_eq!(std::fs::read(&files[1]).unwrap(), work);
+        for disk in ["", crate::testutil::CARD] {
+            let dir = d.join(disk);
+            std::fs::create_dir_all(&dir).unwrap();
+            let files = [dir.join("a.webp"), dir.join("b.webp")];
+            let made = files.clone().map(|f| {
+                std::fs::write(&f, b"an export").unwrap();
+                Written::new(f).unwrap()
+            });
+            let work = crate::testutil::save_under_the_old_time(&files[1]);
+            let (msg, kept) = undo_export(&made);
+            assert_eq!(kept, [files[1].clone()], "{msg}");
+            assert!(msg.contains("changed since the export"), "{msg}");
+            assert!(!files[0].exists());
+            assert_eq!(std::fs::read(&files[1]).unwrap(), work);
+        }
     }
 
     /// A PNG whose eXIf says Orientation = `o` (written by hand: encode() would reset it).

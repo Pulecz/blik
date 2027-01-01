@@ -13,10 +13,10 @@
 //! cursor keeps the SAME image current through a batch cull (only culling the current image advances).
 
 use std::collections::{HashMap, HashSet};
-use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
 use crate::fileops::{CompanionRule, DirListing, Miss, TrashId};
+use crate::written::{Now, Written};
 use crate::{fileops, Item, ItemId, Playlist};
 
 /// One trashed item, enough to restore it: its ORIGINAL list index and the `Item` (whose source is the
@@ -80,10 +80,10 @@ pub struct MoveEntry {
 pub enum CullOp {
     Trashed(Vec<TrashEntry>),
     Moved(Vec<MoveEntry>),
-    /// The copies made, each with what the disk said of it as written (undo deletes only an unchanged copy -
+    /// The copies made, each as it was written (undo deletes only an unchanged copy -
     /// T-030 audit F5), plus where they came from and went, so a redo can copy again.
     Copied {
-        made: Vec<(PathBuf, Metadata)>,
+        made: Vec<Written>,
         sources: Vec<ItemId>,
         dir: PathBuf,
     },
@@ -264,7 +264,7 @@ enum Work {
         reinsert: bool,
     },
     UndoCopy {
-        made: Vec<(PathBuf, Metadata)>,
+        made: Vec<Written>,
         sources: Vec<ItemId>,
         dir: PathBuf,
         reinsert: bool,
@@ -298,7 +298,7 @@ impl CullDone {
                 add(home(&e.item).as_deref());
                 add(e.dest.parent());
             }),
-            Done::Copied { made, .. } => made.iter().for_each(|(p, _)| add(p.parent())),
+            Done::Copied { made, .. } => made.iter().for_each(|w| add(w.path().parent())),
             Done::UndoTrash { restored, .. } => {
                 restored
                     .iter()
@@ -364,7 +364,7 @@ enum Done {
         tally: Tally,
     },
     Copied {
-        made: Vec<(PathBuf, Metadata)>,
+        made: Vec<Written>,
         images: usize,
         sources: Vec<ItemId>,
         dir: PathBuf,
@@ -384,7 +384,7 @@ enum Done {
     },
     UndoCopy {
         text: String,
-        failed: Vec<(PathBuf, Metadata)>,
+        failed: Vec<Written>,
         sources: Vec<ItemId>,
         dir: PathBuf,
         redo: bool,
@@ -654,9 +654,9 @@ fn run_copy(mut planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn
     let mut made = Vec::new();
     let mut tally = Tally::default();
     let mut images = 0;
-    let stamped = |m: PathBuf| match m.symlink_metadata() {
-        Ok(was) => Ok((m, was)),
-        Err(e) => Err(format!("stat {}: {e}", m.display())),
+    let stamped = |made: PathBuf, of: &Path| {
+        let fail = |e| format!("stat {}: {e}", made.display());
+        Written::copy(made.clone(), of).map_err(fail)
     };
     for plan in &mut planned {
         if tally.first_label.is_none() {
@@ -666,7 +666,7 @@ fn run_copy(mut planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn
         plan.companions.retain(|c| !c.is_symlink());
         tally.left_links += all - plan.companions.len();
         let copied = fileops::copy_into(&plan.path, &plan.companions, &dir)
-            .and_then(|(dest, rest)| Ok((stamped(dest)?, rest)));
+            .and_then(|(dest, rest)| Ok((stamped(dest, &plan.path)?, rest)));
         match copied {
             Ok((m, rest)) => {
                 images += 1;
@@ -675,7 +675,7 @@ fn run_copy(mut planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn
                 let copies = with_companions(
                     plan.companions.iter().zip(rest),
                     |(c, to)| match fileops::copy_companion(c, &to)? {
-                        true => stamped(to).map(Some),
+                        true => stamped(to, c).map(Some),
                         false => Ok(None),
                     },
                     &mut tally.errors,
@@ -978,7 +978,7 @@ fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Do
 }
 
 fn run_uncopy(
-    made: Vec<(PathBuf, Metadata)>,
+    made: Vec<Written>,
     sources: Vec<ItemId>,
     dir: PathBuf,
     reinsert: bool,
@@ -988,22 +988,33 @@ fn run_uncopy(
     let mut failed = Vec::new();
     let mut kept = 0;
     let mut first_error: Option<String> = None;
-    for (path, was) in made {
+    for copy in made {
+        let path = copy.path();
         // A copy already gone (deleted by hand meanwhile) counts as undone.
-        if fileops::occupied(&path) {
+        if fileops::occupied(path) {
             // A copy changed since (retouched in the bin) may be someone's work now: kept, and
-            // not retried - the permanent delete is only for the bytes blik wrote. A program can save as many bytes and set
-            // the old time again, so the time of the last change of any kind counts too (T-645).
-            if !crate::os::left_alone(&path, &was) {
-                kept += 1;
-                first_error.get_or_insert(format!(
-                    "{} changed since the copy - kept",
-                    path.file_name().unwrap_or_default().to_string_lossy()
-                ));
-            } else if let Err(e) = fileops::permanent_delete(&path) {
-                first_error.get_or_insert(e);
-                failed.push((path, was));
-            }
+            // not retried - the permanent delete is only for the bytes blik wrote.
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let why = match copy.now() {
+                Now::AsWritten => match fileops::permanent_delete(path) {
+                    Ok(()) => None,
+                    Err(e) => {
+                        failed.push(copy.clone());
+                        Some(e)
+                    }
+                },
+                Now::Changed => {
+                    kept += 1;
+                    Some(format!("{name} changed since the copy - kept"))
+                }
+                Now::Unknown(why) => {
+                    kept += 1;
+                    Some(format!(
+                        "{name} kept, it may have changed since the copy: {why}"
+                    ))
+                }
+            };
+            first_error = first_error.or(why);
         }
         tick();
     }
@@ -2010,23 +2021,45 @@ mod tests {
         cleanup(&[&inbox, &bin]);
     }
 
-    /// auditer ad53e85c (T-645): a program that saves as many bytes and sets the old time again.
-    #[cfg(unix)]
+    /// auditer ad53e85c (T-645) and d3a417fe (T-649): a program that saves as many bytes and sets the old time again, on a disk
+    /// that keeps two times and on one that keeps one.
     #[test]
     fn copy_undo_keeps_a_copy_saved_under_its_old_time() {
-        let (inbox, bin, mut pl, targets) = setup(2, 0);
+        for disk in ["", crate::testutil::CARD] {
+            let (inbox, bin, mut pl, mut targets) = setup(2, 0);
+            let dir = bin.join(disk);
+            targets[0] = Some(dir.clone());
+            std::fs::write(inbox.join("img_0.xmp"), b"stars").unwrap();
+            let mut undo = None;
+            let rule = CompanionRule::builtin();
+            send_targets(&mut pl, &targets, &mut undo, 1, true, &rule);
+            let copy = dir.join("img_0.png");
+            let work = crate::testutil::save_under_the_old_time(&copy);
+            let o = undo_last(&mut pl, &mut undo);
+            assert!(
+                o.status.contains("changed since the copy - kept"),
+                "{}",
+                o.status
+            );
+            assert_eq!(std::fs::read(&copy).unwrap(), work);
+            assert!(!dir.join("img_0.xmp").exists(), "nobody touched that one");
+            cleanup(&[&inbox, &bin]);
+        }
+    }
+
+    /// Where no time tells and the original is gone, the copy may be the last one: it stays, and the undo says why.
+    #[test]
+    fn copy_undo_on_a_card_keeps_what_it_cannot_compare() {
+        let (inbox, bin, mut pl, mut targets) = setup(1, 0);
+        let dir = bin.join(crate::testutil::CARD);
+        targets[0] = Some(dir.clone());
         let mut undo = None;
         let rule = CompanionRule::builtin();
         send_targets(&mut pl, &targets, &mut undo, 1, true, &rule);
-        let copy = bin.join("img_0.png");
-        let work = crate::testutil::save_under_the_old_time(&copy);
+        std::fs::remove_file(inbox.join("img_0.png")).unwrap();
         let o = undo_last(&mut pl, &mut undo);
-        assert!(
-            o.status.contains("changed since the copy - kept"),
-            "{}",
-            o.status
-        );
-        assert_eq!(std::fs::read(&copy).unwrap(), work);
+        assert!(o.status.contains("may have changed"), "{}", o.status);
+        assert!(dir.join("img_0.png").exists());
         cleanup(&[&inbox, &bin]);
     }
 

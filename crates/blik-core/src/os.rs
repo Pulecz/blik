@@ -105,14 +105,6 @@ pub fn unchanged(path: &Path, was: &Metadata) -> bool {
         .is_ok_and(|now| same_file(&now, was) && untouched(&now, was))
 }
 
-/// [`unchanged`] for a file that was not held open since: a folder mounted over ssh gets its numbers from the mount, which
-/// may give a file another one later, so it is not asked for that. Another file has another time of its last change, except
-/// where there is none (T-644, T-645).
-pub fn left_alone(path: &Path, was: &Metadata) -> bool {
-    path.symlink_metadata()
-        .is_ok_and(|now| untouched(&now, was))
-}
-
 fn untouched(now: &Metadata, was: &Metadata) -> bool {
     #[cfg(unix)]
     let quiet = {

@@ -65,7 +65,8 @@ from its standard (`scripts/check-standard.sh`, not a part of the program) is th
   journal 0601). A move to another disk deletes the original only when it is still the file that was copied (0.8.10, journal
   0602), and the PNG copy for a program of yours is deleted only when nothing about it changed (0.8.11, journal 0603). Undo
   deletes a copy or an export only when nobody touched it since, and with `[edit] undo = "memory"` it writes over a picture only
-  when its content is what the edit wrote (0.8.12, journal 0605).
+  when its content is what the edit wrote (0.8.12, journal 0605). Where a disk shows one time for a file, as a card, a network
+  folder and Windows do, the content decides there too (0.8.13, journal 0607).
 - A program of yours gets the name of a file as a word of its own. An entry of `[open_with]` where a shell would read it as a
   part of a command is skipped (0.8.8, journal 0600). Of the shells and interpreters that blik knows, only options it knows are
   taken, and an entry with any other is skipped (0.8.10, D-533, journal 0602); an option and its value count the same in one

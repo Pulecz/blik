@@ -180,6 +180,7 @@ fn redo_memory(r: &Redo) -> u64 {
 mod tests {
     use super::*;
     use crate::edit_undo::Stamp;
+    use crate::written::Written;
     use std::path::PathBuf;
 
     fn mem(n: usize) -> Action {
@@ -200,10 +201,7 @@ mod tests {
 
     fn copied(n: usize) -> Action {
         Action::Cull(CullOp::Copied {
-            made: vec![(
-                PathBuf::from(format!("/c{n}")),
-                std::fs::metadata(".").unwrap(),
-            )],
+            made: vec![Written::gone(format!("/c{n}").into())],
             sources: Vec::new(),
             dir: PathBuf::from("/d"),
         })
@@ -211,7 +209,7 @@ mod tests {
 
     fn made(a: &Action) -> String {
         match a {
-            Action::Cull(CullOp::Copied { made, .. }) => made[0].0.display().to_string(),
+            Action::Cull(CullOp::Copied { made, .. }) => made[0].path().display().to_string(),
             _ => "?".into(),
         }
     }

@@ -8,6 +8,7 @@ use crate::{cli, mtime_of, style, App};
 #[cfg(feature = "video")]
 use crate::{file_name_of, video};
 use blik_core::history::Action;
+use blik_core::written::Written;
 use blik_core::{batch, units, Command, ItemId, Mode, Source};
 #[cfg(feature = "video")]
 use blik_core::{Key, KeyChord};
@@ -114,6 +115,8 @@ pub(crate) struct PngCopyRun {
 /// The file for the program, a new one or the picture itself, and the program, or why there is none.
 struct Ready {
     file: PathBuf,
+    /// The file before its program starts.
+    was: Option<Written>,
     program: Result<blik_core::open_with::Entry, String>,
 }
 
@@ -129,7 +132,7 @@ pub(crate) struct PngBack {
     png_id: ItemId,
     original: PathBuf,
     /// The PNG before its program started.
-    was: Option<std::fs::Metadata>,
+    was: Option<Written>,
     /// The way back's worker, once the program exited after a save.
     pub(crate) job: Option<std::sync::mpsc::Receiver<Result<blik_core::open_with::Back, String>>>,
 }
@@ -327,10 +330,8 @@ impl App {
                     _ => None,
                 };
                 if let Some(dest) = dest {
-                    if let Ok(was) = dest.symlink_metadata() {
-                        made.lock()
-                            .unwrap_or_else(|p| p.into_inner())
-                            .push((dest.clone(), was));
+                    if let Ok(file) = Written::new(dest.clone()) {
+                        made.lock().unwrap_or_else(|p| p.into_inner()).push(file);
                     }
                 }
                 blik_core::besteffort::send(&tx, ExportMsg::Progress);
@@ -383,8 +384,8 @@ impl App {
                 Ok(ExportMsg::Finished(done)) => {
                     let (summary, export) = *done;
                     let mut status = summary.line("export");
-                    if let Some((first, _)) = export.made.first() {
-                        if let Some(dir) = first.parent() {
+                    if let Some(first) = export.made.first() {
+                        if let Some(dir) = first.path().parent() {
                             status = format!("{status}  -> {}  (u to undo)", dir.display());
                         }
                     }
@@ -768,7 +769,7 @@ impl App {
             EditCopy::Png => (blik_core::open_with::png_copy_for_edit, "PNG copy"),
             EditCopy::Off if entry.is_default_app() => (|p| Ok(p.to_path_buf()), ""),
             EditCopy::Off => {
-                self.hand_to(entry, cur_id, path, None);
+                self.hand_to(entry, cur_id, path, None, None);
                 return;
             }
         };
@@ -776,8 +777,10 @@ impl App {
         let ctx = ctx.clone();
         let back = (entry.copy == EditCopy::Png).then(|| path.clone());
         let asked = entry.clone();
+        let returns = back.is_some();
         std::thread::spawn(move || {
             let ready = make(&path).map(|file| Ready {
+                was: returns.then(|| Written::new(file.clone()).ok()).flatten(),
                 program: blik_core::open_with::settle(&asked, &file),
                 file,
             });
@@ -825,7 +828,7 @@ impl App {
         };
         let copied = run.entry.copy != blik_core::open_with::EditCopy::Off;
         match made {
-            Ok(Ready { file, program }) => {
+            Ok(Ready { file, was, program }) => {
                 let mut id = run.original;
                 if copied {
                     let at = self
@@ -840,7 +843,7 @@ impl App {
                     }
                 }
                 match program {
-                    Ok(program) => self.hand_to(&program, id, file, run.back),
+                    Ok(program) => self.hand_to(&program, id, file, run.back, was),
                     Err(e) => self.alert(format!("{}: {e}", run.entry.name)),
                 }
             }
@@ -850,16 +853,15 @@ impl App {
     }
 
     /// Start `entry` on `target` (list item `id`) and watch the file for a save. `back`: the
-    /// original of a `copy = "png"` edit, which the edit goes back to at the program's exit (T-362).
+    /// original of a `copy = "png"` edit, which the edit goes back to at the program's exit (T-362), and `was` that edit's file.
     fn hand_to(
         &mut self,
         entry: &blik_core::open_with::Entry,
         id: ItemId,
         target: PathBuf,
         back: Option<PathBuf>,
+        was: Option<Written>,
     ) {
-        // before the start: a program may save at once
-        let was = target.symlink_metadata().ok();
         match entry.start_on(&target) {
             Ok(exit) => {
                 let name = target.file_name().unwrap_or_default().to_string_lossy();
@@ -891,7 +893,7 @@ impl App {
 
     /// The PNG edits' programs (T-362, D-356): at a program's exit a saved PNG goes back to the
     /// original's format on a worker, then takes the PNG's place in the list; an unsaved PNG is
-    /// deleted and leaves the list. A PNG already gone (moved or deleted by hand) is left alone.
+    /// deleted there and leaves the list. A PNG already gone (moved or deleted by hand) is left alone.
     /// Keeps a 500 ms repaint tick while a program is open.
     pub(crate) fn poll_png_backs(&mut self, ctx: &egui::Context) {
         if self.png_backs.is_empty() {
@@ -926,49 +928,22 @@ impl App {
                 self.png_backs.remove(i);
                 continue;
             }
-            let left = blik_core::open_with::after_close(&b.png, b.was.as_ref());
-            if matches!(left, Ok(blik_core::open_with::Closed::Saved)) {
-                let (tx, rx) = std::sync::mpsc::channel();
-                let (png, original) = (b.png.clone(), b.original.clone());
-                let q = blik_core::open_with::BackQuality {
-                    jpeg: self.jpeg_fallback_quality,
-                    webp: self.batch_cfg.webp_quality,
-                    avif: self.batch_cfg.avif_quality,
-                    avif_speed: self.batch_cfg.avif_speed,
-                };
-                let wake = ctx.clone();
-                std::thread::spawn(move || {
-                    let res = blik_core::open_with::back_from_png(&png, &original, q);
-                    blik_core::besteffort::send(&tx, res);
-                    wake.request_repaint();
-                });
-                b.job = Some(rx);
-                i += 1;
-                continue;
-            }
-            // closed without a save: the copy goes, blik can make it again from the original
-            let b = self.png_backs.remove(i);
-            let name = b.png.file_name().unwrap_or_default().to_string_lossy();
-            match left {
-                Ok(blik_core::open_with::Closed::Stays) => {
-                    if self.verbose {
-                        println!("blik: open_with png stays {name}");
-                    }
-                    self.alert(format!(
-                        "{}: {name} stays: it was changed, though its time is the old one",
-                        b.name
-                    ));
-                }
-                Ok(_) => {
-                    self.list_swap_file(b.png_id, None);
-                    if self.verbose {
-                        println!("blik: open_with png removed {name}");
-                    }
-                    self.status =
-                        Some(format!("{}: closed without a save, {name} deleted", b.name));
-                }
-                Err(e) => self.alert(format!("{}: {name} not deleted: {e}", b.name)),
-            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (png, original, was) = (b.png.clone(), b.original.clone(), b.was.take());
+            let q = blik_core::open_with::BackQuality {
+                jpeg: self.jpeg_fallback_quality,
+                webp: self.batch_cfg.webp_quality,
+                avif: self.batch_cfg.avif_quality,
+                avif_speed: self.batch_cfg.avif_speed,
+            };
+            let wake = ctx.clone();
+            std::thread::spawn(move || {
+                let res = blik_core::open_with::after_edit(&png, was.as_ref(), &original, q);
+                blik_core::besteffort::send(&tx, res);
+                wake.request_repaint();
+            });
+            b.job = Some(rx);
+            i += 1;
         }
         if self.png_backs.iter().any(|b| b.job.is_none()) {
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -993,6 +968,25 @@ impl App {
                 self.status = Some(format!("{}: {name} written, {png} deleted", b.name));
             }
             Ok(Back::Kept) => {}
+            // closed without a save: the copy is gone, blik can make it again from the original
+            Ok(Back::Deleted) => {
+                let png = b.png.file_name().unwrap_or_default().to_string_lossy();
+                self.list_swap_file(b.png_id, None);
+                if self.verbose {
+                    println!("blik: open_with png removed {png}");
+                }
+                self.status = Some(format!("{}: closed without a save, {png} deleted", b.name));
+            }
+            Ok(Back::Stays) => {
+                let png = b.png.file_name().unwrap_or_default().to_string_lossy();
+                if self.verbose {
+                    println!("blik: open_with png stays {png}");
+                }
+                self.alert(format!(
+                    "{}: {png} stays: it was changed, though its time is the old one",
+                    b.name
+                ));
+            }
             Err(e) => self.alert(format!("{}: {e}", b.name)),
         }
     }

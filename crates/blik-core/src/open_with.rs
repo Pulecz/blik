@@ -19,6 +19,8 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use crate::written::{Now, Written};
+
 mod words;
 pub use words::text_fault;
 
@@ -244,6 +246,26 @@ pub enum Back {
     Kept,
     /// The edit was written in the original's format as this file, and the PNG deleted.
     Written(PathBuf),
+    /// Nothing was saved, and the PNG is deleted: blik can make it again.
+    Deleted,
+    /// The PNG has its old time and other bytes, so it may be somebody's work: it stays.
+    Stays,
+}
+
+/// What blik does with the PNG copy `png` of `original` when its program has closed (T-644). `was`: the copy as blik wrote it.
+/// Off the window's thread, as [`back_from_png`].
+pub fn after_edit(
+    png: &Path,
+    was: Option<&Written>,
+    original: &Path,
+    q: BackQuality,
+) -> Result<Back, String> {
+    let name = png.file_name().unwrap_or_default().to_string_lossy();
+    match after_close(png, was).map_err(|e| format!("{name} not deleted: {e}"))? {
+        Closed::Saved => back_from_png(png, original, q),
+        Closed::Deleted => Ok(Back::Deleted),
+        Closed::Stays => Ok(Back::Stays),
+    }
 }
 
 /// `copy = "png"`'s way back (T-362, D-356): the saved PNG edit `png` of `original` is written beside
@@ -339,7 +361,7 @@ fn back_from_png_after(
 
 /// What became of a PNG copy when its program closed (T-644).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Closed {
+enum Closed {
     /// It was saved: the way back is [`back_from_png`].
     Saved,
     /// Nothing was saved, and it is deleted: blik can make it again.
@@ -350,18 +372,19 @@ pub enum Closed {
 
 /// The program that had the PNG copy `png` has closed. `was`: the file before the program started. Only one that nobody touched
 /// since is deleted; a program can save and set the old time again.
-pub fn after_close(png: &Path, was: Option<&std::fs::Metadata>) -> std::io::Result<Closed> {
+fn after_close(png: &Path, was: Option<&Written>) -> std::io::Result<Closed> {
     let now = png.symlink_metadata()?;
     let Some(was) = was else {
         return Ok(Closed::Stays);
     };
-    if now.modified().ok() != was.modified().ok() {
+    if now.modified()? != was.time() {
         return Ok(Closed::Saved);
     }
-    if !crate::os::left_alone(png, was) {
-        return Ok(Closed::Stays);
+    match was.now() {
+        Now::AsWritten => std::fs::remove_file(png).map(|()| Closed::Deleted),
+        Now::Changed => Ok(Closed::Stays),
+        Now::Unknown(why) => Err(std::io::Error::other(why)),
     }
-    std::fs::remove_file(png).map(|()| Closed::Deleted)
 }
 
 /// The entry index a chooser key picks (the inverse of [`pick_key`]).
@@ -1364,23 +1387,36 @@ mod tests {
         crate::testutil::remove_tree(&d);
     }
 
-    /// auditer bce67c87 (T-644): a program saves and sets the old time again.
+    /// auditer bce67c87 (T-644) and d3a417fe (T-649): a program saves and sets the old time again.
     #[test]
     fn a_png_that_was_touched_is_not_deleted_when_its_program_closes() {
-        let (d, src, _) = turned_jpeg("closed");
-        let time = |m: &std::fs::Metadata| filetime::FileTime::from_last_modification_time(m);
+        for card in [false, true] {
+            touched_png(card);
+        }
+    }
+
+    fn touched_png(card: bool) {
+        let (d, mut src, _) = turned_jpeg(if card { "closed-card" } else { "closed" });
+        if card {
+            let dir = d.join(crate::testutil::CARD);
+            std::fs::create_dir(&dir).unwrap();
+            let there = dir.join("photo.jpg");
+            std::fs::rename(&src, &there).unwrap();
+            src = there;
+        }
         let png = png_copy_for_edit(&src).unwrap();
-        let was = png.symlink_metadata().unwrap();
+        let was = Written::new(png.clone()).unwrap();
+        let time = filetime::FileTime::from_system_time(was.time());
         let mut saved = std::fs::read(&png).unwrap();
         for longer in [true, false] {
             if longer {
                 saved.push(0);
-            } else if cfg!(unix) {
+            } else {
                 saved.pop();
                 saved[60] ^= 1;
             }
             std::fs::write(&png, &saved).unwrap();
-            filetime::set_file_mtime(&png, time(&was)).unwrap();
+            filetime::set_file_mtime(&png, time).unwrap();
             assert_eq!(after_close(&png, Some(&was)).unwrap(), Closed::Stays);
             assert_eq!(std::fs::read(&png).unwrap(), saved);
         }
@@ -1389,7 +1425,7 @@ mod tests {
             .unwrap();
         assert_eq!(after_close(&png, Some(&was)).unwrap(), Closed::Saved);
         assert!(png.exists());
-        let was = png.symlink_metadata().unwrap();
+        let was = Written::new(png.clone()).unwrap();
         drop(std::fs::read(&png).unwrap());
         assert_eq!(after_close(&png, Some(&was)).unwrap(), Closed::Deleted);
         assert!(!png.exists());

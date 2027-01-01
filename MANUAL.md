@@ -254,7 +254,8 @@ ctrl+g does so inside one burst (chapter 4).
 
 **Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again. A move, a copy, the trash,
 a crop and a rename are all undone the same way. A file that was changed after blik moved or copied it stays where it is. A copy
-or an export that anybody touched since stays too, also when only its rights are others, and blik says so.
+or an export that anybody touched since stays too, also when only its rights are others, and blik says so. On a camera's card,
+in a network folder and on Windows blik compares the copy with its original first, so taking back a large one takes a while.
 
 Nothing is ever overwritten: a file of the same name in that folder gets a number. Companion files go with a picture: the RAW
 of a pair, `photo.jpg.xmp`, `photo.json` (`[cull] companion_exts`), and get the same number, so they still belong to it there.
@@ -438,9 +439,8 @@ back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new fi
 runs waits for the new video; q again stops it, and nothing of it stays.
 
 **Tiles.** shift+w plays the selected videos side by side in one window, or without a selection the ones
-from the current one on; `blik --tiles FILES` does it from the start. Each tile is a player of its own. While a video is
-shown, shift+w is mpv's: press Enter for the grid first, or take Tools, Video tiles from the menu. Six tiles open at once
-(`[video] tiles`), and the other videos are shared out among them.
+from the current one on, and shift+w again closes them; `blik --tiles FILES` does it from the start. Each tile is a player of
+its own. Six tiles open at once (`[video] tiles`), and the other videos are shared out among them.
 
 | in the tiles | |
 |---|---|
