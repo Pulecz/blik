@@ -609,106 +609,114 @@ routes 32/32) = 0.6.146 TAGGED (D-399). uosc's tile mode out,
 `[video] single_ui = "blik"`: the strip (T-495, journal 0493), its lists (T-496, journal 0494),
 speed, loops, shuffle, editions and audio devices (T-497, journal 0495), the frame under the
 pointer without thumbfast (T-498, B-102, journal 0496); the end-of-folder card over a video, which
-0.6.146 never drew (journal 0493) = 0.6.147 (built 2026-12-22; testpc's suites on the package video 583/586 in 318 s of its
-   309 s budget, ipc 287, chrome 118, look 79, compare 78, collage 61, dialog 32; the 3 fails were checks that held only on
-   the bench build, corrected in 71579b4 and passed on the package, 39/39; h188's routes 26/26, h187's 32/32) = 0.6.147 TAGGED
-   (D-399). blik's strip as a single video's default, with a line when mpv scripts stay out (T-504, D-419); `[view]
-   strip_height` (T-505, journal 0501); the screens of canvas round 5 (D-425 to D-429, DESIGN 45): the info panel (journal
-   0502), the right-click menu and the first-start question (0503), crop (0504), convert, rename and recent folders (0505),
-   the Open dialog's recent folders and preview (0506), compare (0507); the video suite's waits (T-503, journal 0508);
-   auditer's four findings (T-517 to T-520, D-430, journal 0510) = 0.6.148 (built 2026-12-22; testpc's suites on the package
-   look 128, plugin 174, collage 61, ipc 287, chrome 119, dialog 36, compare 80, video 568/570 in 277 s: blik died once as six
-   tiles started, a fault of libXau that is older than this release, fixed for 0.6.149 (T-522, journal 0512); that part again
-   on the package 6 of 6; h189's routes 47/47; the owner's h189 all yes) = 0.6.148 TAGGED (D-399). The grid and the tree
-   (DESIGN 46, D-420 to D-424): cells in the folder's shape (T-512, journal 0513), filled rows (T-513, 0514), names, the line
-   below and the grid's own toolbar (T-514, 0515), the tree from the owner's places (T-515, 0516), the filter's words (T-516,
-   0517) and its bar (T-462, D-432, 0518), bursts (T-463, D-433, 0519; a plain copy is none, D-434, 0520); icons at the Open
-   dialog's side (T-521, 0511); libXau's shared buffer left alone (T-522, D-431, 0512) = 0.6.149 (built 2026-12-22; testpc's
-   suites on the package look 223/224, ipc 287, plugin 174, chrome 119, dialog 36, the video part tiles; the one fail read
-   blik's own plate as a picture's edge, corrected in b0100eb and passed on the package; h190's routes 32/32, h191's 31/31) =
-   0.6.149 TAGGED (D-399). The volume's slider rises for 2 s on a wheel turn or `9` / `0` over a video (T-524, D-435, journal
-   0522); the private projects' names out of the code (T-413's first half, 0523) = 0.6.150 (built 2026-12-22; testpc's suites
-   on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, twelve video parts 190, no fail; h192's routes 10/10)
-   = 0.6.150 TAGGED (D-399). The tiles keep their places when the tiles bar hides (T-525, journal 0526); a photo in colours
-   past sRGB is shown whole on an HDR screen (T-460, D-436, spike S36, 0527); T-485 and T-381 closed from testpc's core dumps
-   (libXau, 0525); bench.py's own title bar switch out for the kit's (T-490) = 0.6.151 (built 2026-12-22; testpc's suites on
-   the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no
-   fail; `just wide-test` 17/17 on desktop; h192's routes 10/10, h193's script replayed on a headless HDR screen) = 0.6.151
-   TAGGED (D-399). HDR videos and photos keep their real brightness on an HDR screen (T-526, D-439, spike S37, journals 0530,
-   0532); libmpv draws with blending off, the likely cause of every black video since 0.6.89 (0531; the workarounds come out
-   with T-529); wide colours in compare (T-527, D-438, 0529); one answer plate at a time on a tile = 0.6.152 (built
-   2026-12-23; testpc's suites on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61,
-   all video parts 597, no fail; `just wide-test` 58/58 on desktop; h194's script replayed on a headless HDR screen) = 0.6.152
-   TAGGED (D-399). The workarounds for black videos come out, the cause shown on the driver it showed on (T-529, D-441,
-   journal 0535); copies of one video in any frame rate play in step by time, over the command line and the socket (T-530,
-   D-442, S38, 0536, 0537); `subs:` and `audio:` in the filter (T-528, D-443, 0538); the files of a public repository, and the
-   built-in fonts' licences in the package (T-069, D-444, 0539) = 0.6.153 (built 2026-12-23; testpc's suites on the package
-   look 236, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; the side suites
-   took a second too long, look-test was rebalanced and all seven ran again green, 122 s of 128; `just wide-test` 58/58 on
-   desktop) = 0.6.153 TAGGED (D-399). The five big source files split by moves alone, every function compared before and after
-   (T-531, D-445, journal 0542); the public addresses filed (D-446) = 0.6.154 (built 2026-12-23; testpc's suites on the
-   package look 231, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; `just
-   wide-test` 58/58 on desktop) = 0.6.154 TAGGED (D-399). The long functions of those files cut at their own steps (T-532,
-   journal 0543, 0544), a map of the code (T-109, 0546), and four fixes from auditer's review: what an SVG costs is counted
-   first, a list with a video's name is not followed, a HEIF without a grid has a memory budget, a login in an address is
-   never shown (T-534 to T-537, D-447, D-448, 0545) = 0.6.155 (built 2026-12-23; testpc's suites on the package look 230, ipc
-   287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, no fail; the video parts 608 of 610: both misses were
-   clipback waiting for a lost frame count that did not come in 9 s, on 0.6.154 as well; its clips are shorter now and the
-   part passed on the package; `just wide-test` 58/58 on desktop; no slower than 0.6.153) = 0.6.155 TAGGED (D-399). Windows
-   plays videos, reads every format and comes as a zip (T-543 to T-548, T-556, D-451, D-452, D-456); a list can say how a
-   picture is turned (T-553, D-453), a controller opens a menu with a search line on a tile (T-552, D-454), brightness and
-   contrast on alt+1 to alt+4 (T-554, D-455), the tree counts along (T-539), HDR thumbnails are not pale (T-538), the event
-   log is off from 0.7.0 (T-555) = 0.6.156 (built 2026-12-23; testpc's suites on the package look 256, ipc 348, plugin 174,
-   chrome 119, dialog 36, compare 80, collage 61, video 610, no fail; the first two runs were over their time: two test parts
-   waited for nothing, fixed in 8613fb7 and 2547d38; `just wide-test` 58/58 on desktop; the zip passes `just windows-test`) =
-   0.6.156 TAGGED (D-399). The first public version, an alpha (D-449): videos play on X11 too, Ubuntu 26.04 has a package
-   (T-559, D-460), a menu entry in every package (T-558), GitHub builds the packages people download (T-560, D-459), the event
-   log is off by default (T-555), videos show without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two
-   faults found by reading are fixed: a size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites
-   and every package's trial: journal 0561); auditer's whole read, 207 findings of 14 kinds about what a stranger's file may
-   do, is fixed in it (T-563 to T-576, D-462 to D-472, journal 0562; built again the same day), and what it found in three
-   reads of the fixes, 62 more (T-577 to T-591, journals 0563 to 0565; five stay with a reason, D-476, D-485, D-487); blik has
-   a logo (T-540, D-486). Built last on 2026-12-25, untagged until auditer has read the last fixes (T-107). The four wishes of
-   the media library organizer and two faults the owner met, on the branch `next` (D-496): a double click fills from any tile
-   (T-600, D-498), every key answers (T-601, D-499), the slideshow reads a tall page (T-602, D-500), the bar on tall pages and
-   a comic's two lines (T-603, D-502), fewer tiles at a time and the layout `mosaic` (T-604, D-497), the tiles window's bar
-   opens only at its edge and can stand on every side (T-606, T-608, D-503, D-505), videos have their thin line back (T-607,
-   D-504) = 0.8.0 (built 2026-12-27 for the owner's PC, one Arch package; h195 all right the same night; testpc's suites on
-   the package look 267, ipc 352, plugin 174, chrome 119, dialog 40, compare 80, collage 61, answer 12, strip 51, no fail;
-   video 657 of 659, both misses the tests' own, repaired, and the parts passed on the package, 80 of 80). A tile says on its
-   socket that it is out of sight, and a view tile says its video's repeat (T-609, T-610, D-506, D-507) = 0.8.1 (built the
-   same night, one Arch package; testpc's suites on it video 676, ipc 352, look 267, chrome 119, dialog 40, answer 12, no
-   fail). Everything by mouse: each action has a menu row (T-611, D-511), a selector of four views with rows and a details
-   list, all / pictures / videos (T-612, T-613, D-509, D-510), own buttons for compare and the collage (T-614), the icon in
-   the first start's question (T-589, D-513), `--help` on one screen and `man blik` (T-615, D-512) = 0.8.2 (built the same
-   day, one Arch package; testpc's suites on it video's tile, grid and menu parts 287, ipc 352, look 341, chrome 119, compare
-   80, collage 61, dialog 40, answer 12, no fail). Windows does what it left to Linux programs: the clipboard, open with,
-   ffmpeg's absence in its own words (T-619, D-514), and is tested with the mouse (T-616) = 0.8.3 (2026-12-27: the Arch
-   package, Debian 13 with Ubuntu, Debian testing, Fedora, openSUSE, Nix and the Windows zip, each tried; testpc's suites on
-   the Arch package look 341, ipc 352, chrome 119, compare 80, video's tools, rotated, containers and gridshow 79, collage 61,
-   dialog 40, answer 12, no fail; Windows 385 steps, no fail). blik on a Mac, built by oneself (T-618, D-515); the 33 faults a
-   friend's read of the whole code found, and what else was there (T-621 to T-626, D-517, D-519); a link in a web page shows a
-   file (T-620, D-520) = 0.8.4 (2026-12-29, one Arch package; testpc's suites on it video 676, ipc with window 479, look 341,
-   plugin 174, chrome 119, compare 80, collage 61, dialog 40, answer 12, no fail; GitHub's Mac built and tested the code of
-   T-624). A window with all 130 settings (T-627, D-518) = 0.8.5 (2026-12-29, one Arch package, its own 1,295 tests; tried on
-   the owner's screen; no suite ran on it, they run on 0.8.6). Keys, single colours, the folders of the keys 1 to 9 and own
-   programs have an editor each in the settings window (T-632, D-524) = 0.8.6 (2026-12-30, one Arch package, its own 1,329
-   tests; testpc's suites on it ipc with window 479, look 341, plugin 174, video's tile, grid and slideshow parts 123, chrome
-   119, settings 108, compare 80, collage 61, dialog 40, answer 12, no fail; GitHub's five packages and Mac, Nix; Windows 490
-   steps, no fail). Names people know, and lists that stay where they are scrolled (T-633 to T-636, D-526) = 0.8.7
-   (2026-12-31, as 0.8.7-2, one Arch package, its own 1,336 tests; testpc's suites on it ipc with window 479, look 341,
-   video's tile, grid and slideshow parts 232, plugin 174, chrome 119, settings 110, compare 80, collage 61, dialog 40, answer
-   12, no fail; GitHub's five packages and Mac, Nix; Windows the part `settings`, 29 steps, no fail). What auditer found in
-   what came after 0.7.0 is repaired (T-638, T-639, D-528 to D-530) = 0.8.8 (2026-12-31, one Arch package, its own 1,350
-   tests; testpc's ten suites on it 1,426 checks; video's tile, grid and slideshow parts 232, headless on the PC it was built
-   on; GitHub's Mac 1,313 tests and its openSUSE package; Windows 496 steps in 21 parts, no fail). What auditer left open
-   after its look at 0.8.8 is repaired: the default app by the name, shells by rules, copies that follow no link (T-640 to
-   T-642, D-531, D-532) = 0.8.9 (2026-12-31, one Arch package, its own 1,355 tests; testpc's ten suites on it 1,426 checks, no
-   fail; GitHub's Mac 1,317 tests; Windows 148 steps in the parts files, edit, settings and links, and both runs that are
-   broken off). What auditer left open after its look at 0.8.9 is repaired: an entry of `[open_with]` is taken only when it is
-   known to be harmless, and nothing is deleted that changed meanwhile (T-643, D-533) = 0.8.10 (2027-01-01, as 0.8.10-2, one
-   Arch package, its own 1,359 tests; a photo saved while it moves to another disk: 0.8.9 loses the new one, 0.8.10 keeps
-   both). On 0.8.10-1, before the table of readers was corrected and nothing else: testpc's ten suites 1,426 checks, no fail;
-   GitHub's Mac 1,321 tests; Windows 148 steps in the parts files, edit, settings and links, without the look for a white
-   flash, for another window lay over that spot, and both runs that are broken off. On 0.8.10-2 testpc's suites chrome,
-   settings and ipc, 628 checks, no fail. No tag for any of the eleven before auditer has read them.
+0.6.146 never drew (journal 0493) = 0.6.147 (built 2026-12-22; testpc's suites on the package
+video 583/586 in 318 s of its 309 s budget, ipc 287, chrome 118, look 79, compare 78, collage 61,
+dialog 32; the 3 fails were checks that held only on the bench build, corrected in 71579b4 and
+passed on the package, 39/39; h188's routes 26/26, h187's 32/32) = 0.6.147 TAGGED (D-399).
+blik's strip as a single video's default, with a line when mpv scripts stay out (T-504, D-419);
+`[view] strip_height` (T-505, journal 0501); the screens of canvas round 5 (D-425 to D-429, DESIGN 45):
+the info panel (journal 0502), the right-click menu and the first-start question (0503), crop (0504),
+convert, rename and recent folders (0505), the Open dialog's recent folders and preview (0506), compare
+(0507); the video suite's waits (T-503, journal 0508); auditer's four findings (T-517 to T-520, D-430,
+journal 0510) = 0.6.148 (built 2026-12-22; testpc's suites on the package look 128, plugin 174, collage
+61, ipc 287, chrome 119, dialog 36, compare 80, video 568/570 in 277 s: blik died once as six tiles
+started, a fault of libXau that is older than this release, fixed for 0.6.149 (T-522, journal 0512); that
+part again on the package 6 of 6; h189's routes 47/47; the owner's h189 all yes) = 0.6.148 TAGGED (D-399).
+The grid and the tree (DESIGN 46, D-420 to D-424): cells in the folder's shape (T-512, journal 0513), filled rows
+(T-513, 0514), names, the line below and the grid's own toolbar (T-514, 0515), the tree from the owner's places
+(T-515, 0516), the filter's words (T-516, 0517) and its bar (T-462, D-432, 0518), bursts (T-463, D-433, 0519; a plain
+copy is none, D-434, 0520); icons at the Open dialog's side (T-521, 0511); libXau's shared buffer left alone (T-522,
+D-431, 0512) = 0.6.149 (built 2026-12-22; testpc's suites on the package look 223/224, ipc 287, plugin 174, chrome 119,
+dialog 36, the video part tiles; the one fail read blik's own plate as a picture's edge, corrected in b0100eb and
+passed on the package; h190's routes 32/32, h191's 31/31) = 0.6.149 TAGGED (D-399).
+The volume's slider rises for 2 s on a wheel turn or `9` / `0` over a video (T-524, D-435, journal 0522); the private
+projects' names out of the code (T-413's first half, 0523) = 0.6.150 (built 2026-12-22; testpc's suites on the package
+look 224, ipc 287, plugin 174, chrome 119, dialog 36, twelve video parts 190, no fail; h192's routes 10/10) = 0.6.150
+TAGGED (D-399).
+The tiles keep their places when the tiles bar hides (T-525, journal 0526); a photo in colours past sRGB is shown
+whole on an HDR screen (T-460, D-436, spike S36, 0527); T-485 and T-381 closed from testpc's core dumps (libXau,
+0525); bench.py's own title bar switch out for the kit's (T-490) = 0.6.151 (built 2026-12-22; testpc's suites on the
+package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, fourteen video parts 133, no fail; `just
+wide-test` 17/17 on desktop; h192's routes 10/10, h193's script replayed on a headless HDR screen) = 0.6.151 TAGGED (D-399).
+HDR videos and photos keep their real brightness on an HDR screen (T-526, D-439, spike S37, journals 0530, 0532); libmpv
+draws with blending off, the likely cause of every black video since 0.6.89 (0531; the workarounds come out with T-529);
+wide colours in compare (T-527, D-438, 0529); one answer plate at a time on a tile = 0.6.152 (built 2026-12-23;
+testpc's suites on the package look 224, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, all video parts
+597, no fail; `just wide-test` 58/58 on desktop; h194's script replayed on a headless HDR screen) = 0.6.152 TAGGED (D-399).
+The workarounds for black videos come out, the cause shown on the driver it showed on (T-529, D-441, journal 0535); copies of
+one video in any frame rate play in step by time, over the command line and the socket (T-530, D-442, S38, 0536, 0537);
+`subs:` and `audio:` in the filter (T-528, D-443, 0538); the files of a public repository, and the built-in fonts' licences in
+the package (T-069, D-444, 0539) = 0.6.153 (built 2026-12-23; testpc's suites on the package look 236, ipc 287, plugin 174,
+chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; the side suites took a second too long, look-test
+was rebalanced and all seven ran again green, 122 s of 128; `just wide-test` 58/58 on desktop) = 0.6.153 TAGGED (D-399).
+The five big source files split by moves alone, every function compared before and after (T-531, D-445, journal 0542); the
+public addresses filed (D-446) = 0.6.154 (built 2026-12-23; testpc's suites on the package look 231, ipc 287, plugin 174,
+chrome 119, dialog 36, compare 80, collage 61, all video parts 605, no fail; `just wide-test` 58/58 on desktop) = 0.6.154 TAGGED
+(D-399).
+The long functions of those files cut at their own steps (T-532, journal 0543, 0544), a map of the code (T-109, 0546), and four
+fixes from auditer's review: what an SVG costs is counted first, a list with a video's name is not followed, a HEIF without a
+grid has a memory budget, a login in an address is never shown (T-534 to T-537, D-447, D-448, 0545) = 0.6.155 (built 2026-12-23;
+testpc's suites on the package look 230, ipc 287, plugin 174, chrome 119, dialog 36, compare 80, collage 61, no fail; the video
+parts 608 of 610: both misses were clipback waiting for a lost frame count that did not come in 9 s, on 0.6.154 as well; its
+clips are shorter now and the part passed on the package; `just wide-test` 58/58 on desktop; no slower than 0.6.153) = 0.6.155
+TAGGED (D-399).
+Windows plays videos, reads every format and comes as a zip (T-543 to T-548, T-556, D-451, D-452, D-456); a list can say how a
+picture is turned (T-553, D-453), a controller opens a menu with a search line on a tile (T-552, D-454), brightness and
+contrast on alt+1 to alt+4 (T-554, D-455), the tree counts along (T-539), HDR thumbnails are not pale (T-538), the event log is
+off from 0.7.0 (T-555) = 0.6.156 (built 2026-12-23; testpc's suites on the package look 256, ipc 348, plugin 174, chrome 119,
+dialog 36, compare 80, collage 61, video 610, no fail; the first two runs were over their time: two test parts waited for nothing,
+fixed in 8613fb7 and 2547d38; `just wide-test` 58/58 on desktop; the zip passes `just windows-test`) = 0.6.156 TAGGED (D-399).
+The first public version, an alpha (D-449): videos play on X11 too, Ubuntu 26.04 has a package (T-559, D-460), a menu entry in
+every package (T-558), GitHub builds the packages people download (T-560, D-459), the event log is off by default (T-555),
+videos show without a graphics card on Debian 13 and Ubuntu 26.04 (T-562, D-461), and two faults found by reading are fixed: a
+size past 64 bits, a folder named `~` (T-561) = 0.7.0 (built 2026-12-24; the suites and every package's trial: journal 0561);
+auditer's whole read, 207 findings of 14 kinds about what a stranger's file may do, is fixed in it (T-563 to T-576, D-462 to
+D-472, journal 0562; built again the same day), and what it found in three reads of the fixes, 62 more (T-577 to T-591, journals
+0563 to 0565; five stay with a reason, D-476, D-485, D-487); blik has a logo (T-540, D-486). Built last on 2026-12-25, untagged
+until auditer has read the last fixes (T-107).
+The four wishes of the media library organizer and two faults the owner met, on the branch `next` (D-496): a double click fills
+from any tile (T-600, D-498), every key answers (T-601, D-499), the slideshow reads a tall page (T-602, D-500), the bar on tall
+pages and a comic's two lines (T-603, D-502), fewer tiles at a time and the layout `mosaic` (T-604, D-497), the tiles window's
+bar opens only at its edge and can stand on every side (T-606, T-608, D-503, D-505), videos have their thin line back (T-607,
+D-504) = 0.8.0 (built 2026-12-27 for the owner's PC, one Arch package; h195 all right the same night; testpc's suites on the
+package look 267, ipc 352, plugin 174, chrome 119, dialog 40, compare 80, collage 61, answer 12, strip 51, no fail; video 657 of
+659, both misses the tests' own, repaired, and the parts passed on the package, 80 of 80). A tile says on its socket that it is
+out of sight, and a view tile says its video's repeat (T-609, T-610, D-506, D-507) = 0.8.1 (built the same night, one Arch
+package; testpc's suites on it video 676, ipc 352, look 267, chrome 119, dialog 40, answer 12, no fail).
+Everything by mouse: each action has a menu row (T-611, D-511), a selector of four views with rows and a details list,
+all / pictures / videos (T-612, T-613, D-509, D-510), own buttons for compare and the collage (T-614), the icon in the first
+start's question (T-589, D-513), `--help` on one screen and `man blik` (T-615, D-512) = 0.8.2 (built the same day, one Arch
+package; testpc's suites on it video's tile, grid and menu parts 287, ipc 352, look 341, chrome 119, compare 80, collage 61,
+dialog 40, answer 12, no fail).
+Windows does what it left to Linux programs: the clipboard, open with, ffmpeg's absence in its own words (T-619, D-514), and is
+tested with the mouse (T-616) = 0.8.3 (2026-12-27: the Arch package, Debian 13 with Ubuntu, Debian testing, Fedora, openSUSE,
+Nix and the Windows zip, each tried; testpc's suites on the Arch package look 341, ipc 352, chrome 119, compare 80, video's
+tools, rotated, containers and gridshow 79, collage 61, dialog 40, answer 12, no fail; Windows 385 steps, no fail).
+blik on a Mac, built by oneself (T-618, D-515); the 33 faults a friend's read of the whole code found, and what else was there
+(T-621 to T-626, D-517, D-519); a link in a web page shows a file (T-620, D-520) = 0.8.4 (2026-12-29, one Arch package; testpc's
+suites on it video 676, ipc with window 479, look 341, plugin 174, chrome 119, compare 80, collage 61, dialog 40, answer 12, no
+fail; GitHub's Mac built and tested the code of T-624).
+A window with all 130 settings (T-627, D-518) = 0.8.5 (2026-12-29, one Arch package, its own 1,295 tests; tried on the owner's
+screen; no suite ran on it, they run on 0.8.6).
+Keys, single colours, the folders of the keys 1 to 9 and own programs have an editor each in the settings window (T-632, D-524)
+= 0.8.6 (2026-12-30, one Arch package, its own 1,329 tests; testpc's suites on it ipc with window 479, look 341, plugin 174,
+video's tile, grid and slideshow parts 123, chrome 119, settings 108, compare 80, collage 61, dialog 40, answer 12, no fail;
+GitHub's five packages and Mac, Nix; Windows 490 steps, no fail).
+Names people know, and lists that stay where they are scrolled (T-633 to T-636, D-526) = 0.8.7 (2026-12-31, as 0.8.7-2, one Arch
+package, its own 1,336 tests; testpc's suites on it ipc with window 479, look 341, video's tile, grid and slideshow parts 232,
+plugin 174, chrome 119, settings 110, compare 80, collage 61, dialog 40, answer 12, no fail; GitHub's five packages and
+Mac, Nix; Windows the part `settings`, 29 steps, no fail).
+What auditer found in what came after 0.7.0 is repaired (T-638, T-639, D-528 to D-530) = 0.8.8 (2026-12-31, one Arch package,
+its own 1,350 tests; testpc's ten suites on it 1,426 checks; video's tile, grid and slideshow parts 232, headless on the PC it
+was built on; GitHub's Mac 1,313 tests and its openSUSE package; Windows 496 steps in 21 parts, no fail).
+What auditer left open after its look at 0.8.8 is repaired: the default app by the name, shells by rules, copies that follow
+no link (T-640 to T-642, D-531, D-532) = 0.8.9 (2026-12-31, one Arch package, its own 1,355 tests; testpc's ten suites on it
+1,426 checks, no fail; GitHub's Mac 1,317 tests; Windows 148 steps in the parts files, edit, settings and links, and both runs
+that are broken off).
+What auditer left open after its look at 0.8.9 is repaired: an entry of `[open_with]` is taken only when it is known to be
+harmless, and nothing is deleted that changed meanwhile (T-643, D-533) = 0.8.10 (2027-01-01, as 0.8.10-2, one Arch package, its
+own 1,359 tests; a photo saved while it moves to another disk: 0.8.9 loses the new one, 0.8.10 keeps both). On 0.8.10-1, before
+the table of readers was corrected and nothing else: testpc's ten suites 1,426 checks, no fail; GitHub's Mac 1,321 tests;
+Windows 148 steps in the parts files, edit, settings and links, without the look for a white flash, for another window lay over
+that spot, and both runs that are broken off. On 0.8.10-2 testpc's suites chrome, settings and ipc, 628 checks, no fail.
+No tag for any of the eleven before auditer has read them.
