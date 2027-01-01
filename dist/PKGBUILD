@@ -4,7 +4,7 @@
 # Cargo.toml version, kept by hand; `just dist` refuses when the two differ.
 pkgname=blik
 pkgver=0.8.10
-pkgrel=1
+pkgrel=2
 pkgdesc="Fast keyboard-driven Wayland-native culling viewer for pictures and videos"
 arch=('x86_64')
 # No url before the first push (namcap "Missing url" is answered here). The AUR's PKGBUILD is written from this

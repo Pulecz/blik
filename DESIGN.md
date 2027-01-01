@@ -6085,14 +6085,20 @@ through.
    come. An option that is in no list leaves it open what the next word is, and the entry is refused.
 4. **`env`** has a table of its own. What it starts is read like the first word; `-S` is taken apart.
 5. **Programs that make one text of all their words** (`ssh`, `watch`, `swaymsg`, `tmux`, `cmd` and others, `ALL_ONE`) get no
-   picture. PowerShell gets one behind `-File SCRIPT`, with nothing but known switches before it.
+   picture, nor do those with so many ways to run what they are given that none is gone into (`deno`, `bun`, `npm`, `nu` and
+   others, `MANY_WAYS`). PowerShell gets one behind `-File SCRIPT`, with nothing but known switches before it.
 
 `{path}` right behind a shell or an interpreter is refused: the picture would be the script. `--print {path}` is fine for a
-program that is no reader, for with many it prints the picture on paper.
+program that is no reader, for with many it prints the picture on paper. What the script or the text of the user's own does with
+the word it gets is the user's: `sh -c 'sh "$1"' x {path}` runs the picture, and blik does not read the text.
+
+**Programs of one name are not one program.** `awk` is gawk on Arch, mawk on Debian and the original one on macOS, and the two
+pass over an option they do not know and go on. Where programs share a row, the row has only what all of them have.
 
 **How the table was tried.** A test in the code gives each option of each reader the picture. Beside that a script, not part of
-the repo, took every option from the help and the manual of the 19 readers on the PC blik is made on, in pairs and in several
-orders, asked the check, and ran what it let through in a sandbox with names that leave a mark when they are read as commands.
+the repo, took every option from the help and the manual of the readers on the PC blik is made on, in pairs, in several orders
+and with words that are a good value for some, asked the check, and ran what it let through in a sandbox with names that leave a
+mark when they are read as commands. The same was done in a container with the shells and awks which that PC lacks.
 
 **Nothing is deleted by its name alone** (`os::unchanged`). A move to another disk copies the file it opened; the original is
 deleted only when the name still leads to that file, with the size and the times it had when it was opened. The PNG of an

@@ -1,8 +1,8 @@
 # 0602 - Only what is known
 
 - **Date:** 2027-01-01
-- **Commits:** a2976a3e (files), e475c485 (the Windows test), faaf700a (the table of readers), and the one that sets the
-  version to 0.8.10
+- **Commits:** a2976a3e (files), e475c485 (the Windows test), faaf700a (the table of readers), 6d761e79 (the
+  version 0.8.10), and the one that corrects the table, 0.8.10-2
 - **Tier:** 2
 - **Tasks:** T-643
 - **Decisions:** D-533
@@ -26,6 +26,14 @@ for fish, ruby, node and expect: an option whose text I had taken for the script
 it. After the repair 45,992 lines were let through and tried, and no mark was left. The same run over the old check finds the
 two rows of auditer. That is the difference to the rounds before: the check was held against the programs and not against my
 reading of their manuals.
+
+**And then the trial was wrong as well.** Reading the new lines once more before they went to the copy showed what it could
+not see. `luajit -j` takes the next word, but only when that word is a good one such as `off`, and the script had tried `x`.
+`perl -n` opens each file by its name, and a name that ends in `|` is a command to it; all made names ended in `.jpg`. So the
+script got good values and such names, and a container with the shells and awks that this PC lacks. That found more: csh goes
+on with its options after `-c TEXT`, and the awks that are not gawk pass over an option they do not know. Programs such as
+`deno`, `bun` and `npm` have so many ways to run something that they are refused whole. In the end 22,630 lines on the PC and
+28,044 in the container were let through and tried, without a mark.
 
 **`xdg-open` by its whole path, or behind `env`,** is the same program as the bare name, and goes the same way now.
 
@@ -59,8 +67,8 @@ such links put there on purpose, what they led to stayed as it was.
   in SECURITY.md. **DESIGN bet:** D-533.
 - **Assumed:** ctime does not change when a file is only read, on network folders too. **Would break if:** a server does it
   otherwise: then a move says "was changed" and keeps both files, which is a nuisance and no loss.
-- **Not tried:** nushell, elvish, xonsh, bun, julia, Rscript, osascript and PowerShell are not on that PC; their rows come from
-  their manuals alone.
+- **Not tried:** yash, xonsh, julia, Rscript, osascript, bun and PowerShell are in neither place; their rows come from their
+  manuals alone.
 
 ## How to verify
 - `cargo test -p blik-core --lib -- words:: a_move_to_another a_png_edit xdg_open_is`

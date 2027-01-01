@@ -12,6 +12,8 @@ const TEXT: &str = "{path} stands where a shell or another interpreter reads com
                     \"{path}\"]";
 const ALL: &str = "this program makes one text of all its words and has a shell read it, and a file's name can hold a command: \
                    start the program for the picture itself, or a script (with PowerShell behind -File)";
+const WAYS: &str = "this program runs what it is given in too many ways to tell what it makes of a file's name: start the program \
+                    for the picture itself, or a script of another kind, e.g. [\"sh\", \"script.sh\", \"{path}\"]";
 
 /// A program that runs a script, or commands that it is given as a text. Letters are its options of one letter, which may stand
 /// together behind one dash; the lists are its options of more.
@@ -31,7 +33,7 @@ struct Reader {
     text_long: &'static [&'static str],
     /// As `text`, and no option of its own comes after it.
     last: &'static str,
-    /// Words that only say what it shall do.
+    /// Words that only say what it shall do: the script comes after them.
     verbs: &'static [&'static str],
     kind: Kind,
 }
@@ -69,9 +71,10 @@ const READERS: [Reader; 20] = [
     Reader {
         names: &[
             "sh", "bash", "rbash", "dash", "ash", "hush", "zsh", "ksh", "rksh", "oksh", "mksh",
-            "pdksh", "yash", "csh", "tcsh",
+            "pdksh", "yash",
         ],
-        alone: "abcefhiklmnprstuvxBCEHPT",
+        // no T: for one of them it has a value
+        alone: "abcefhiklmnprstuvxBCEHP",
         alone_long: &[
             "--login",
             "--noprofile",
@@ -83,6 +86,14 @@ const READERS: [Reader; 20] = [
         value: "oO",
         value_long: &["--rcfile", "--init-file"],
         kind: Kind::Shell,
+        ..NO
+    },
+    Reader {
+        // the text comes right behind its option, and options go on after it
+        names: &["csh", "tcsh"],
+        alone: "efvxVX",
+        text: "c",
+        kind: Kind::Apart,
         ..NO
     },
     Reader {
@@ -109,9 +120,8 @@ const READERS: [Reader; 20] = [
         ..NO
     },
     Reader {
-        names: &["nu", "elvish", "xonsh"],
+        names: &["elvish", "xonsh"],
         value: "c",
-        value_long: &["--commands"],
         ..NO
     },
     Reader {
@@ -143,8 +153,8 @@ const READERS: [Reader; 20] = [
     },
     Reader {
         names: &["perl"],
-        alone: "aclnpsStTuUvwWX0123456789",
-        tail: "iF",
+        // no a, n, p, i, F: with them it opens each file by its name, and a name that ends in `|` is a command then
+        alone: "clsStTuUvwWX0123456789",
         value: "ImM",
         text: "eE",
         ..NO
@@ -171,45 +181,15 @@ const READERS: [Reader; 20] = [
         value_long: &["--conditions", "--import", "--loader", "--require"],
         text: "ep",
         text_long: &["--eval", "--print", "-pe"],
+        verbs: &["debug", "inspect"],
         kind: Kind::Apart,
-        ..NO
-    },
-    Reader {
-        names: &["bun"],
-        alone: "bi",
-        alone_long: &["--bun", "--hot", "--silent", "--smol", "--watch"],
-        value: "r",
-        value_long: &["--preload"],
-        text: "ep",
-        text_long: &["--eval", "--print", "-pe"],
-        kind: Kind::Apart,
-        verbs: &["exec", "repl", "run", "x"],
-        ..NO
-    },
-    Reader {
-        names: &["deno"],
-        alone: "AENRWpq",
-        alone_long: &[
-            "--allow-all",
-            "--allow-env",
-            "--allow-net",
-            "--allow-read",
-            "--allow-run",
-            "--allow-write",
-            "--no-check",
-            "--no-prompt",
-            "--print",
-            "--quiet",
-        ],
-        text_long: &["--eval", "--eval-file"],
-        verbs: &["eval", "repl", "run", "x"],
         ..NO
     },
     Reader {
         names: &["lua", "luajit"],
         alone: "iEvW",
-        tail: "jO",
-        value: "el",
+        tail: "O",
+        value: "ejl",
         ..NO
     },
     Reader {
@@ -230,7 +210,14 @@ const READERS: [Reader; 20] = [
         ..NO
     },
     Reader {
-        names: &["awk", "gawk", "mawk", "nawk", "original-awk"],
+        // the others pass over an option they do not know and go on, so only what all of them have
+        names: &["awk", "mawk", "nawk", "original-awk"],
+        value: "Fv",
+        text: "f",
+        ..NO
+    },
+    Reader {
+        names: &["gawk"],
         alone: "bcMnNOPrsS",
         alone_long: &["--posix", "--sandbox", "--traditional"],
         value: "Fvi",
@@ -339,6 +326,12 @@ const ALL_ONE: [&str; 24] = [
     "wt",
 ];
 
+/// Programs that run what they are given in so many ways (a subcommand, a name in a project's file, a text) that none is gone into.
+const MANY_WAYS: [&str; 16] = [
+    "bun", "bunx", "cscript", "deno", "gjs", "ipython", "mshta", "npm", "npx", "nu", "osh", "pnpm",
+    "qjs", "wscript", "yarn", "ysh",
+];
+
 /// Options that many programs have in front of a command or a text of commands. Behind one of them the picture has to be a word
 /// of its own, and right behind it even that is a command; only `-c` is often something else.
 const TEXTS: [&str; 10] = [
@@ -390,6 +383,9 @@ pub fn text_fault(argv: &[String]) -> Option<&'static str> {
         let (name, by_option) = named(&word);
         if ALL_ONE.contains(&&*name) {
             return left(&words, ALL);
+        }
+        if MANY_WAYS.contains(&&*name) {
+            return left(&words, WAYS);
         }
         if name == "powershell" || name.starts_with("pwsh") {
             if !powershell(&mut words) {
@@ -528,6 +524,10 @@ impl Reader {
                 }
             }
             words.pop_front();
+            if options && word == "--" && self.kind == Kind::Within {
+                // `script` makes one text of what follows
+                return None;
+            }
             if options && word == "--" || word == "-" && self.kind != Kind::Within {
                 options = false;
                 continue;
@@ -773,6 +773,16 @@ mod tests {
             "ruby|-WI|1|{path}",
             "fish|-C|echo|{path}",
             "expect|-f|tool.exp|-c|{path}",
+            "luajit|-j|off|{path}",
+            "mksh|-T|tty|-c|{path}",
+            "perl|-ne|print|{path}",
+            "perl|-i.bak|-e|1|{path}",
+            "node|inspect|{path}",
+            "script|-c|tool|log|--|tool|{path}",
+            "deno|task|view|{path}",
+            "deno|run|tool.ts|{path}",
+            "npm|run|view|--|{path}",
+            "nu|tool.nu|{path}",
             "node|--experimental-something|{path}",
             "bun|--print|{path}",
             "bun|run|{path}",
@@ -786,7 +796,13 @@ mod tests {
             "nu|--commands|{path}",
             "fish|-C|{path}",
             "fish|-c|echo|-c|{path}",
+            "csh|-c|echo|-c|{path}",
+            "tcsh|-cc|echo|{path}",
+            "tcsh|--norc|x|-c|{path}",
             "sed|-n|p|-e|{path}",
+            "awk|-e|1|{path}",
+            "mawk|-r|on|{path}",
+            "original-awk|--file=tool.awk|{path}",
             "gawk|--source|{path}",
             "gawk-5.3.2|{path}",
             "python3.14t|-c|{path}",
@@ -858,8 +874,8 @@ mod tests {
             "node|tool.js|{path}",
             "node|--print|process.argv[1]|{path}",
             "node|--no-warnings|tool.js|--file|{path}",
-            "bun|run|tool.ts|{path}",
-            "deno|run|-A|tool.ts|{path}",
+            "node|inspect|tool.js|{path}",
+            "luajit|-joff|-O3|tool.lua|{path}",
             "php|-r|echo $argv[1];|{path}",
             "php|-f|tool.php|{path}",
             "python|-I|-c|print()|--file|{path}",
@@ -869,6 +885,7 @@ mod tests {
             "awk|-f|tool.awk|{path}",
             "sed|-i.bak|s/a/b/|{path}",
             "fish|-c|tool $argv|{path}",
+            "tcsh|-f|-c|tool $argv|{path}",
             "su|somebody|-c|tool \"$0\"|{path}",
             "flatpak|run|--command=sh|org.x.App|-c|tool \"$1\"|sh|{path}",
             "bash|-c|\"$X/tool\" \"$@\"|/opt/tool|{path}",
