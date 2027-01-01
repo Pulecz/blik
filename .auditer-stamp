@@ -1,0 +1,15 @@
+format = 1
+fuguhiki = "0.5.19"
+date = "2027-01-01"
+project = "blik"
+commit = "cacf93c1523a75d5ac46f52329ec5cd3ee92e677"
+floor = "actionlint 1.7.12-1, deno lint 2.9.10-1, eslint 10.17.0-1, gitleaks 8.30.1-1, osv-scanner 2.8.1-1, shellcheck 0.12.0-11, zizmor 1.33.1-1"
+review = "2041 commits by range runs"
+fixed = 354
+accepted = 96
+open = 0
+# waits: LOW crates/blik-core/src/open_with/words.rs: one form of option in an [open_with] entry is not seen as naming a program; such an entry is the user's own or comes with a .desktop file
+# waits: LOW crates/blik-core/src/os.rs: on a disk that keeps one time for each file (exFAT, sshfs), and on Windows, undo of a copy or an export can miss a later save by another program
+# waits: LOW scripts/public_copy.py: a signed or annotated tag that is in the public copy alone is kept without a check of its signature and its text; a tool of the release, not of the program
+# waits: LOW scripts/release-drops.py: one kind of added line is judged under a wrong file name; a tool of the release, not of the program
+mac = "95cfc2f0a415f20fa82be60f6d729e3eb50f019ce4d66eb7d8c4baab58d87836"
