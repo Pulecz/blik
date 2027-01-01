@@ -754,7 +754,7 @@ def session(folder, steps, fill, shots=None):
                     f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
                     f"{{ \"blik said:\"; Get-Content {THERE}\\out.txt, {THERE}\\err.txt | Select-Object -Last 15 }}")
         pictures_of = re.findall(r"^shot (\S+)$", steps, re.M) + (["asks", "marked"] if "\nvisit " in steps else []) + [n for n in re.findall(r"^part (\S+) .*FAIL", run.stdout, re.M) if n in PARTS]
-        for name in [*(f"{n}.jpg" for n in pictures_of), *(f"fail-{n}.jpg" for n in pictures_of), "out.txt", "mpv.log"] if shots else ():
+        for name in [*(f"{n}.jpg" for n in pictures_of), *(f"fail-{n}.{end}" for n in pictures_of for end in ("jpg", "txt")), "out.txt", "mpv.log"] if shots else ():
             got = there(f"[Convert]::ToBase64String([IO.File]::ReadAllBytes('{THERE}\\{name}'))")
             if got.returncode == 0:
                 (shots / name).write_bytes(base64.b64decode(got.stdout))

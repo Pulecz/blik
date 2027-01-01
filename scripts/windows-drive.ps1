@@ -402,7 +402,10 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             "note" { $noted = (Sum $rest) }
             "changed" { Until "another $rest" { (Sum $rest) -notin $noted, $null } }
             "same" { Until "the old $rest" { (Sum $rest) -eq $noted } }
-            "frames" { Until "$rest frames of video" { ([regex]::Matches((Said), "blik: vframe")).Count -ge [int]$rest } 30 }
+            "frames" {
+                $came = { ([regex]::Matches((Said), "blik: vframe")).Count }
+                try { Until "$rest frames of video" { (& $came) -ge [int]$rest } 30 } catch { throw "$($_.Exception.Message), $(& $came) came" }
+            }
             "title" { Until "the title $rest" { $blik.Refresh(); $blik.MainWindowTitle.Contains($rest) } }
             "said" { Until "blik saying $rest" { (Said).Contains($rest) } }
             "then" { Until "blik saying $rest after that" { (Since).Contains($rest) } }
@@ -508,6 +511,8 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
         if ($blik -and -not $blik.HasExited) {
             (Said) -split "\r?\n" | Select-Object -Last 12 | Where-Object { $_ -notlike "blik: frame *" } | ForEach-Object { $lines.Add("  $_") }
             Stop-Process -Id $blik.Id; $blik.WaitForExit(10000) | Out-Null
+            # the next part writes over it
+            Copy-Item "$Folder\out.txt" "$Folder\fail-$part.txt"
         }
         $blik = $null
         if ($web) {

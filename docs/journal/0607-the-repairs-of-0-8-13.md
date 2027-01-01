@@ -95,6 +95,11 @@ and its next one.
   too; on these only the clock of the system does. **DESIGN bet:** D-544.
 - **Seen:** the front-end asked for the PNG's state on the window's thread. Reading a large PNG there would stop the window, so
   the question and the deletion went to the worker that writes the way back.
+- **Seen, not pinned:** on the Windows PC the first run showed fewer than 175 of the 180 frames of a clip, and the clip played
+  to its end. Its part `edit` took 8.0 s there, and 3.8 s in the next run. The same zip showed all 180 frames in a second run,
+  and a third in the order of the first passed. Nothing in how blik plays videos changed since 0.8.12. Likely the PC was busy
+  with the files it had just got. A part that fails says now how many frames came, and its whole log comes back
+  (`fail-clips.txt`).
 
 ## How to verify
 `just fuzz-fleet testpc` ends with `CHECK ok: no crash, no stuck run`.
