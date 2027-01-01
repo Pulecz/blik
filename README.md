@@ -75,7 +75,7 @@ blik is made for Wayland. On a desktop with X11 it works too, but videos are dec
 
 | system | how |
 |---|---|
-| Arch Linux and what is built on it | `blik` from the AUR |
+| Arch Linux and what is built on it | not in the AUR yet: clone this repo, then `just build` (Build / run, below) |
 | Ubuntu 26.04, Debian 13 | `blik-VERSION-debian-13-ubuntu-26.04.deb`, then `sudo apt install ./blik-*.deb` |
 | Debian testing | `blik-VERSION-debian-testing.deb`, the same way |
 | Fedora 45 | `blik-VERSION-fedora.rpm`, then `sudo dnf install ./blik-*.rpm` |

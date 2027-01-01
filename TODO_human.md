@@ -26,8 +26,10 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 
-- **H-220** (2027-01-01, unblocks T-069) Push blik 0.8.12 to the AUR, where the name `blik` is free. The recipe is committed in
-  `~/aur_maintain/blik`; it was built from the public tag in a fresh Arch, with 1,368 tests.
+- **H-220** (2027-01-01, unblocks T-069) Push blik 0.8.12 to the AUR, where the name `blik` is free. The recipe is committed
+  in `~/aur_maintain/blik`; it was built from the public tag in a fresh Arch, with 1,368 tests. **Put off by you on
+  2027-01-01:** you ask people first whether it is fine to have it there. Until then the README and the release page say that
+  Arch builds it from the source. With a yes:
   1. ```sh
      cd ~/aur_maintain/blik && git push -u origin master
      ```

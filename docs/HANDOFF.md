@@ -4,8 +4,10 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## Releases and the public copy (written 2027-01-01)
-**0.8.12 is out with auditer's stamp:** the signed tag (journal 0606). The
-next version goes the same way: docs/public-release.md, "The release"; the commands are in `bench/local/release-day.md`.
+**The AUR has no blik yet:** the owner asks people first whether it is fine there (H-220). With their yes they push the
+recipe, which lies ready, and the README's table and the text of the release page name the AUR again. **0.8.12 is out with
+auditer's stamp:** the signed tag (journal 0606). The next version goes the same way: docs/public-release.md, "The release";
+the commands are in `bench/local/release-day.md`.
 - **The stamp** counts for one commit, and the tag goes there (D-539). Between that commit and the tag nothing is committed but
   `.auditer-stamp` and `.release-check`. Each release asks for it; without one it is the owner's word, for that release alone
   (llm_vibecoding_standard:D-090). A LOW in blik's own code may wait (D-537).
