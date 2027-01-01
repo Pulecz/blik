@@ -97,6 +97,26 @@ pub fn same_file(a: &Metadata, b: &Metadata) -> bool {
     a.len() == b.len() && a.created().is_ok_and(|t| b.created().is_ok_and(|u| t == u))
 }
 
+/// Whether what lies at `path` itself is still the file that `was` tells of, and unchanged since: asked right before it is
+/// deleted because its content is somewhere else by now (T-643). On Unix the time of the last change of any kind counts too,
+/// for a program can set the other one back. Between this and the deletion a moment stays, which no system closes for a name.
+pub fn unchanged(path: &Path, was: &Metadata) -> bool {
+    #[cfg(unix)]
+    let changed = |m: &Metadata| {
+        use std::os::unix::fs::MetadataExt;
+        (m.ctime(), m.ctime_nsec())
+    };
+    #[cfg(windows)]
+    let changed = |_: &Metadata| ();
+    path.symlink_metadata().is_ok_and(|now| {
+        now.is_file()
+            && same_file(&now, was)
+            && now.len() == was.len()
+            && now.modified().ok() == was.modified().ok()
+            && changed(&now) == changed(was)
+    })
+}
+
 /// A new file only its user can read. On Windows the folder decides, and the user's own are closed to others.
 pub fn private(options: &mut OpenOptions) -> &mut OpenOptions {
     #[cfg(unix)]

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0602 | 2027-01-01 | Only what is known | (this round) | T-643; D-533 |
 | 0601 | 2026-12-31 | A name decides, and nobody looks inside | b220ecf0, 52c02140, f3348b5b, f971c5e2 | T-640, T-641, T-642; D-531, D-532 |
 | 0600 | 2026-12-31 | What ends, and what a shell never reads | 4e0a1a64, d9ec4c5d | T-639; D-530 |
 | 0599 | 2026-12-31 | Links, and what changed since | 69f7b11d and later | T-639; D-529, D-517 |

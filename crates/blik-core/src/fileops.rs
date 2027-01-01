@@ -585,23 +585,21 @@ enum NoClobber {
 /// success. If the copy fails part-way (ENOSPC, EIO, a network drop) the partial `dest` is removed -
 /// safe now, because this call created it - so a truncated image never lingers under a plausible name.
 fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
-    copy_opened(from, crate::os::open_file(from), dest)
+    let src = crate::os::open_file(from).map_err(|e| not_copied(from, dest, &e))?;
+    copy_opened(from, &src, dest)
 }
 
-/// The rest of [`copy_new`], once `from` was opened.
-fn copy_opened(
-    from: &Path,
-    src: std::io::Result<std::fs::File>,
-    dest: &Path,
-) -> Result<(), NoClobber> {
-    let fail = |e: std::io::Error| {
-        NoClobber::Failed(format!(
-            "copy {} -> {}: {e}",
-            from.display(),
-            dest.display()
-        ))
-    };
-    let mut src = src.map_err(fail)?;
+fn not_copied(from: &Path, dest: &Path, e: &std::io::Error) -> NoClobber {
+    NoClobber::Failed(format!(
+        "copy {} -> {}: {e}",
+        from.display(),
+        dest.display()
+    ))
+}
+
+/// The rest of [`copy_new`], once `from` was opened as `src`.
+fn copy_opened(from: &Path, mut src: &std::fs::File, dest: &Path) -> Result<(), NoClobber> {
+    let fail = |e: std::io::Error| not_copied(from, dest, &e);
     // its user's alone until it has the source's rights
     let mut open = std::fs::OpenOptions::new();
     let mut dst = match crate::os::private(open.write(true).create_new(true)).open(dest) {
@@ -626,8 +624,18 @@ fn copy_opened(
 /// The cross-filesystem move (`rename` returned EXDEV): copy, then remove the source. A symlink source is
 /// REFUSED rather than silently dereferenced (a same-device rename moves the link; copying would turn it
 /// into a full file and lose the link). A failed copy leaves nothing at `dest`; a failed source removal
-/// KEEPS `dest` (a duplicate is recoverable, a deletion is not) and reports the error.
+/// KEEPS `dest` (a duplicate is recoverable, a deletion is not) and reports the error. So does a source that is another file by
+/// then or was written to: what was copied is not what lies there (T-643).
 fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
+    copy_then_remove_after(from, dest, || ())
+}
+
+/// [`copy_then_remove`]; `copied` runs between the two, for the tests.
+fn copy_then_remove_after(
+    from: &Path,
+    dest: &Path,
+    copied: impl FnOnce(),
+) -> Result<(), NoClobber> {
     // opened first and asked then: a look at the name before could see another one than the copy
     let src = crate::os::open_no_link(from);
     if src.as_ref().is_err_and(crate::os::is_link) {
@@ -636,15 +644,25 @@ fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
             from.display()
         )));
     }
-    copy_opened(from, src, dest)?;
-    if let Ok(meta) = std::fs::metadata(from) {
-        let mtime = filetime::FileTime::from_last_modification_time(&meta);
-        #[expect(
-            let_underscore_drop,
-            reason = "best-effort: the move keeps the bytes where the filesystem sets no times"
-        )]
-        let _ = filetime::set_file_mtime(dest, mtime);
+    let fail = |e: std::io::Error| not_copied(from, dest, &e);
+    let src = src.map_err(fail)?;
+    let was = src.metadata().map_err(fail)?;
+    copy_opened(from, &src, dest)?;
+    let mtime = filetime::FileTime::from_last_modification_time(&was);
+    #[expect(
+        let_underscore_drop,
+        reason = "best-effort: the move keeps the bytes where the filesystem sets no times"
+    )]
+    let _ = filetime::set_file_mtime(dest, mtime);
+    copied();
+    if !crate::os::unchanged(from, &was) {
+        return Err(NoClobber::Failed(format!(
+            "{} was changed by another program while it was moved: it stays, and {} is a copy from before",
+            from.display(),
+            dest.display()
+        )));
     }
+    drop(src);
     std::fs::remove_file(from)
         .map_err(|e| NoClobber::Failed(format!("rm after copy {}: {e}", from.display())))
 }
@@ -705,7 +723,10 @@ pub fn copy_companion(from: &Path, to: &Path) -> Result<bool, String> {
     if src.as_ref().is_err_and(crate::os::is_link) {
         return Ok(false);
     }
-    said(copy_opened(from, src, to), to).map(|()| true)
+    let copied = src
+        .map_err(|e| not_copied(from, to, &e))
+        .and_then(|src| copy_opened(from, &src, to));
+    said(copied, to).map(|()| true)
 }
 
 /// [`copy_new`] under the first free name in `dir`, retried when a racing file takes it.
@@ -1366,6 +1387,58 @@ mod tests {
         assert!(err.contains("symlink"), "{err}");
         assert!(link.symlink_metadata().is_ok(), "link intact");
         assert!(!dst.join("link.png").exists(), "nothing landed in the bin");
+        std::fs::remove_dir_all(&src).unwrap();
+        std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    /// auditer 4610017f (T-643): a program that saves the file while it is copied keeps what it saved.
+    #[test]
+    fn a_move_to_another_disk_deletes_only_what_it_copied() {
+        let (src, dst) = (scratch(), scratch());
+        let from = src.join("a.png");
+        let old = || {
+            std::fs::write(&from, b"old one").unwrap();
+            filetime::set_file_mtime(&from, filetime::FileTime::from_unix_time(1_700_000_000, 0))
+                .unwrap();
+        };
+        let beside = src.join("new");
+        let saves: [(&str, &dyn Fn()); 4] = [
+            ("written into", &|| {
+                std::fs::write(&from, b"new one").unwrap()
+            }),
+            ("longer, its time set back", &|| {
+                let was = std::fs::metadata(&from).unwrap();
+                std::fs::write(&from, b"the new one").unwrap();
+                let was = filetime::FileTime::from_last_modification_time(&was);
+                filetime::set_file_mtime(&from, was).unwrap();
+            }),
+            ("replaced", &|| {
+                std::fs::write(&beside, b"new one").unwrap();
+                std::fs::rename(&beside, &from).unwrap();
+            }),
+            ("gone", &|| std::fs::remove_file(&from).unwrap()),
+        ];
+        for (i, (how, save)) in saves.iter().enumerate() {
+            old();
+            let to = dst.join(format!("{i}.png"));
+            let Err(NoClobber::Failed(e)) = copy_then_remove_after(&from, &to, save) else {
+                panic!("{how}: moved");
+            };
+            assert!(e.contains("it stays"), "{how}: {e}");
+            assert_eq!(std::fs::read(&to).unwrap(), b"old one", "{how}");
+            let left = std::fs::read(&from).unwrap_or_default();
+            let want: &[u8] = [b"new one" as &[u8], b"the new one", b"new one", b""][i];
+            assert_eq!(left, want, "{how}");
+        }
+        // one that was only read is moved, with its time
+        old();
+        let to = dst.join("moved.png");
+        let read = || drop(std::fs::read(&from).unwrap());
+        assert!(copy_then_remove_after(&from, &to, read).is_ok());
+        assert!(!from.exists());
+        let time =
+            filetime::FileTime::from_last_modification_time(&std::fs::metadata(&to).unwrap());
+        assert_eq!(time.unix_seconds(), 1_700_000_000);
         std::fs::remove_dir_all(&src).unwrap();
         std::fs::remove_dir_all(&dst).unwrap();
     }
