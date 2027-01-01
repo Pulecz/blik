@@ -14,7 +14,7 @@
 **The release** went the way of 0.8.11 (journal 0604), this time with the stamp first: auditer's file as a commit of its own,
 the signed tag on the commit below it, the push to both places, GitHub's five files, the AUR's recipe in a fresh system, the
 zip on the Windows PC, then the page. From the signature to the page it took 26 minutes, 22 of them GitHub's builds. Nothing
-broke.
+broke there. The trial of Nix came after it and died once: see below.
 
 **The root.** GitHub shows the list of files first and the README below it. blik had 72 entries there, 35 of them pages about
 other viewers, measurements and plans. They lie in `docs/` and `docs/research/` now, and the two pages for people from outside
@@ -43,6 +43,9 @@ words, the file here has those words itself now, so there is nothing left to hid
 - `justfile` - `import`; `scripts/public_copy.py` - the drop list.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Seen:** `nix run` of the tag on testpc was killed at a cap of 12 GB. Nix compiles the tests too, one compiler for each of
+  16 cores, about 1 GB each. At noon the same cap had been enough for 0.8.11, by luck. With 8 cores it passed. A PC with 16 GB
+  can meet it (T-650).
 - **Assumed:** nobody outside links to a page on `main` yet, one day after it went public. **Would break if:** somebody does;
   a link with a tag in it holds. **DESIGN bet:** D-540.
 - **Assumed:** whoever looks at the source of the tag and misses the stamp reads SECURITY.md on `main` or the release page,

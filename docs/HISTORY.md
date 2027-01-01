@@ -735,4 +735,5 @@ twice; GitHub's Mac 1,330 tests; the undo of a copy, an export and two edits on 
 with auditer's stamp; its tag `v0.8.12` lies on the commit that the stamp names (D-539). From the tag, on the same evening:
 GitHub's five files, each tried there in a fresh system, in 22 minutes; the Mac's 1,335 tests; the zip on the Windows PC, 496
 steps in all 21 parts, no fail; the AUR's recipe built in a fresh Arch with its 1,368 tests, a picture shown and a clip
-played there on Wayland and on X11. Published at 20:12 as a pre-release.
+played there on Wayland and on X11; `nix run github:Pulecz/blik/v0.8.12` in a fresh container the same, on 8 cores: with 16 the
+compilers of its tests went over the 12 GB it was given (T-650). Published at 20:12 as a pre-release. Not in the AUR yet (H-220).
