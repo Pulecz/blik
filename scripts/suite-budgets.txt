@@ -18,17 +18,19 @@ desktop   ipc      67
 desktop   window   74
 desktop   compare  13
 desktop   collage  37
-desktop   chrome   30
+# chrome 38, look 108, lanes 210: ten suites with 1,427 checks in 3 lanes, 0.8.11's package (2027-01-01): 30, 86 and 168 s beside
+# another project's build + 25 %
+desktop   chrome   38
 desktop   dialog   40
-# look 66: twenty-one parts in two rigs side by side (2026-12-22, 0.6.149's package, 224 checks, 53 s at load 6; the
+# look was 66: twenty-one parts in two rigs side by side (2026-12-22, 0.6.149's package, 224 checks, 53 s at load 6; the
 # grid's and the tree's parts came with T-512 to T-515, T-462, T-463) + 25 %
-desktop   look     66
-# answer, and its 25 s in the lanes' 95: testpc's numbers until a run here has given its own (T-601, 2026-12-27:
+desktop   look     108
+# answer: testpc's number until a run here has given its own; 24 s on 2027-01-01 (T-601, 2026-12-27:
 # this PC was busy)
 desktop   answer   40
 # settings 53: its two halves side by side, 42 s with a debug build (T-627, 2026-12-29) + 25 %
 desktop   settings 53
-desktop   lanes    95
+desktop   lanes    210
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 3 lanes since T-631, 2 before): the longest of its fleet runs of 2026-11-13
 # (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
 # suite's row is its seconds beside the others plus its timing checks alone (D-314)

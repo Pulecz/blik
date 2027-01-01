@@ -2088,8 +2088,14 @@ def fresh(rig):
         big.save(d / "big.png", compress_level=1)
         b, c = start("turn", d / "big.png")
         c.ok("fresh: the picture is turned in its file", "blik", "write_rotate_cw")
-        turned_now = wait_for(lambda: Image.open(d / "big.png").size == (2400, 3600), 60)
-        back = wait_for(lambda: c.cmd("blik", "undo") and Image.open(d / "big.png").size == (3600, 2400), 30)
+
+        def size():
+            try:
+                return Image.open(d / "big.png").size
+            except FileNotFoundError:  # the original goes to the trash, then the turned one gets its name
+                return None
+        turned_now = wait_for(lambda: size() == (2400, 3600), 60)
+        back = wait_for(lambda: c.cmd("blik", "undo") and size() == (3600, 2400), 30)
         drawing_stopped(b, 1.0, 30)
         rect = sway_node(drv, b.proc.pid)["rect"]
         want = turned_corners(0, 0)
@@ -2493,7 +2499,8 @@ def hands(rig, kb):
         read = wait_for(lambda: next((m for x in b.out[n0:] if (m := re.search(r"load_dir .* recursive=true, scan ([\d.]+) ms", x))), None), 60)
         longest = pulse.end() * 1000
         ms = float(read[1]) if read else 0
-        check("hands: the window answers while a large folder is read", read and longest < ms / 3 and ms > 100,
+        # a fast disk cache reads them in 80 ms; below 50 a third of it is a frame, and would say nothing
+        check("hands: the window answers while a large folder is read", read and longest < ms / 3 and ms > 50,
               f"the longest answer {longest:.0f} ms, the read {ms:.0f} ms")
         print(f"NOTE  hands: 300,000 files read in {ms:.0f} ms, the longest answer {longest:.0f} ms")
         drawing_stopped(b, 0.3, 10)

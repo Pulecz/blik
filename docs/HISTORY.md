@@ -719,4 +719,8 @@ own 1,359 tests; a photo saved while it moves to another disk: 0.8.9 loses the n
 the table of readers was corrected and nothing else: testpc's ten suites 1,426 checks, no fail; GitHub's Mac 1,321 tests;
 Windows 148 steps in the parts files, edit, settings and links, without the look for a white flash, for another window lay over
 that spot, and both runs that are broken off. On 0.8.10-2 testpc's suites chrome, settings and ipc, 628 checks, no fail.
-No tag for any of the eleven before auditer has read them.
+What auditer left open after its look at 0.8.10 is repaired (T-644) = 0.8.11 (2027-01-01, one Arch package, its own 1,360 tests;
+desktop's ten suites on it 1,427 checks, no fail: seven failed in a first run beside another project's build, and passed in the
+second, one of them with its own bar corrected; GitHub's Mac 1,322 tests; Windows both runs that are broken off, a folder and a
+link that are not the test's, and a foreign line, with the zip of 0.8.10). The first version with a public tag and with packages, and
+it went out before auditer had read its repairs (D-534). The eleven before it have no tag.
