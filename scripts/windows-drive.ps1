@@ -7,10 +7,11 @@
 #   said since the last of these. click, pick, over and hold take WHERE or WHERE|WORDS: the place blik gave WORDS in its line
 #   "blik: WHERE ..."; pick and over want a line said since the last act, click and hold take an older one too.
 # What a part changes in the account (the bin, who answers blik:// links) is written down before it is changed, and put back by the
-# next part, at the end, and when the run breaks off. `windows-drive.ps1 FOLDER -Back` does that for a run that was ended from
-# outside: it ends the driver and what it started first, and says in FOLDER\back.txt how it went. It needs no more rights than
-# the driver, and gets none.
-param([string]$Folder, [switch]$Back)
+# next part, at the end, and when the run breaks off. `windows-drive.ps1 FOLDER -Back NAME` does that for a run that was ended from
+# outside: it ends the driver and what it started first, and takes FOLDER away; when it cannot, FOLDER\NAME says why. It needs no
+# more rights than the driver, and gets none: no shell with more of them writes or deletes in FOLDER.
+# -From DIR: where the files were sent to, a folder that only administrators write in; they are copied into FOLDER first.
+param([string]$Folder, [string]$From, [string]$Back)
 $ErrorActionPreference = "Stop"
 $kept = "$Folder\before.txt"; $user = [Microsoft.Win32.Registry]::CurrentUser
 # the values NAMES of the key PATH as they are now; "*" where there is no such key
@@ -57,8 +58,9 @@ function EdgeEnds {
 }
 if ($Back) {
     trap {
+        # written beside and renamed, so the reader never sees half a file
         Set-Content "$Folder\back.part" "not put back: $($_.Exception.Message)" -Encoding UTF8
-        Move-Item -Force "$Folder\back.part" "$Folder\back.txt"; exit 1
+        Move-Item -Force "$Folder\back.part" "$Folder\$Back"; exit 1
     }
     foreach ($line in @(Get-Content "$Folder\mine.txt" -ErrorAction SilentlyContinue)) {
         $id, $ticks = $line -split " "
@@ -68,9 +70,17 @@ if ($Back) {
     Get-Process blik -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$Folder\blik\blik.exe" } | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(10000) | Out-Null }
     EdgeEnds
     PutBack
-    # written beside and renamed, so the reader never sees half a file
-    Set-Content "$Folder\back.part" "put back" -Encoding UTF8
-    Move-Item -Force "$Folder\back.part" "$Folder\back.txt"
+    # what the test left in the bin, by the notes there; the rest of the bin is not ours
+    $bin = "C:\`$Recycle.Bin\" + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    foreach ($note in @(Get-ChildItem -Force -LiteralPath $bin -Filter "`$I*" -ErrorAction SilentlyContinue)) {
+        $b = [IO.File]::ReadAllBytes($note.FullName)
+        if ($b[0] -eq 2 -and [Text.Encoding]::Unicode.GetString($b, 28, $b.Length - 28).StartsWith("$Folder\")) {
+            Remove-Item -Force -LiteralPath $note.FullName, "$bin\`$R$($note.Name.Substring(2))"
+        }
+    }
+    # rd takes a folder that leads elsewhere away and leaves alone what is there
+    cmd.exe /d /c rd /s /q $Folder
+    if (Test-Path $Folder) { throw "the folder does not go away: a program of the test still runs there" }
     exit 0
 }
 # what goes wrong outside a step ends the run, and the reader hears it
@@ -79,6 +89,10 @@ trap {
     try { PutBack } catch { $why += "; not put back: $($_.Exception.Message)" }
     Set-Content "$Folder\log.txt" $why -Encoding UTF8; exit 1
 }
+if (Test-Path $Folder) { throw "$Folder is there already" }
+New-Item -ItemType Directory $Folder | Out-Null
+Copy-Item -Recurse -Force "$From\*" $Folder
+Set-Location $Folder; [Environment]::CurrentDirectory = $Folder
 Mine (Get-Process -Id $PID)
 $env:APPDATA = "$Folder\roaming"; $env:LOCALAPPDATA = "$Folder\local"
 New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null

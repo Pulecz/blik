@@ -19,6 +19,7 @@ import base64
 import gzip
 import os
 import re
+import secrets
 import shutil
 import struct
 import subprocess
@@ -38,6 +39,9 @@ THERE = r"C:\exarch\work\blik-test"
 # the same folder as another computer would have it
 SHARE = THERE.replace("C:", r"\\localhost\C$")
 FOLDER = ROOT / "target/windows/blik"
+# who may do what in the folder that the files are sent to: administrators and the system all, the others read, and whoever owns a
+# file there gets no more by that (exarch D-273)
+CLOSED = "D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)(A;OICI;RC;;;OW)"
 
 
 def unpacked():
@@ -695,41 +699,44 @@ def session(folder, steps, fill, shots=None):
                     "if ($k) { foreach ($n in $p[1..9]) { '[' + $k.GetValue($n) + ']' } } else { 'no key' } }")
         return got.stdout.split() if got.returncode == 0 and got.stdout.strip() else None
 
-    # of a run that was ended from outside, this one or an earlier one: its programs end, and what it changed is put back. A program
-    # without rights may write in that folder, so what lies there is started as one, never by this shell, which has all of them
-    back = (rf'if (Test-Path {THERE}\windows-drive.ps1) {{ if (Test-Path {THERE}\back.txt) {{ Remove-Item -Force {THERE}\back.txt }}; '
-            rf'C:\exarch\bin\open.ps1 powershell.exe "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File {THERE}\windows-drive.ps1 {THERE} -Back" C:\exarch\work; '
-            rf'$end = (Get-Date).AddSeconds(60); while (-not (Test-Path {THERE}\back.txt) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; '
-            rf'if (-not (Test-Path {THERE}\back.txt)) {{ "not put back: no answer"; exit 1 }}; Get-Content {THERE}\back.txt }}')
-    # rd takes a folder that leads elsewhere away and leaves alone what is there
-    clean = f"if (Test-Path {THERE}) {{ cmd.exe /d /c rd /s /q {THERE}; if (Test-Path {THERE}) {{ exit 1 }} }}"
-    # what the test left in the bin, by the notes there; the rest of the bin is not ours
-    emptied = (rf"$bin = 'C:\$Recycle.Bin\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
-               rf"foreach ($note in Get-ChildItem -Force -LiteralPath $bin -Filter '$I*') {{ $b = [IO.File]::ReadAllBytes($note.FullName); "
-               rf"if ($b[0] -eq 2 -and [Text.Encoding]::Unicode.GetString($b, 28, $b.Length - 28).StartsWith('{THERE}\')) "
-               rf"{{ Remove-Item -Force -LiteralPath $note.FullName, ($bin + '\$R' + $note.Name.Substring(2)) }} }}")
+    # only administrators write in this folder, and the shell here, which has all their rights, writes and deletes nowhere else:
+    # in blik-test a program without them could put a link in the place of a folder (auditer, 2027-01-01). Nobody can guess its name
+    # and make it first, and its list is there from its first moment
+    closed = rf"C:\exarch\work\blik-sent-{secrets.token_hex(6)}"
+    close = (rf"$list = New-Object Security.AccessControl.DirectorySecurity; $list.SetSecurityDescriptorSddlForm('{CLOSED}', 'Access'); "
+             rf"[IO.Directory]::CreateDirectory('{closed}', $list) | Out-Null; exit [int](-not (Get-Acl {closed}).AreAccessRulesProtected)")
+    # this one and what an earlier run left: a folder that belongs to the administrators is no work of anybody else
+    sent_away = (r"foreach ($d in Get-ChildItem -Directory -Force C:\exarch\work -Filter 'blik-sent-*') { "
+                 r"if (-not ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -and "
+                 r"(Get-Acl -LiteralPath $d.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-544') "
+                 r"{ cmd.exe /d /c rd /s /q $d.FullName; if (Test-Path -LiteralPath $d.FullName) { exit 1 } } }")
+    script = f"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File {closed}\\windows-drive.ps1 {THERE}"
     said, before = [], None
-    def put_back():
-        """Whether the script there said that all is as it was."""
-        got = there(back)
-        if got.returncode or "not put back" in got.stdout:
-            said.append(f"FAIL {(got.stdout + got.stderr).strip()}")
-            print(said[-1], file=sys.stderr)
+
+    def away():
+        """What a run left there, this one or an earlier one that was ended from outside: its programs end, what it changed is put
+        back, and its folder goes. A program without rights does all that. Returns why not, or nothing."""
+        answer = f"back-{secrets.token_hex(6)}.txt"
+        got = there(rf'if (Test-Path {THERE}) {{ C:\exarch\bin\open.ps1 powershell.exe "{script} -Back {answer}" C:\exarch\work; '
+                    rf'$end = (Get-Date).AddSeconds(60); while ((Test-Path {THERE}) -and -not (Test-Path {THERE}\{answer}) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; '
+                    rf'if (Test-Path {THERE}\{answer}) {{ Get-Content {THERE}\{answer}; exit 1 }}; if (Test-Path {THERE}) {{ "not put back: no answer"; exit 1 }} }}')
+        return f"FAIL {(got.stdout + got.stderr).strip()}" if got.returncode else ""
 
     try:
-        put_back()
-        if there(clean).returncode:
-            refuse(f"{THERE} is still there")
+        if there(sent_away).returncode or there(close).returncode:
+            refuse(f"{closed} cannot be made, or an older one does not go away")
+        pushed = call(["bin/exarch", "push", HOST, str(send), closed], EXARCH, env)
+        if pushed.returncode:
+            refuse(f"the files did not go over: {(pushed.stdout + pushed.stderr).strip()}")
+        wrong = away()
+        if wrong:
+            refuse(f"{THERE} is still there: {wrong}")
         before = account()
         if before is None:
             refuse(f"{HOST} does not say how its account is")
-        pushed = call(["bin/exarch", "push", HOST, str(send), THERE], EXARCH, env)
-        if pushed.returncode:
-            refuse(f"the files did not go over: {(pushed.stdout + pushed.stderr).strip()}")
-        drive = f"-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File {THERE}\\windows-drive.ps1 {THERE}"
-        run = there(f"$wrong = $null; [Management.Automation.Language.Parser]::ParseFile('{THERE}\\windows-drive.ps1', [ref]$null, [ref]$wrong) | Out-Null; "
+        run = there(f"$wrong = $null; [Management.Automation.Language.Parser]::ParseFile('{closed}\\windows-drive.ps1', [ref]$null, [ref]$wrong) | Out-Null; "
                     f"if ($wrong) {{ $wrong | ForEach-Object {{ \"FAIL the driver, line $($_.Extent.StartLineNumber): $($_.Message)\" }}; exit 1 }}; "
-                    f"C:\\exarch\\bin\\open.ps1 powershell.exe \"{drive}\" {THERE}; $end = (Get-Date).AddSeconds(240); "
+                    f"C:\\exarch\\bin\\open.ps1 powershell.exe \"{script} -From {closed}\" C:\\exarch\\work; $end = (Get-Date).AddSeconds(240); "
                     f"while (-not (Test-Path {THERE}\\log.txt, {THERE}\\stalled).Contains($true) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; "
                     f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 {THERE}\\log.txt; if (Select-String -Quiet FAIL {THERE}\\log.txt) "
                     f"{{ \"blik said:\"; Get-Content {THERE}\\out.txt, {THERE}\\err.txt | Select-Object -Last 15 }}")
@@ -742,14 +749,14 @@ def session(folder, steps, fill, shots=None):
         said += [ln.strip() for ln in run.stdout.splitlines()] or [run.stderr.strip()]
         said += ["stalled in the middle"] if changed else []
     finally:
-        put_back()
+        wrong = [away()]
         if before is not None and account() != before:
-            said.append("FAIL the account is not as it was: the bin or who answers blik:// links")
-            print(said[-1], file=sys.stderr)
-        if there(clean).returncode:
-            said.append(f"FAIL {THERE} does not go away: a program of the test still runs there")
-            print(said[-1], file=sys.stderr)
-        there(emptied)
+            wrong.append("FAIL the account is not as it was: the bin or who answers blik:// links")
+        if there(sent_away).returncode:
+            wrong.append(f"FAIL {closed} does not go away")
+        for line in filter(None, wrong):
+            said.append(line)
+            print(line, file=sys.stderr)
         fleet("release", HOST, NAME)
     return said
 

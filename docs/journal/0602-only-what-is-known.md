@@ -1,7 +1,7 @@
 # 0602 - Only what is known
 
 - **Date:** 2027-01-01
-- **Commits:** (this round)
+- **Commits:** a2976a3e (files), the one after it (the Windows test), and the one with the table of readers
 - **Tier:** 2
 - **Tasks:** T-643
 - **Decisions:** D-533
