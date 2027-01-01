@@ -1,7 +1,7 @@
 # 0603 - One word or two
 
 - **Date:** 2027-01-01
-- **Commits:** this commit
+- **Commits:** 007f8b74 (the program), 7f9ce8dd (the Windows test), and the one with the version 0.8.11
 - **Tier:** 2
 - **Tasks:** T-644
 - **Decisions:** D-534 (out before the stamp); D-533 is carried on

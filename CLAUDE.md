@@ -18,10 +18,10 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2027-01-01):** 0.6.156 is the last TAG; 0.7.0 to 0.8.10 came since (Windows, macOS, the settings window; names:
-`docs/names.md`), UNTAGGED. The code map: DESIGN sec 4, `just code-map`. The source is public as `../blik_public`, `main`
-alone (D-527): it only grows, by `just public-copy`, and the session pushes it. The first release, an alpha, is 0.8
-(D-508), tagged once auditer has stamped that copy (T-107, T-069; docs/public-release.md).
+**Status (2027-01-01):** 0.8.11 is the first public release, an alpha (D-508), tagged as `v0.8.11` in `../blik_public`
+alone; here 0.6.156 is the last tag. It went out before auditer's stamp, which a later version gets (D-534, T-107). The code
+map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
+pushes its `main` (D-527; docs/public-release.md).
 Next: the release round (T-107): HANDOFF.md.
 The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
 
