@@ -1311,6 +1311,10 @@ def mpvkeys_part(rig, kb, ptr):
               wait_for(lambda: b.lines("blik: video key DEL"), 1.8) and (mix / "b-clip.mkv").exists()
               and b.proc.poll() is None,
               [x for x in b.out if x.startswith(("blik: video key", "blik: trash"))][-3:])
+        key("shift+w")
+        check("--keys=mpv: Shift+W on a video reaches mpv and opens no tiles (D-543)",
+              wait_for(lambda: b.lines("blik: video key W"), 1.8) and not b.lines("blik: tiles open"),
+              [x for x in b.out if x.startswith(("blik: video key", "blik: tiles"))][-3:])
         key("f")
         on = mode(1)
         key("Escape")
@@ -2753,6 +2757,25 @@ def tilesettings_part(rig, kb, ptr):
         back = wait_for(lambda: b.lines("blik: tiles off"), 3)
         hold(0.5, "measured: 0.5 s after the tiles close in which blik must stay up")
         check("shift+w again closes the tiles, blik stays up", back and b.proc.poll() is None, b.out[-3:])
+    finally:
+        b.stop()
+
+    # shift+w from a playing video (D-543): the video and the ones after it, and shift+w goes back to it
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("tiles-video")), str(mixed / "c1-clip.mkv")],
+             rig.env_for("blik-video-tiles-video", fresh=True))
+    try:
+        wait_for(lambda: len(b.lines("blik: vframe ")) >= 5 and has_focus(drv, b), 10)
+        tap(b, "shift+w")
+        opened = wait_for(lambda: b.lines("blik: tiles open 2 for 2 files")
+                          and len(tile_lines(b, r"blik: tile \d+ up")) == 2, 10)
+        check("shift+w on a playing video opens it and the one after it as tiles", opened and not b.lines("blik: video key W"),
+              b.lines("blik: tiles open"))
+        frames_after(b, last_index(b, "blik: tile "), 2, 3.0)  # the two tiles on screen
+        tap(b, "shift+w")
+        off = wait_for(lambda: b.lines("blik: tiles off"), 3)
+        at = last_index(b, "blik: tiles off")
+        again = wait_for(lambda: any(x.startswith("blik: vframe ") for x in b.out[at:]), 5)
+        check("shift+w again closes the tiles, and the video plays", off and again and b.proc.poll() is None, b.out[-3:])
     finally:
         b.stop()
 

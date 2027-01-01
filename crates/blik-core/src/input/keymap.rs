@@ -102,6 +102,7 @@ const MPV_PROFILE: &[(Mode, &str, &str)] = &[
     (Mode::Video, "esc", "fullscreen_off"),
     (Mode::Video, "enter", "next"),
     (Mode::Video, "delete", "none"),
+    (Mode::Video, "shift+w", "none"),
     // The grid on a video as on a picture (T-207, D-259): mpv's F8 and Shift+Enter.
     (Mode::Video, "f8", "toggle_grid"),
     (Mode::Video, "shift+enter", "toggle_grid"),
@@ -575,8 +576,10 @@ fn video_keys() -> Binds {
         (s(Enter), ToggleGrid),
         (p(Char('t')), ToggleTree),
         (p(Tab), TreeHop),
-        // the collage from a video too (D-264): mpv's w (panscan -0.1) is given up, W stays mpv's
+        // the collage and the tiles from a video too (D-264, D-543): mpv's w and W, which are panscan, are given up; W is on
+        // mpv's e as well
         (p(Char('w')), CollageToggle),
+        (s(Char('w')), TilesToggle),
         (p(F(10)), MenuBar),
         (p(F(11)), ToggleFullscreen),
         (p(Char('?')), Help),
@@ -1017,8 +1020,8 @@ mod tests {
         ] {
             assert_eq!(look(p(k)), None, "{k:?}");
         }
-        // shift+w opens the tiles from the viewer and the grid
-        for mode in [Mode::Viewer, Mode::Grid] {
+        // shift+w opens the tiles from the viewer, the grid and a video
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Video] {
             assert_eq!(
                 km.lookup(mode, &shift(Key::Char('w'))),
                 Some(Command::TilesToggle),
@@ -1301,7 +1304,7 @@ mod tests {
 
     #[test]
     fn w_on_a_video_is_the_collage_and_never_mpv_s() {
-        // D-264: the owner gave up mpv's w (panscan -0.1) for it; W stays mpv's
+        // D-264: the owner gave up mpv's w (panscan -0.1) for it, and W (panscan +0.1) for the tiles (D-543)
         let km = Keymap::defaults();
         let w = KeyChord::plain(Key::Char('w'));
         assert_eq!(km.lookup(Mode::Video, &w), Some(Command::CollageToggle));
@@ -1317,6 +1320,9 @@ mod tests {
         let mut mpv = Keymap::defaults();
         assert_eq!(mpv.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
         assert_eq!(mpv.lookup(Mode::Video, &w), Some(Command::CollageToggle));
+        let tiles = s(Key::Char('w'));
+        assert_eq!(km.lookup(Mode::Video, &tiles), Some(Command::TilesToggle));
+        assert!(!mpv.video_takes(&tiles, false));
     }
 
     #[test]
