@@ -1,0 +1,2 @@
+# The keys that sign the tags of blik, as `git verify-tag` reads them (`gpg.ssh.allowedSignersFile`)
+* namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFyVdmNweDRzwBiqYTDouLDeEw1cXvYMkIupdNYqHxFd

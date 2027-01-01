@@ -14,7 +14,7 @@ row names a commit of the copy, so it takes two runs: the copy, the reading, the
 
 Read, never printed, from ~/.config/public_release_standard: labels.tsv (names and their labels); blik-words.tsv (words and
 phrases of this repo only, `text<TAB>what stands there instead`); blik-drop.tsv (files and lines the owner wants out, in
-scrub-history's drop form). All three must be kept: every id depends on them. Added to the names: this PC's own, and each name
+scrub-history's drop form). All three must be kept: every id depends on them. The keys that sign releases: scripts/signers. Added to the names: this PC's own, and each name
 and phrase in the other spellings (capitals) that the history has, since scrub-history looks for a text as written.
 Left in bench/scratch/public/: commit-map and tag-map (`old new`), report; last/, the whole result (it holds the old history too),
 from which the next run goes on as long as the names and the drop list stay the same: seconds, where a full run takes a minute and a half.
@@ -87,7 +87,27 @@ def write_map(repo, source, words, host, out):
     return len(replaced), len(extra)
 
 
-def copy(repo, dest, work, lists, identity, host, release=RELEASE):
+def why_not(dest, tag, signers, names):
+    """Why `tag`, which the copy alone has, is none of the releases that are tagged there: each is signed by a key of `signers` under
+    the name it has, and holds none of the names of the file `names`. None when it is one (T-649)."""
+    if git(dest, "cat-file", "-t", f"refs/tags/{tag}") != "tag":
+        return "is a bare name for a commit"
+    if git(dest, "merge-base", "--is-ancestor", f"refs/tags/{tag}", "HEAD", check=False).returncode:
+        return "is not on main"
+    text = git(dest, "cat-file", "tag", f"refs/tags/{tag}")
+    if f"tag {tag}" not in text.split("\n\n")[0].splitlines():
+        return "is another tag under a new name"
+    # only SSH may answer: a tag says itself which program checks it, and the others would take any key of a keyring
+    only = [a for kind in ("gpg", "gpg.openpgp", "gpg.x509") for a in ("-c", f"{kind}.program=false")]
+    if git(dest, *only, "-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-tag", f"refs/tags/{tag}", check=False).returncode:
+        return f"is not signed by a key of {signers.name}"
+    rows = [line.split("\t") for line in Path(names).read_text().splitlines()]
+    if any(name != label and name.lower() in text.lower() for name, label, _ in rows):
+        return "has a name in its text that does not go out"
+    return None
+
+
+def copy(repo, dest, work, lists, identity, host, signers, release=RELEASE):
     """One run. Returns what to say; raises Refused with the copy as it was."""
     if git(repo, "status", "--porcelain", "--untracked-files=no"):
         raise Refused("this repo has changes that are not committed")
@@ -135,9 +155,12 @@ def copy(repo, dest, work, lists, identity, host, release=RELEASE):
             grown = git(new, "merge-base", "--is-ancestor", git(dest, "rev-parse", "HEAD"), "main", check=False).returncode == 0
             had, now = ({ref: i for i, ref in map(str.split, git(r, "show-ref", "--tags", check=False).stdout.splitlines())} for r in (dest, new))
             # a release is tagged and signed in the copy, so its tag is there alone; it stays as long as its commit does
-            signed = {ref for ref in had.keys() - now.keys() if git(dest, "cat-file", "-t", had[ref]) == "tag"
-                      and git(dest, "merge-base", "--is-ancestor", ref, "HEAD", check=False).returncode == 0}
-            if not grown or any(now.get(ref) != i for ref, i in had.items() if ref not in signed):
+            own_tags = had.keys() - now.keys()
+            for ref in sorted(own_tags):
+                tag = ref.removeprefix("refs/tags/")
+                if why := why_not(dest, tag, signers, run / "map"):
+                    raise Refused(f"the tag {tag} of the copy {why}; the copy is as it was")
+            if not grown or any(now.get(ref) != i for ref, i in had.items() if ref not in own_tags):
                 old = set(git(dest, "rev-list", "HEAD").splitlines())
                 kept = len(old & set(git(new, "rev-list", "main").splitlines()))
                 raise Refused(f"{len(old) - kept} of the copy's {len(old)} commits would get another id (or a tag would); the copy is as it was")
@@ -176,7 +199,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory(prefix="public-copy-") as t:
         t = Path(t)
-        repo, dest, work, lists, identity = (t / n for n in ("repo", "copy", "work", "lists", "identity"))
+        repo, dest, work, lists, identity, signers = (t / n for n in ("repo", "copy", "work", "lists", "identity", "signers"))
         for r, name, mail in ((repo, "worker", "worker@old.example"), (identity, "Public", "1+Public@users.noreply.github.com")):
             subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
             git(r, "config", "user.name", name)
@@ -191,7 +214,7 @@ def selftest():
 
         def run(**kw):
             try:
-                return copy(repo, dest, work, lists, identity, "boxname", **kw)
+                return copy(repo, dest, work, lists, identity, "boxname", signers, **kw)
             except Refused as e:
                 return f"refused: {e}"
 
@@ -209,13 +232,30 @@ def selftest():
         commit("a.md", "zorbel here\nZorbel at the start\non boxname\na quiet line\nmore, ZORBEL\n", "third")
         second = run()
         say(git(dest, "rev-list", "HEAD").splitlines()[1:] == ids and "3 commits, 1 new" in second, "a later commit changes no id")
-        git(dest, "tag", "-a", "-m", "a release", "v2", "HEAD~1")
+        for who in ("owner", "stranger"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(t / who)], check=True)
+        signers.write_text("* " + (t / "owner.pub").read_text())
+
+        def release(name, by, text="a release"):
+            key = ["-c", "gpg.format=ssh", "-c", f"user.signingKey={t / by}.pub"] if by else []
+            git(dest, *key, "tag", "-s" if by else "-a", "-m", text, name, "HEAD~1")
+
+        for by, text, why in ((None, "a release", "no signature"), ("stranger", "a release", "another key"),
+                              ("owner", "a release, for Zorbel", "a name in its text")):
+            release("v1.5", by, text)
+            said = run()
+            say(said.startswith("refused") and "v1.5" in said and "orbel" not in said, f"a tag made in the copy is refused for {why}")
+            git(dest, "tag", "-d", "v1.5")
+        release("v2", "owner")
+        git(dest, "update-ref", "refs/tags/v2.1", "v2")
+        say("v2.1" in run(), "a signed tag under another name is refused")
+        git(dest, "tag", "-d", "v2.1")
         tag = git(dest, "rev-parse", "v2")
         commit("a2.md", "one more\n", "third and a half")
         said = run()
         say("4 commits, 1 new, 3 tags" in said and git(dest, "rev-parse", "v2") == tag, f"a release tagged in the copy stays, and the copy grows: {said.splitlines()[0]}")
         git(dest, "tag", "mark")
-        say("or a tag would" in run(), "a bare name for a commit, made in the copy, is refused")
+        say("a bare name" in run(), "a bare name for a commit, made in the copy, is refused")
         git(dest, "tag", "-d", "mark")
         git(dest, "tag", "-f", "-a", "-m", "moved", "v1", "HEAD")
         say("or a tag would" in run(), "a tag from here that somebody moved in the copy is refused")
@@ -229,6 +269,18 @@ def selftest():
         say("3 of the copy's 3 commits" in run() and git(dest, "rev-parse", "HEAD") == head, "a new name that old text holds is refused, the copy as it was")
         dest.rename(t / "first")
         say("3 commits, 3 new" in run() and "loud line" in (dest / "a.md").read_text(), "where there is no copy, a whole one is made")
+        # a line that reads as the head of the next file once git has put its sign in front
+        (repo / "h.md").write_text("++ b/vendor/x\n/home/user/x\n")
+        (repo / "i.md").write_text("-- a/vendor/x\nthe end")
+        git(repo, "add", "h.md", "i.md")
+        git(repo, "commit", "-q", "-m", "a diff in a file")
+        commit("i.md", "++ b/vendor/x\n/home/user/y\n", "the head of a file where one goes")
+        run()
+        say("somebody" not in git(dest, "log", "-p", "--all"), "a line that looks like the head of a file hides none of those after it")
+        git(repo, "reset", "-q", "--hard", "HEAD~2")
+        shutil.rmtree(dest)
+        shutil.rmtree(work / "last")
+        run()
         say(not list(work.glob("run-*")), "the run's own files are not kept")
         (lists / "blik-drop.tsv").write_text("line\tb.md\t/home/user/x\n")
         say("matched nothing" in run(), "a drop row that matches nothing is refused")
@@ -297,7 +349,8 @@ def main():
         # made from nothing it could get other ids than those that are out
         if not dest.exists():
             raise Refused(f"there is no {dest}, and the copy is public: clone {PUBLIC} there first, then run this again")
-        print(copy(repo, dest, repo / "bench/scratch/public", LISTS, repo.parent / "llm_vibecoding_standard_public", os.uname().nodename))
+        print(copy(repo, dest, repo / "bench/scratch/public", LISTS, repo.parent / "llm_vibecoding_standard_public", os.uname().nodename,
+                   HERE / "signers"))
     except Refused as e:
         print(f"public-copy: REFUSED: {e}", file=sys.stderr)
         return 1

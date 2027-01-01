@@ -9,7 +9,8 @@ history ever added:
         a link to a page of claude.ai becomes "a private page"; in a benchmark record a program that was running or had a
         window, and is not one a benchmark needs (NEEDED), becomes program-1, program-2, ... as the file first names them
 Two texts stay and are ruled in .release-check: the thumbnail spec's own example (its hash is known) and a cut path in a test.
-vendor/ is other people's text and stays as it is. A line with a tab cannot be a row: one that would need it ends the run.
+vendor/ is other people's text and stays as it is. A line with a tab (or a carriage return in it) cannot be a row: one that would
+need it ends the run.
 The oldest commit is read first, so a later one never changes an older row: every id of the public copy depends on that, and
 after the first push so do the rules here.
 """
@@ -26,6 +27,7 @@ PAGE = re.compile(r"https://claude[.]ai/(?:artifact|code|share|chat)/[A-Za-z0-9_
 LEFT_OUT = re.compile(r"bench/charts/proof-[^/]*[.]jpg|.*[.]packages[.]txt")
 RUNNING = re.compile(r"(\s+\")([^\"]+?)( [0-9.]+%( cpu)?\",?)")
 WINDOW = re.compile(r"(\s+\")([^\"]+)(\": [0-9]+,?)")
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 NEEDED = re.compile(r"""
     blik | mpv | swayimg | qview | ffmpeg | sway | foot | Xwayland | wayvnc | waybar | pipewire | pipewire-pulse | wireplumber
     | claude | python3? | bash | sh | ssh | sshfs | btop | nvtop | cargo | rustc | cc1 | podman | pacman | passt[.]avx2 | gpu
@@ -55,26 +57,38 @@ def main():
     for path in sorted({p for p in names.splitlines() if LEFT_OUT.fullmatch(p)}):
         print("path", path, sep="\t")
     rows, tabs, path, windows, programs = {}, 0, "", False, {}
-    log = subprocess.Popen([*git, "-p", "-U0", "--no-ext-diff"], stdout=subprocess.PIPE, text=True, errors="replace")
-    for line in log.stdout:
-        if line.startswith("+++ "):
+    # how many lines the hunk still takes away and adds: a line of a file can look like the head of the next one (T-649)
+    gone = added = 0
+    log = subprocess.Popen([*git, "-p", "-U0", "--no-ext-diff"], stdout=subprocess.PIPE)
+    for raw in log.stdout:
+        line = raw.decode(errors="replace")
+        if gone or added:
+            gone -= line.startswith("-")
+            added -= line.startswith("+")
+        elif hunk := HUNK.match(line):
+            gone, added = (int(n or 1) for n in hunk.groups())
+            continue
+        elif line.startswith("+++ "):
             path, windows = line[6:].rstrip("\n").rstrip("\t"), False
-        elif line.startswith("+") and not path.startswith("vendor/") and not LEFT_OUT.fullmatch(path):
-            old = new = line[1:].rstrip("\n")
+            continue
+        else:
+            continue
+        if line.startswith("+") and not path.startswith("vendor/") and not LEFT_OUT.fullmatch(path):
+            old = new = line[1:].rstrip("\r\n")
             if any(t in line for t in ("/home/", "/Users/", "# Maintainer:", "https://claude.ai/")):
                 new = clean(old)
             if path.endswith(".manifest.json"):
                 windows = "\"by_app_id\": {" in line or (windows and "}" not in line)
                 new = program(new, windows, programs.setdefault(path, {}))
             if new != old:
-                tabs += "\t" in old
+                tabs += "\t" in old or "\r" in old
                 rows[path, old] = new
     if log.wait():
         return 1
     for (path, old), new in sorted(rows.items()):
-        if "\t" not in old:
+        if "\t" not in old and "\r" not in old:
             print("line", path, old, new, sep="\t")
-    kept = f", {tabs} more hold a tab and would go out as they are" if tabs else ""
+    kept = f", {tabs} more hold a tab or a lone carriage return and would go out as they are" if tabs else ""
     print(f"release-drops: {len(rows) - tabs} lines{kept}", file=sys.stderr)
     return 1 if tabs else 0
 
