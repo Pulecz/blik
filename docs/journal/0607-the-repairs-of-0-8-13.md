@@ -3,9 +3,9 @@
 - **Date:** 2027-01-01
 - **Commits:** 76f29537 (fuzzing), 6397b699 (undo, open_with), cbdca2c0 (Shift+W), and the ones after it up to the release
 - **Tier:** 2
-- **Tasks:** T-646, T-648, T-649, T-650, T-653
-- **Decisions:** D-542 (fuzzing comes back with releases), D-543 (Shift+W on a video), D-544 (the bytes decide where no time
-  does)
+- **Tasks:** T-646, T-648, T-649, T-650, T-651, T-652, T-653
+- **Decisions:** D-541 (the comparison with everybody), D-542 (fuzzing comes back with releases), D-543 (Shift+W on a video),
+  D-544 (the bytes decide where no time does)
 - **Done when:** each repair has a test that failed before it, and the 28 fuzz targets ran their time on this code
 
 > Plain English. Somebody read the public repo and said, rightly, that the fuzzing it speaks of is old. So it runs again on the
@@ -48,10 +48,26 @@ The key was mpv's there. It does the same as on a picture now, and again goes ba
 
 ## The scripts that write the public copy (T-649)
 - `release-drops.py` reads a diff and counts the lines of each part, so a line of a file is never taken for the head of the next
-  one. The rows it makes for the whole history are the same 1126 as before; every id of the copy depends on them.
+  one. The rows it makes for the whole history are the same 1345 as before; every id of the copy depends on them.
 - `public_copy.py` keeps a tag that only the copy has when it is signed by a key in `scripts/signers`, under the name it is
   signed for, and without a private name in its text. Anybody can check a release the same way: `git -c
   gpg.ssh.allowedSignersFile=scripts/signers verify-tag v0.8.12`.
+
+## GitHub makes the draft on a second try (T-646)
+The step tries five times over two minutes and looks for the draft before each try, for GitHub can answer with an error and have
+made it all the same. Tried in the private trial repo behind a `gh` that fails at its first call, once without making the draft
+and once after making it: each left one draft.
+
+## What the README says now
+Somebody read it as a stranger. What was wrong: "no" for Windows and macOS, which are there to try; that nobody outside has
+reviewed blik stood nowhere on the front page; the work lists looked like something to read before using it. The comparison of
+encodes has a paragraph, a picture and a link to the program that does more of it, and the manual has its zoom, its loop and the
+key that shows the original.
+
+## Measured again, against more of them (T-652, D-541)
+The speed numbers are of 0.6.122, the last look at all viewers is of 0.4.1. bench_kit measures 0.8.13 against twelve other
+viewers and four players on two boxes. qimgv is new among them, for it plays videos too; the bench starts it, sees its picture
+and its next one.
 
 ## Key files walked
 - `crates/blik-core/src/written.rs` - `Written`, `Look`, `keeps_two_times`; its callers `run_uncopy`, `undo_export`,
