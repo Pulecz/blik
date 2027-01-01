@@ -3,12 +3,12 @@
 What is ready, what the rehearsal showed, and the steps of the day. How-to and tools: llm_slop_rules' `release/README.md`.
 Nothing here is done without the owner's yes to that step: the first push, the tag, the packages, the AUR.
 
-**Two parts since 2026-12-31 (D-527): the source first, the release later.** `main` went out without a tag and before auditer's
-stamp, as with the four projects before it. **Since 2027-01-01 the release does not wait for the stamp either (D-534):** 0.8.11
-goes out, SECURITY.md says at its top what auditer has not read, and a later version gets the stamp. 0.8.12 is meant to be that
-one: its source is public first, and its tag comes with the stamp. A LOW may wait for the version after it (D-537).
+**Two parts since 2026-12-31 (D-527): the source first, the release later.** `main` went out without a tag and before
+auditer's stamp, as with the four projects before it. 0.8.11 was tagged without the stamp, by the owner's word for that one
+release (D-534). **0.8.12 has it, and each later version waits for its own** (llm_vibecoding_standard:D-090). A LOW may wait
+for the version after it (D-537).
 
-**The release is 0.8 (D-508), and 0.8.11 is what goes out** (names people know, D-526; the owner has read those that
+**The release is 0.8 (D-508): 0.8.11, then 0.8.12** (names people know, D-526; the owner has read those that
 no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
 the repairs of a read by a friend of the owner (T-621 to T-626), the link that shows a file (D-516) and the settings
 window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
@@ -66,8 +66,8 @@ map of old to new ids, are in `bench/scratch/public/`. The names of this PC and 
 6. The stamp is for one commit: after it only `.auditer-stamp` and `.release-check` may change, a line of the README breaks
    it, and so does SECURITY.md. So both say before auditer's last look what is true after it: SECURITY.md names the file
    `.auditer-stamp` and no result, and the README gets its table of packages back in the last commit (`git revert` of the
-   commit that took it out), which is not pushed before the tag: it sends people to what is not there. The signed tag of 0.8
-   goes on the stamped commit or the one that adds the stamp, signed with the SSH key that signs for all public projects and
+   commit that took it out), which is not pushed before the tag: it sends people to what is not there. The signed tag
+   goes on the commit that the stamp names (D-539), signed with the SSH key that signs for all public projects and
    does nothing else (llm_vibecoding_standard:D-065).
    The owner pushes the tag, the own server first, then GitHub (every public link names GitHub, D-525). On the tag GitHub builds
    the five files people download into a draft release (D-459); the owner looks at it and publishes it. Then `updpkgsums` and
@@ -86,16 +86,18 @@ the owner types 1 to 3, the session does the rest. No tag goes with it, the old 
 5. A clone as a stranger, every link, both pages looked at, and a letter to `../llm_vibecoding_standard`.
 
 ## The release
-Each step on the owner's own yes; for 0.8.11 they gave it for all of them on 2027-01-01.
-1. The signed tag `v0.8.11` in `../blik_public`, on the commit of the release; the owner's passphrase. Made with `TZ=UTC` in
-   front, and `release-check` once more before the push: the tag of 0.8.11 has the owner's time zone in it, and stays so.
+Each step on the owner's own yes, given with the plan of that day.
+0. auditer's stamp: its file as a commit of its own here, `just public-copy`, and `own stamp verify` says `holds`.
+1. The signed tag `v0.8.N` in `../blik_public`, on the commit that the stamp names (D-539); the owner's passphrase. Made with
+   `TZ=UTC` in front, and `release-check` once more before the push: the tag of 0.8.11 has the owner's time zone in it, and
+   stays so.
 2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about an hour, five files as a draft)
    and `macos.yml`. A public repo pays nothing for them.
    A job that fails with `HTTP 500` is GitHub's own fault: `gh run rerun RUN --failed`. Never the tag again.
 3. The draft: the session loads the five files down, holds their sums and tries them, then it is published as a pre-release.
 4. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
 5. The answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
-6. The lessons that had to wait until the repairs are public: the list in HANDOFF.md.
+6. The lessons that had to wait until the repairs are public.
 The commands with the addresses are in `bench/local/release-day.md`, which git does not track.
 
 ## The rehearsal (2026-12-23, journal 0541)

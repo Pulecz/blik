@@ -6,7 +6,7 @@ set allow-duplicate-variables := true
 # llm_vibecoding_standard v2.6.0: `just docs-check` = the docs consistency check (docs only;
 # never chain code checks into it). `just check` is blik's own cargo check.
 import 'standard.just'
-import 'release.just'
+import 'scripts/release.just'
 
 PKGNAME := "blik"
 PKGVER := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d -`

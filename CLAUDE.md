@@ -10,7 +10,7 @@ never deleted unapplied: it carries data nothing else holds. Then `just soname-w
 installed blik lost a library or an upgrade would remove one; rebuild first (POSTMORTEM 2026-11-20). Then read
 `DESIGN.md` sections 1-3, the open questions ledger (sec 11) and the "Decisions ledger", `JOURNAL.md` (newest
 entries), `TASKS.md` (over 50 KB: its ready rows first, `grep -E '^[|] *T-[0-9]+ *[|] *(next|open)[^a-z]' TASKS.md`,
-then the rows they name), `TODO_human.md`, then `HANDOFF.md` (in-head knowledge; answer its self-test before
+then the rows they name), `TODO_human.md`, then `docs/HANDOFF.md` (in-head knowledge; answer its self-test before
 working), then the docs/journal/NNNN-*.md for the area you touch.
 
 ## Project
@@ -18,12 +18,11 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2027-01-01):** 0.8.11 is the first public release, an alpha (D-508), tagged as `v0.8.11` in `../blik_public`
-alone; here 0.6.156 is the last tag. 0.8.12 has auditer's three rows on it and is tagged once the stamp is there (T-107). The code
-map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
+**Status (2027-01-01):** 0.8.12 is out with auditer's stamp, an alpha (D-508), tagged in `../blik_public` alone;
+here 0.6.156 is the last tag. The code map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
 pushes its `main` (D-527; docs/public-release.md).
-Next: the release round (T-107): HANDOFF.md.
-The releases: docs/HISTORY.md; milestone order: ROADMAP.md.
+Next: 0.8.13 (T-649, T-648, T-646), when the owner says so.
+The releases: docs/HISTORY.md; milestone order: docs/ROADMAP.md.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -152,7 +151,8 @@ installed-test [BLIK]` is the agent's on the package (`VIDEO=auto|1|all|0`, `SUI
 
 ## Layout
 - `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`, `spikes/`,
-  `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`, `HANDOFF.md`, `docs/HISTORY.md` (the
+  `docs/research/` (`RESEARCH_*.md`, `SURVEY.md`), `docs/BENCHMARKS.md` + `bench/`, `docs/ROADMAP.md`, `docs/HANDOFF.md`, `docs/HISTORY.md` (the
   releases), `docs/working-rules.md` (blik's rules in full), `docs/rules.md` (the standard's), `standard.toml`,
   `justfile` + `standard.just` + `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `dist/`.
+- A new page goes to `docs/`: the root holds only what a tool reads there or a stranger looks for (D-540).
 - Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate `blik-core` (D-008).

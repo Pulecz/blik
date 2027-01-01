@@ -1,4 +1,4 @@
-<!-- See CONTRIBUTING.md. A PR is merged as written only when every box below is ticked. -->
+<!-- See .github/CONTRIBUTING.md. A PR is merged as written only when every box below is ticked. -->
 
 Fixes #
 

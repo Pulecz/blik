@@ -17,7 +17,7 @@ anything.
 - One problem per issue: what you did, what happened, what you expected, `blik --version`,
   your Arch version, and your GPU and its driver (for a display problem).
 - Written with an LLM? Say so, and check that it is true before you send it.
-- A security problem is no issue: `SECURITY.md` says how to report it privately.
+- A security problem is no issue: `SECURITY.md` beside this file says how to report it privately.
 - Before a PR, claim the issue ("working on this"); one PR per issue.
 - The label says where an issue stands: `needs-info` (something of the list above is
   missing), `confirmed` (seen here too), `accepted` (a PR is welcome), `not-planned`

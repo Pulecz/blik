@@ -4,7 +4,7 @@
 gitignored: the checkouts are NOT part of blik and are never built into it.
 
 ## Rules
-- Clone here to READ, never to copy code. Findings go into a living, dated RESEARCH_<tool>.md at the repo root;
+- Clone here to READ, never to copy code. Findings go into a living, dated docs/research/RESEARCH_<tool>.md;
   verdicts go into DESIGN.md. Mind each project's license - described behavior and ideas only.
 - Nothing here compiles as part of blik. Keep it out of the Cargo workspace.
 

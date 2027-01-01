@@ -10,10 +10,11 @@ wrote any of it line by line. Treat it as potentially dangerous: it may contain 
 Mirror: [git.pulec.foo](https://git.pulec.foo/blik)
 
 Bug reports and pull requests go to https://github.com/Pulecz/blik/issues. For a security problem, which stays private, do
-what `SECURITY.md` says.
+what [SECURITY.md](.github/SECURITY.md) says.
 
 Supported: Arch Linux on Wayland; there are packages for other systems too (Install, below). Licence: GPL-3.0-or-later
-(`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not: `SECURITY.md`.
+(`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not:
+[SECURITY.md](.github/SECURITY.md).
 
 blik opens a picture, riffles through its folder, shows the folder as a grid, as rows or as a list
 beside a folder tree, and sorts files into folders by single keys, with 100 steps of undo.
@@ -41,8 +42,9 @@ their authors. `just demo` makes all of it again.
 (installed as `/usr/share/doc/blik/MANUAL.md`). In blik `?` lists the keys of what is on screen and
 `:` finds a command by name.
 
-For work on blik itself: DESIGN.md (scope and decisions), ROADMAP.md (the order), TASKS.md (open
-work), docs/HISTORY.md (the releases), HANDOFF.md (to get oriented).
+For work on blik itself: [DESIGN.md](DESIGN.md) (scope and decisions), [ROADMAP.md](docs/ROADMAP.md) (the order),
+[TASKS.md](TASKS.md) (open work), [HISTORY.md](docs/HISTORY.md) (the releases), [HANDOFF.md](docs/HANDOFF.md) (to get
+oriented), [docs/research](docs/research) (what other viewers do).
 
 Name: Czech "blik", a flash of light.
 
@@ -64,9 +66,9 @@ XnView MP inspired blik; no code was taken from it.
 | on the console, without a compositor | no | yes, DRM ([README](https://github.com/artemsen/swayimg)) | no | no |
 | Windows, macOS | no | no | yes ([builds](https://github.com/jurplel/qView/releases)) | macOS ([README](https://github.com/BestImageViewer/geeqie)) |
 
-B-numbers are rows of `BENCHMARKS.md`, with the machine, the command and the raw file of each; D-numbers are decisions in
-`DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik on a network disk loses most
-(123 ms, B-87), and its first version was the slowest of seven to open.
+B-numbers are rows of [BENCHMARKS.md](docs/BENCHMARKS.md), with the machine, the command and the raw file of each;
+D-numbers are decisions in `DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik
+on a network disk loses most (123 ms, B-87), and its first version was the slowest of seven to open.
 
 ## Install
 blik is made for Wayland. On a desktop with X11 it works too, but videos are decoded by the processor and there is no HDR.

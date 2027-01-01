@@ -16,7 +16,7 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   on the doc would have cut the wrong region of every rotated photo.
 - Before the first spike or tier 2/3 work in a new area: DESIGN section 1's `Searches:` line
   lists the searches (query, date; the web, the platform's package repository, code hosts),
-  every tool they name is a row (SURVEY.md), (R) until read, never dropped, and the closest
+  every tool they name is a row (docs/research/SURVEY.md), (R) until read, never dropped, and the closest
   tool is read from its own repository (standard rule 31); many unrelated hits become
   cluster rows with their filter, and where nothing comparable can exist the line reads
   `Searches: none run (<reason>)`. Reason: a closest tool named by the first search was
@@ -26,7 +26,7 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   credential or file outside the repo needs its `D-nnn` before code. Prefer proven crates;
   minimize and pin dependencies.
 - Every recorded benchmark is a `B-n`, a row in the table under "Benchmarks by id" in
-  BENCHMARKS.md (id, date, builds compared, machines, result, journal), cited
+  docs/BENCHMARKS.md (id, date, builds compared, machines, result, journal), cited
   `image_viewer_organizator:B-n` elsewhere and in the title of the handoff that asks for it;
   another document's look-alike ids carry its prefix (`review:B-6`). Spikes keep their S-n
   (owner 2026-10-24). Reason: bench asks cited by ordinal drifted apart (standard rule 16).
@@ -158,7 +158,7 @@ blik's own. The close block's form is the standard's rule 18 (docs/rules.md).
   synthetic key or pointer action, scratch config/state dirs (never the owner's real
   configs), screenshots deleted after reading. Reason: a stray synthetic key lands in
   whatever window has focus.
-- RESEARCH docs carry findings, DESIGN carries verdicts. RESEARCH_*.md are LIVING
+- RESEARCH docs carry findings, DESIGN carries verdicts. docs/research/RESEARCH_*.md are LIVING
   inventories (D-028): keep `Last verified:` + `Changelog:` current; a code change that
   flips a `blik: HAVE/PARTIAL/MISSING` line updates that file in the same commit.
 - External reviews (LLM chats, human critiques) are folded into a journal entry (taken /

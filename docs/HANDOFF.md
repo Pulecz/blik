@@ -3,19 +3,16 @@
 Onboarding for a fresh session: what is carried in-head, plus a self-test. Do the self-test
 first; if any item fails, stop and fix your understanding before touching anything.
 
-## What is left of the release round (written 2027-01-01; delete this section when it is done)
-**0.8.11 is the first public release: out since 2027-01-01, a pre-release on GitHub, before auditer's stamp** (D-534; T-644,
-journals 0603 and 0604). auditer has read it: three rows, repaired in 0.8.12 (T-645, T-647, journal 0605).
-1. **0.8.12 lies in the public copy without a tag** and waits for auditer's answer (its T-255). With its stamp the owner signs
-   the tag, and GitHub builds every package: 33 minutes, nothing of it here. docs/public-release.md, "The release"; the
-   commands are in `bench/local/release-day.md`. The owner has agreed to all of that by approving the plan of 2027-01-01.
-   `release-check` names the time zone in the tag v0.8.11 for good; publish.sh passes over that one line.
-2. **A LOW in blik's own code may wait for the next version** (D-537), named in `.auditer-stamp`. Above LOW: repair, and the
-   look again.
-3. **The AUR** starts with 0.8.12. The repository lies ready in the owner's folder of AUR packages with the recipe of 0.8.11,
-   which was never pushed, and its own git settings name the key. The push is the owner's: a new item for it on that day.
-4. **The stamp** counts for one commit. After that commit only `.auditer-stamp` and `.release-check` may change, so what
-   SECURITY.md says at its top about the stamp has to be true before it.
+## Releases and the public copy (written 2027-01-01)
+**0.8.12 is out with auditer's stamp:** the signed tag (journal 0606). The
+next version goes the same way: docs/public-release.md, "The release"; the commands are in `bench/local/release-day.md`.
+- **The stamp** counts for one commit, and the tag goes there (D-539). Between that commit and the tag nothing is committed but
+  `.auditer-stamp` and `.release-check`. Each release asks for it; without one it is the owner's word, for that release alone
+  (llm_vibecoding_standard:D-090). A LOW in blik's own code may wait (D-537).
+- `release-check` names the time zone in the tag v0.8.11 for good, until the kit has a row for it
+  (llm_vibecoding_standard:T-109); publish.sh passes over that one line.
+- **A file that moves** is a new path for the lists of what stays out of the public copy: the new path goes into them first
+  (journal 0606).
 - **How an update of the copy goes out:** `just public-copy`, read what is new in the copy, the read-through row in
   `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in the copy
   `git push origin main && git push github main`, then `after-push.sh look`. publish.sh does all but the reading.
@@ -31,7 +28,7 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 Views, riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
 ## Where status and work live (since 2026-10-06, journal 0033)
-- Current status: CLAUDE.md "Status" paragraph. Release history: ROADMAP.md milestones and
+- Current status: CLAUDE.md "Status" paragraph. Release history: docs/ROADMAP.md milestones and
   the journal (docs/journal/, JOURNAL.md index). The long status log this section used to
   carry was deleted then - every line of it is in a journal entry.
 - One line again since 2026-12-27 (D-508): the branch `next` went into `main`, and 0.7.0 does not go out by itself. The

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The libraries blik uses on Windows, each compiled from its pinned source in the container of Containerfile.windows
+# The libraries blik uses on Windows, each compiled from its pinned source in the container of pkg/windows/Containerfile
 # (T-543, T-545): scripts/windows-libs.sh
 #   out/lib/libmpv-2.dll, out/lib/libarchive-13.dll   loaded at the first video, the first book
 #   prefix/                                           static libraries: linked into blik.exe and blik_jxl.dll
@@ -15,7 +15,7 @@ base=${WINDOWS_LIBS:-${XDG_CACHE_HOME:-$HOME/.cache}/blik/windows-libs}
 if [ "${1-}" != inside ]; then
     # shellcheck source=scripts/windows-image.sh
     . "$root/scripts/windows-image.sh"
-    dir=$base/$(cat "$list" "$0" "$root/Containerfile.windows" | sha256sum | cut -c1-12)
+    dir=$base/$(cat "$list" "$0" "$root/pkg/windows/Containerfile" | sha256sum | cut -c1-12)
     if [ ! -e "$dir/done" ]; then
         mkdir -p "$base/src" "$dir"
         while IFS=$(printf "\t") read -r name version sum url _; do

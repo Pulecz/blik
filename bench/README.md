@@ -1,7 +1,7 @@
 # bench - the cross-viewer benchmark harness
 
 Measures blik against other image viewers FROM OUTSIDE (a screen probe), so every contender is timed the
-same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses swaymsg, grim, /dev/uinput).
+same way. Results feed docs/BENCHMARKS.md. sway / wlroots only (uses swaymsg, grim, /dev/uinput).
 
 ## What it measures
 - open-to-pixels: process spawn -> the image's content visible on the output. Three stamps per run:
