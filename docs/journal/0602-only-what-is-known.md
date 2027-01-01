@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Commits:** a2976a3e (files), e475c485 (the Windows test), faaf700a (the table of readers), 6d761e79 (the
-  version 0.8.10), and the one that corrects the table, 0.8.10-2
+  version 0.8.10), and fa17c2c0 (the table corrected, 0.8.10-2)
 - **Tier:** 2
 - **Tasks:** T-643
 - **Decisions:** D-533
