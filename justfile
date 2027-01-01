@@ -131,6 +131,10 @@ fuzz-test: _target-cap
 fuzz SECONDS="900" JOBS="8":
     python -I scripts/fuzz-run.py --seconds {{SECONDS}} --jobs {{JOBS}}
 
+# T-653: the same on a fleet box, the SVG target for an hour; the corpus goes along and comes back grown (scripts/fleet-fuzz.sh)
+fuzz-fleet HOST="testpc" SECONDS="900" JOBS="8":
+    bash scripts/fleet-fuzz.sh {{HOST}} {{SECONDS}} {{JOBS}}
+
 # T-295: each target, built with a crash planted behind a 3-byte check, must find it within SECONDS
 fuzz-plant SECONDS="120":
     python -I scripts/fuzz-run.py --plant --seconds {{SECONDS}} --jobs 15

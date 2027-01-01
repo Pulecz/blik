@@ -8,7 +8,7 @@ target from an empty corpus and passes only when every target finds that crash: 
 of this length finds a crash behind a multi-byte compare.
 
 usage, from the repo root:
-  python -I scripts/fuzz-run.py --seconds 900 [--jobs 8] [TARGET ...]
+  python -I scripts/fuzz-run.py --seconds 900 [--jobs 8] [--long TARGET=SECONDS ...] [TARGET ...]
   python -I scripts/fuzz-run.py --plant --seconds 120
 """
 import argparse
@@ -137,10 +137,19 @@ def finish(job):
     return job
 
 
+def longer(text):
+    name, _, seconds = text.partition("=")
+    if name not in targets() or not seconds.isdigit():
+        raise argparse.ArgumentTypeError(f"{text!r} is no TARGET=SECONDS")
+    return name, int(seconds)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=int, required=True)
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--long", type=longer, action="append", default=[], metavar="TARGET=SECONDS",
+                    help="a time of its own for a target; it starts before the others")
     ap.add_argument("--plant", action="store_true")
     ap.add_argument("only", nargs="*")
     a = ap.parse_args()
@@ -148,15 +157,21 @@ def main():
     unknown = sorted(set(names) - set(targets()))
     if unknown:
         sys.exit(f"fuzz: no such target: {' '.join(unknown)}")
+    long = dict(a.long)
+    times = {n: long.get(n, a.seconds) for n in sorted(names, key=lambda n: -long.get(n, a.seconds))}
     build(a.plant)
     run = FUZZ / "work"
     run.mkdir(exist_ok=True)
-    waves = -(-len(names) // a.jobs)
-    print(f"fuzz: {len(names)} targets, {a.seconds} s each, {a.jobs} at once: at most about {waves * a.seconds} s"
+    # a slot takes the next target when its last one ends
+    slots = [0] * a.jobs
+    for s in times.values():
+        slots[slots.index(min(slots))] += s
+    print(f"fuzz: {len(names)} targets, {a.seconds} s each{''.join(f', {n} {s} s' for n, s in long.items())}, "
+          f"{a.jobs} at once: at most about {max(slots)} s"
           f"{' (plant: a run ends at its find)' if a.plant else ''}", flush=True)
     # a worker per slot takes the next target as soon as its run ends (a planted run ends at its find)
     todo, done, errors, lock = queue.SimpleQueue(), [], [], threading.Lock()
-    for n in names:
+    for n in times:
         todo.put(n)
     t0 = time.monotonic()
 
@@ -167,7 +182,7 @@ def main():
             except queue.Empty:
                 return
             try:
-                j = finish(start(name, run, a.seconds, a.plant))
+                j = finish(start(name, run, times[name], a.plant))
             except Exception as e:  # noqa: BLE001  (reported at the end, the other runs go on)
                 with lock:
                     errors.append(f"{name}: {e!r}")
