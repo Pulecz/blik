@@ -253,7 +253,8 @@ selects none, alt+shift+m selects from the last selected one to here, ctrl+shift
 ctrl+g does so inside one burst (chapter 4).
 
 **Undo.** u undoes the last action, and the one before that, up to 100 back; shift+u does it again. A move, a copy, the trash,
-a crop and a rename are all undone the same way. A file that was changed after blik moved or copied it stays where it is.
+a crop and a rename are all undone the same way. A file that was changed after blik moved or copied it stays where it is. A copy
+or an export that anybody touched since stays too, also when only its rights are others, and blik says so.
 
 Nothing is ever overwritten: a file of the same name in that folder gets a number. Companion files go with a picture: the RAW
 of a pair, `photo.jpg.xmp`, `photo.json` (`[cull] companion_exts`), and get the same number, so they still belong to it there.
@@ -437,7 +438,9 @@ back, a makes a copy without sound, s a sheet of 16 frames. Each writes a new fi
 runs waits for the new video; q again stops it, and nothing of it stays.
 
 **Tiles.** shift+w plays the selected videos side by side in one window, or without a selection the ones
-from the current one on; `blik --tiles FILES` does it from the start. Each tile is a player of its own.
+from the current one on; `blik --tiles FILES` does it from the start. Each tile is a player of its own. While a video is
+shown, shift+w is mpv's: press Enter for the grid first, or take Tools, Video tiles from the menu. Six tiles open at once
+(`[video] tiles`), and the other videos are shared out among them.
 
 | in the tiles | |
 |---|---|
@@ -612,8 +615,8 @@ program closes, or is deleted when nothing was saved; when blik cannot tell, it 
 and says so. Write `["sh", "-c", "tool \"$1\"", "sh", "{path}"]` or `["python", "tool.py", "{path}"]` instead, and on Windows
 `powershell -File script.ps1` in place of `cmd /c`. An entry is skipped as well when a shell or an interpreter in it has an
 option that blik does not know, and when the program makes one text of all its words, as `ssh`, `watch`, `tmux` and `swaymsg
-exec` do. The programs of the desktop's menu are offered too, but for those that are among yours already or paste the name
-into such a text.
+exec` do. With podman and flatpak write `--entrypoint` or `--command` last, right in front of the image or the app. The
+programs of the desktop's menu are offered too, but for those that are among yours already or paste the name into such a text.
 
 ## 15. Every setting
 

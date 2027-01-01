@@ -14,6 +14,8 @@ const ALL: &str = "this program makes one text of all its words and has a shell 
                    start the program for the picture itself, or a script (with PowerShell behind -File)";
 const WAYS: &str = "this program runs what it is given in too many ways to tell what it makes of a file's name: start the program \
                     for the picture itself, or a script of another kind, e.g. [\"sh\", \"script.sh\", \"{path}\"]";
+const LAST: &str = "behind the option that names the program stands another option, and nobody can tell whose it is: write --command \
+                    or --entrypoint last, right in front of the app or the image";
 
 /// A program that runs a script, or commands that it is given as a text. Letters are its options of one letter, which may stand
 /// together behind one dash; the lists are its options of more.
@@ -352,6 +354,16 @@ const TEXTS: [&str; 10] = [
 /// stands there (T-644).
 const GIVES: [&str; 2] = ["--command", "--entrypoint"];
 
+/// What names a program.
+#[derive(Clone, Copy, PartialEq)]
+enum By {
+    Itself,
+    /// An option has it as its value (`--title=sh`), so what follows may be another program's.
+    Option,
+    /// One of [`GIVES`]: an app or an image comes next.
+    Given,
+}
+
 /// What an option is to a [`Reader`].
 enum Is {
     Alone,
@@ -364,53 +376,199 @@ enum Is {
     Unknown,
 }
 
-type Words = VecDeque<String>;
+/// A program of the tables, by what is asked of the words behind its name.
+#[derive(Clone, Copy)]
+enum Known {
+    AllOne,
+    ManyWays,
+    PowerShell,
+    Env,
+    Reader(&'static Reader),
+}
+
+/// The program of the tables that is called `name`. The only place that knows all of them.
+fn known(name: &str) -> Option<Known> {
+    Some(match name {
+        "env" => Known::Env,
+        "powershell" => Known::PowerShell,
+        _ if name.starts_with("pwsh") => Known::PowerShell,
+        _ if ALL_ONE.contains(&name) => Known::AllOne,
+        _ if MANY_WAYS.contains(&name) => Known::ManyWays,
+        _ => Known::Reader(reader(name)?),
+    })
+}
+
+/// The program of the tables that `word` may start where it is taken for something else. One's own script may be called `script`.
+fn program(word: &str) -> Option<Known> {
+    let (name, option) = named(word);
+    let folder = word.rsplit(['/', '\\']).nth(1);
+    let own = name == "script" && folder.is_some_and(|f| !f.ends_with("bin"));
+    // `-I/usr/lib/perl` names a folder
+    let none = own || option && !word.contains('=');
+    known(&name).filter(|_| !none)
+}
+
+/// Which programs' names are no doubt where a word is passed over.
+#[derive(Clone, Copy, PartialEq)]
+enum Free {
+    No,
+    /// A text has come that uses the words behind it, and the first of them is a name for the whole, often the shell's own.
+    Shells,
+    /// The word is an image or an app, and there are images called `python`.
+    Readers,
+}
+
+/// The words that are still to be read. Behind an option's value that is called like a shell (`--title sh`) the next word is the
+/// program, and not that shell's script. So whoever passes over a word asks first whether it is one of the programs here, and
+/// there is no other way to take a word than these functions (T-647).
+struct Words(VecDeque<String>);
+
+impl Words {
+    /// The next word, for the loop that asks what it is.
+    fn next(&mut self) -> Option<String> {
+        self.0.pop_front()
+    }
+
+    fn front(&self) -> Option<&str> {
+        self.0.front().map(|w| &**w)
+    }
+
+    /// Whether the picture is still to come.
+    fn has_picture(&self) -> bool {
+        self.0.iter().any(|w| w.contains(PATH))
+    }
+
+    /// Passes over the next word, if there is one. `false` when it has the picture in it, or may be a program that is not `free`.
+    fn pass(&mut self, free: Free) -> bool {
+        let Some(word) = self.front() else {
+            return true;
+        };
+        let fine = match program(word) {
+            None => true,
+            Some(Known::Reader(r)) => match free {
+                Free::No => false,
+                Free::Shells => r.kind == Kind::Shell,
+                Free::Readers => true,
+            },
+            Some(_) => false,
+        };
+        let fine = fine && !word.contains(PATH);
+        if fine {
+            self.0.pop_front();
+        }
+        fine
+    }
+
+    /// Passes over the value of an option. `false` as for [`Words::pass`], and when it may be an option.
+    fn value(&mut self) -> bool {
+        !self.front().is_some_and(is_option) && self.pass(Free::No)
+    }
+
+    /// Passes over a text of commands, and says which names may come behind it. With a `$` in it, it is a text for sure and uses
+    /// the words behind it; without one it may be anything. `None` as for [`Words::pass`].
+    fn text(&mut self) -> Option<Free> {
+        let uses = |w: &str| w.contains('$') && !w.contains(PATH);
+        if self.front().is_some_and(uses) {
+            self.0.pop_front();
+            return Some(Free::Shells);
+        }
+        self.pass(Free::No).then_some(Free::No)
+    }
+
+    /// Passes over the name that may stand behind a shell's text. One with an option behind it is a program, and stays.
+    fn name(&mut self, free: Free) -> bool {
+        let program = self.0.get(1).is_some_and(|w| is_option(w));
+        let picture = self.front().is_some_and(|w| w.contains(PATH));
+        program || picture || self.pass(free)
+    }
+
+    /// Passes over the settings (`A=1`) in front of a command. `false` when one has the picture in it, or may be a program in a
+    /// folder with such a name.
+    fn settings(&mut self) -> bool {
+        while let Some((name, _)) = self.front().and_then(|w| w.split_once('=')) {
+            if is_option(name) {
+                break;
+            }
+            if name.contains(['/', '\\']) || self.front().is_some_and(|w| w.contains(PATH)) {
+                return false;
+            }
+            self.0.pop_front();
+        }
+        true
+    }
+
+    /// Puts the words of `text`, or of the next word when it is empty, in front of the others. `false` when the picture is in it,
+    /// or signs of its own: with them it is a small language.
+    fn take_apart(&mut self, text: &str) -> bool {
+        let next = text.is_empty().then(|| self.front().unwrap_or_default());
+        let text = next.unwrap_or(text).to_string();
+        if text.contains(PATH) || text.contains(['\'', '"', '\\', '$', '#']) {
+            return false;
+        }
+        if next.is_some() {
+            self.0.pop_front();
+        }
+        for w in text.split_whitespace().rev() {
+            self.0.push_front(w.to_string());
+        }
+        true
+    }
+}
 
 /// Why an entry with these words is not taken: a shell or another interpreter would read the name of the picture, or it is not
 /// known that none does (D-530, D-532, D-533). `None` when each file is handed over as a word that nobody reads as a command.
 pub fn text_fault(argv: &[String]) -> Option<&'static str> {
-    let mut words: Words = argv.iter().cloned().collect();
+    let mut words = Words(argv.iter().cloned().collect());
     // as it is started: the picture comes last when no word names it
-    if !argv.iter().any(|a| a.contains(PATH)) {
-        words.push_back(PATH.to_string());
+    if !words.has_picture() {
+        words.0.push_back(PATH.to_string());
     }
-    let left = |words: &Words, why| words.iter().any(|w| w.contains(PATH)).then_some(why);
+    let left = |words: &Words, why| words.has_picture().then_some(why);
     // whether the picture has to be a word of its own by now, and whether the word before says that a command comes
     let (mut longer, mut comes) = (false, false);
     // whether the word before gives this one as a program
     let mut given = false;
-    while let Some(word) = words.pop_front() {
+    while let Some(word) = words.next() {
         let flag = word.to_ascii_lowercase();
-        let texts = TEXTS.contains(&flag.split('=').next().unwrap_or_default());
+        let option = flag.split('=').next().unwrap_or_default();
+        let texts = TEXTS.contains(&option);
         if word.contains(PATH) && (comes || texts || word != PATH && (longer || !plain(&word))) {
             return Some(TEXT);
         }
         longer |= texts;
         comes = texts && flag != "-c" && !flag.contains('=');
-        let (name, option) = named(&word);
-        let by_option = option || given;
+        let (name, valued) = named(&word);
+        let by = match (GIVES.contains(&option) && valued || given, valued) {
+            (true, _) => By::Given,
+            (false, true) => By::Option,
+            (false, false) => By::Itself,
+        };
         given = GIVES.contains(&&*flag);
-        if ALL_ONE.contains(&&*name) {
-            return left(&words, ALL);
-        }
-        if MANY_WAYS.contains(&&*name) {
-            return left(&words, WAYS);
-        }
-        if name == "powershell" || name.starts_with("pwsh") {
-            if by_option || !powershell(&mut words) {
-                return left(&words, ALL);
+        match known(&name) {
+            None => {}
+            Some(Known::AllOne) => return left(&words, ALL),
+            Some(Known::ManyWays) => return left(&words, WAYS),
+            // named by an option, they have their words behind something else
+            Some(Known::PowerShell) => {
+                if by != By::Itself || !powershell(&mut words) {
+                    return left(&words, ALL);
+                }
             }
-        } else if name == "env" {
-            // named by an option, it has its words behind something else
-            if by_option || !env(&mut words) {
-                return left(&words, TEXT);
+            Some(Known::Env) => {
+                if by != By::Itself || !env(&mut words) {
+                    return left(&words, TEXT);
+                }
             }
-        } else if let Some(r) = reader(&name) {
-            let Some(text) = r.read(&mut words, by_option) else {
-                return left(&words, TEXT);
-            };
-            longer |= text || r.kind == Kind::Shell;
-            comes = false;
+            Some(Known::Reader(r)) => {
+                if by != By::Itself && words.front().is_some_and(is_option) {
+                    return left(&words, LAST);
+                }
+                let Some(text) = r.read(&mut words, by) else {
+                    return left(&words, TEXT);
+                };
+                longer |= text || r.kind == Kind::Shell;
+                comes = false;
+            }
         }
     }
     None
@@ -451,20 +609,6 @@ fn reader(name: &str) -> Option<&'static Reader> {
 
 fn is_option(word: &str) -> bool {
     word.len() > 1 && word.starts_with(['-', '+'])
-}
-
-/// Takes the value of an option from `words`. `false` when it has the picture in it, or may be something else than a value: an
-/// option, or a program that reads what follows.
-fn take_value(words: &mut Words) -> bool {
-    let doubt = |w: &String| {
-        let name = named(w).0;
-        w.contains(PATH) || is_option(w) || name == "env" || reader(&name).is_some()
-    };
-    if words.front().is_some_and(doubt) {
-        return false;
-    }
-    words.pop_front();
-    true
 }
 
 impl Reader {
@@ -515,13 +659,17 @@ impl Reader {
     }
 
     /// Goes through the words behind the program's name up to where it reads no more commands, and says whether an option brought
-    /// some. `None` when the picture stands before that, or when it is not known where that is. `by_option`: the program's name
-    /// was the value of an option, so what follows may be another program's.
-    fn read(&self, words: &mut Words, by_option: bool) -> Option<bool> {
+    /// some. `None` when the picture stands before that, or when it is not known where that is.
+    fn read(&self, words: &mut Words, by: By) -> Option<bool> {
         // whether a text or a script has come, whether the next word that is no option is a text, and whether options may come
         let (mut seen, mut text, mut options) = (false, false, true);
+        // which names are no doubt: of the image at first, then behind a text
+        let mut free = match by {
+            By::Given => Free::Readers,
+            _ => Free::No,
+        };
         loop {
-            let Some(word) = words.front().cloned() else {
+            let Some(word) = words.front().map(String::from) else {
                 return Some(seen || text);
             };
             let option = options && is_option(&word);
@@ -532,8 +680,17 @@ impl Reader {
                 if !matches!(self.kind, Kind::Mixed | Kind::Within) {
                     return Some(true);
                 }
+                words.next();
+                continue;
             }
-            words.pop_front();
+            if text && !option {
+                // behind a shell's text comes a name for it
+                let free = words.text()?;
+                return words.name(free).then_some(true);
+            }
+            if !words.pass(free) {
+                return None;
+            }
             if options && word == "--" && self.kind == Kind::Within {
                 // `script` makes one text of what follows
                 return None;
@@ -546,48 +703,37 @@ impl Reader {
                 text |= self.kind == Kind::Shell && !word.starts_with("--") && word.contains('c');
                 match self.option(&word) {
                     Is::Alone => {}
-                    Is::Value if take_value(words) => {}
-                    Is::Text(true) => seen = true,
-                    Is::Text(false) => {
+                    Is::Value if words.value() => {}
+                    Is::Text(true) => {
                         seen = true;
-                        match words.front() {
-                            Some(w) if w.contains(PATH) => return None,
-                            // an option instead: then the text is this one, or there is none
-                            Some(w) if is_option(w) => return None,
-                            _ => drop(words.pop_front()),
-                        }
+                        free = if word.contains('$') {
+                            Free::Shells
+                        } else {
+                            Free::No
+                        };
                     }
-                    Is::Last => {
-                        if words.front().is_some_and(|w| w.contains(PATH)) {
-                            return None;
-                        }
-                        words.pop_front();
-                        return Some(true);
+                    // an option instead of the text: then the text is this one, or there is none
+                    Is::Text(false) if !words.front().is_some_and(is_option) => {
+                        seen = true;
+                        free = words.text()?;
                     }
-                    Is::Value | Is::Unknown => return None,
+                    Is::Last => return words.text().map(|_| true),
+                    Is::Value | Is::Text(false) | Is::Unknown => return None,
                 }
                 continue;
             }
-            let nothing = word.is_empty() || !seen && self.verbs.contains(&&*word);
-            if nothing || self.kind == Kind::Within || by_option && !seen && !text {
-                continue;
+            if free == Free::Readers {
+                free = Free::No;
             }
-            // `--title sh sh -c`: the first was a value, and the program comes only now. One's own may be called `script`
-            let program = named(&word).0;
-            let known = program == "env" || reader(&program).is_some();
-            if known && !seen && !text && (program != "script" || word == program) {
-                return None;
+            let nothing = word.is_empty() || !seen && self.verbs.contains(&&*word);
+            if nothing || self.kind == Kind::Within || by != By::Itself && !seen {
+                continue;
             }
             if self.kind == Kind::Mixed {
                 seen = true;
                 continue;
             }
-            // behind a shell's text comes a name for it, often the shell's own
-            let name = words.front().is_some_and(|w| !w.contains(PATH));
-            if text && name && words.get(1).is_none_or(|w| !is_option(w)) {
-                words.pop_front();
-            }
-            return Some(seen || text);
+            return Some(seen);
         }
     }
 }
@@ -605,29 +751,24 @@ fn env(words: &mut Words) -> bool {
         "--null",
     ];
     const VALUE: [&str; 4] = ["--argv0", "--chdir", "--env0-from", "--unset"];
-    while let Some(word) = words.front() {
-        if word.contains(PATH) {
+    loop {
+        if !words.settings() {
             return false;
         }
-        if !is_option(word) && word != "-" && !word.contains('=') {
-            return true;
-        }
-        let Some(word) = words.pop_front() else {
-            return true;
+        let word = match words.front() {
+            Some(w) if w.contains(PATH) => return false,
+            Some(w) if is_option(w) || w == "-" => w.to_string(),
+            _ => return true,
         };
+        if !words.pass(Free::No) {
+            return false;
+        }
         if word == "--" {
             // settings may follow, and no option
-            while words
-                .front()
-                .is_some_and(|w| w.contains('=') && !w.contains(PATH))
-            {
-                words.pop_front();
-            }
-            return words
-                .front()
-                .is_none_or(|w| !is_option(w) && !w.contains(PATH));
+            let fits = |w: &str| !is_option(w) && !w.contains(PATH);
+            return words.settings() && words.front().is_none_or(fits);
         }
-        if !is_option(&word) {
+        if word == "-" {
             continue;
         }
         let mut apart = None;
@@ -636,14 +777,12 @@ fn env(words: &mut Words) -> bool {
                 .split_once('=')
                 .map_or((&*word, None), |(n, v)| (n, Some(v)));
             match value {
-                _ if name == "--split-string" => {
-                    apart = Some(value.unwrap_or_default().to_string())
-                }
+                _ if name == "--split-string" => apart = Some(value.unwrap_or_default()),
                 // part of a name will do for it, and this one has commands
                 _ if "--split-string".starts_with(name) => return false,
                 Some(_) => {}
                 None if ALONE.contains(&name) => {}
-                None if VALUE.contains(&name) && take_value(words) => {}
+                None if VALUE.contains(&name) && words.value() => {}
                 None => return false,
             }
         } else {
@@ -653,43 +792,33 @@ fn env(words: &mut Words) -> bool {
                 let rest = letters.as_str();
                 match c {
                     'i' | '0' | 'v' => continue,
-                    'u' | 'C' | 'a' if !rest.is_empty() || take_value(words) => {}
-                    'S' => apart = Some(rest.to_string()),
+                    'u' | 'C' | 'a' if !rest.is_empty() || words.value() => {}
+                    'S' => apart = Some(rest),
                     _ => return false,
                 }
                 break;
             }
         }
-        if let Some(text) = apart {
-            let text = match text.is_empty() {
-                true => words.pop_front().unwrap_or_default(),
-                false => text,
-            };
-            // with signs of its own it is a small language
-            if text.contains(PATH) || text.contains(['\'', '"', '\\', '$', '#']) {
-                words.push_front(text);
-                return false;
-            }
-            for w in text.split_whitespace().rev() {
-                words.push_front(w.to_string());
-            }
+        if apart.is_some_and(|text| !words.take_apart(text)) {
+            return false;
         }
     }
-    true
 }
 
 /// Goes through the words behind PowerShell's name up to the end of a script's name behind `-File`: what follows is the script's,
 /// each word as it is. `false` for all else, where PowerShell makes one text of the words.
 fn powershell(words: &mut Words) -> bool {
-    while let Some(word) = words.pop_front() {
-        match &*word.to_ascii_lowercase() {
-            "-noprofile" | "-nologo" | "-noninteractive" | "-noexit" | "-sta" | "-mta" => {}
-            "-executionpolicy" | "-windowstyle" if take_value(words) => {}
-            "-file" => return take_value(words),
-            _ => {
-                words.push_front(word);
-                return false;
+    while let Some(word) = words.front().map(str::to_ascii_lowercase) {
+        let goes_on = match &*word {
+            "-noprofile" | "-nologo" | "-noninteractive" | "-noexit" | "-sta" | "-mta" => {
+                words.pass(Free::No)
             }
+            "-executionpolicy" | "-windowstyle" => words.pass(Free::No) && words.value(),
+            "-file" => return words.pass(Free::No) && words.value(),
+            _ => false,
+        };
+        if !goes_on {
+            return false;
         }
     }
     true
@@ -879,6 +1008,25 @@ mod tests {
             "systemd-run|-u|sh|script|-c|{path}",
             "powershell|-File|{path}",
             "powershell|-ExecutionPolicy|-Command|-File|{path}",
+            // T-647: a program where an interpreter would have its script, its text, a name or a file
+            "foot|--title|sh|ssh|host|tool|{path}",
+            "xterm|-T|sh|-e|ssh|host|tool|{path}",
+            "uv|run|--python|python3|just|view|{path}",
+            "systemd-run|-u|sh|watch|tool|{path}",
+            "xterm|-T|perl|-e|ssh|host|tool|{path}",
+            "xterm|-T|perl|-e|nice|ssh|host|tool|{path}",
+            "foot|-T|sed|-e|nice|ssh|host|tool|{path}",
+            "foot|-T|su|-c|x|ssh|host|tool|{path}",
+            "foot|-T|sh|-c|x|ssh|host|tool|{path}",
+            "foot|-T|sh|-c|x|bash|{path}",
+            "foot|-T|sh|--run=ssh|host|tool|{path}",
+            "foot|-T|env|/opt/a=b/ssh|host|{path}",
+            "foot|--title=sh|perl|-n|x|{path}",
+            "systemd-run|-u|sh|/usr/bin/script|-c|{path}",
+            "sh|-c|\"$0\" \"$@\"|ssh|host|tool|{path}",
+            // an option behind a name that an option gives
+            "podman|run|--entrypoint=perl|-e|A=1|IMAGE|{path}",
+            "podman|run|--entrypoint=sh|-c|512|IMAGE|-c|{path}",
         ];
         let missed = in_two_words(&read).filter(|w| text_fault(&words(w)).is_none());
         assert_eq!(missed.collect::<Vec<_>>(), [""; 0]);
@@ -941,9 +1089,72 @@ mod tests {
             "uv|run|--python|python3.14|tool.py|{path}",
             "bash|/opt/tool/script|{path}",
             "podman|run|--entrypoint=sh|IMAGE|-c|tool \"$1\"|sh|{path}",
+            "podman|run|-e|A=1|--entrypoint=sh|python|-c|tool \"$1\"|sh|{path}",
+            "env|SHELL=/bin/sh|tool|{path}",
+            "su|somebody|-c|tool \"$1\"|sh|{path}",
+            "sed|-n|p|other.txt|{path}",
         ];
         let refused = in_two_words(&fine).filter(|yes| text_fault(&words(yes)).is_some());
         assert_eq!(refused.collect::<Vec<_>>(), [""; 0]);
+    }
+
+    /// What makes one text of its words, or runs them in too many ways, is found wherever it stands in front of the picture: no
+    /// shell, interpreter or option before it takes it away unasked (auditer 7629d18e, T-647).
+    #[test]
+    fn no_word_in_front_hides_a_program() {
+        let front = [
+            "foot",
+            "--title",
+            "-T",
+            "sh",
+            "perl",
+            "python",
+            "sed",
+            "su",
+            "script",
+            "node",
+            "awk",
+            "env",
+            "-c",
+            "-e",
+            "-m",
+            "-f",
+            "-o",
+            "--",
+            "-",
+            "x",
+            "A=1",
+            "a $1",
+            "pwsh",
+            "-File",
+            "--title=sh",
+            "--command=sh",
+            "--entrypoint",
+        ];
+        let none = std::iter::once(vec![]);
+        let one = front.iter().map(|a| vec![*a]);
+        let two = front
+            .iter()
+            .flat_map(|a| front.iter().map(|b| vec![*a, *b]));
+        let fronts: Vec<Vec<&str>> = none.chain(one).chain(two).collect();
+        for name in ALL_ONE.iter().chain(&MANY_WAYS) {
+            for words in &fronts {
+                for at in 0..=words.len() {
+                    let (before, behind) = words.split_at(at);
+                    let line = [before, &[name], behind, &["host", "tool", PATH]].concat();
+                    let line: Vec<String> = line.iter().map(|w| w.to_string()).collect();
+                    assert!(text_fault(&line).is_some(), "{line:?}");
+                }
+            }
+        }
+    }
+
+    /// Whose option it is that comes right behind the name, nobody can tell: the message says where the name belongs.
+    #[test]
+    fn a_program_that_an_option_names_has_no_option_right_behind_it() {
+        for line in in_two_words(&["podman|run|--entrypoint=sh|-c|512|IMAGE|-c|{path}"]) {
+            assert_eq!(text_fault(&words(&line)), Some(LAST), "{line}");
+        }
     }
 
     /// `env --help` of coreutils 9.8, each option that takes no word of its own, and each that does (T-643).
