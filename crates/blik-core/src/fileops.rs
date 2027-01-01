@@ -586,7 +586,7 @@ enum NoClobber {
 /// safe now, because this call created it - so a truncated image never lingers under a plausible name.
 fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
     let src = crate::os::open_file(from).map_err(|e| not_copied(from, dest, &e))?;
-    copy_opened(from, &src, dest)
+    copy_opened(from, &src, dest, None)
 }
 
 fn not_copied(from: &Path, dest: &Path, e: &std::io::Error) -> NoClobber {
@@ -597,8 +597,14 @@ fn not_copied(from: &Path, dest: &Path, e: &std::io::Error) -> NoClobber {
     ))
 }
 
-/// The rest of [`copy_new`], once `from` was opened as `src`.
-fn copy_opened(from: &Path, mut src: &std::fs::File, dest: &Path) -> Result<(), NoClobber> {
+/// The rest of [`copy_new`], once `from` was opened as `src`. `time`: when the copy says it was last changed. It is set on the
+/// open file: by then its name may lead to another one (T-644).
+fn copy_opened(
+    from: &Path,
+    mut src: &std::fs::File,
+    dest: &Path,
+    time: Option<filetime::FileTime>,
+) -> Result<(), NoClobber> {
     let fail = |e: std::io::Error| not_copied(from, dest, &e);
     // its user's alone until it has the source's rights
     let mut open = std::fs::OpenOptions::new();
@@ -617,6 +623,13 @@ fn copy_opened(from: &Path, mut src: &std::fs::File, dest: &Path) -> Result<(), 
         drop(dst);
         crate::besteffort::remove_file(dest);
         return Err(fail(e));
+    }
+    if time.is_some() {
+        #[expect(
+            let_underscore_drop,
+            reason = "best-effort: the copy has the bytes where the filesystem sets no times"
+        )]
+        let _ = filetime::set_file_handle_times(&dst, None, time);
     }
     Ok(())
 }
@@ -647,13 +660,8 @@ fn copy_then_remove_after(
     let fail = |e: std::io::Error| not_copied(from, dest, &e);
     let src = src.map_err(fail)?;
     let was = src.metadata().map_err(fail)?;
-    copy_opened(from, &src, dest)?;
-    let mtime = filetime::FileTime::from_last_modification_time(&was);
-    #[expect(
-        let_underscore_drop,
-        reason = "best-effort: the move keeps the bytes where the filesystem sets no times"
-    )]
-    let _ = filetime::set_file_mtime(dest, mtime);
+    let time = filetime::FileTime::from_last_modification_time(&was);
+    copy_opened(from, &src, dest, Some(time))?;
     copied();
     if !crate::os::unchanged(from, &was) {
         return Err(NoClobber::Failed(format!(
@@ -725,7 +733,7 @@ pub fn copy_companion(from: &Path, to: &Path) -> Result<bool, String> {
     }
     let copied = src
         .map_err(|e| not_copied(from, to, &e))
-        .and_then(|src| copy_opened(from, &src, to));
+        .and_then(|src| copy_opened(from, &src, to, None));
     said(copied, to).map(|()| true)
 }
 

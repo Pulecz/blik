@@ -836,7 +836,9 @@ def run(rig, kb):
                            f'# the next line to exit; any other line exits without a save\n'
                            f'case "$1" in *.png) ;; *) echo "standin: only png" >&2; exit 1 ;; esac\n'
                            f'read cmd < "{fifo}"\n'
-                           f'if [ "$cmd" = save ]; then cp "{saved}" "$1"; read _ < "{fifo}"; fi\n')
+                           f'if [ "$cmd" = save ]; then cp "{saved}" "$1"; read _ < "{fifo}"; fi\n'
+                           f'# saves, and the file says it is as old as before\n'
+                           f'if [ "$cmd" = quiet ]; then touch -r "$1" "{ow}/time"; cp "{saved}" "$1"; touch -r "{ow}/time" "$1"; fi\n')
         sock = rt / "chrome-openwithpng.sock"
         text = ('[ui]\nchrome = "minimal"\n[open_with]\n'
                 f'standin = {{ command = ["sh", "{standin}", "{{path}}"], copy = "png" }}\n')
@@ -893,6 +895,17 @@ def run(rig, kb):
                   bool(made2 and removed and count) and not copy2.exists()
                   and not (ow / "pics" / "2 (edit).jpg").exists(),
                   f"{copy2.exists()} {ipc.get('playlist-count')} {b.out[n3:][-4:]}")
+            ipc_cmd(ipc, "set_property", "playlist-pos", 2)
+            wait_for(lambda: str(ipc.get("path")).endswith("/2.jpg"), 5)
+            n4 = len(b.out)
+            key("e", focus)
+            made3 = wait_for(lambda: "blik: open_with png copy 2 (edit).png" in b.out[n4:], 10)
+            with open(fifo, "w") as f:
+                f.write("quiet\n")
+            stays = wait_for(lambda: "blik: open_with png stays 2 (edit).png" in b.out[n4:], 10)
+            check("the stand-in saves and sets the old time again: 2 (edit).png stays with what was saved",
+                  bool(made3 and stays) and copy2.exists() and copy2.read_bytes() == saved.read_bytes(),
+                  f"{copy2.exists()} {b.out[n4:][-4:]}")
         finally:
             try:  # a stand-in still waiting (a FAIL before the save) gets its line and ends
                 fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)

@@ -347,6 +347,11 @@ const TEXTS: [&str; 10] = [
     "--run",
 ];
 
+/// Options that name the program to start and have something else behind it first, as the app in `flatpak run --command sh APP` and
+/// the image in `podman run --entrypoint sh IMAGE`. Not behind every option: `timeout --foreground sh script.sh` starts `sh` as it
+/// stands there (T-644).
+const GIVES: [&str; 2] = ["--command", "--entrypoint"];
+
 /// What an option is to a [`Reader`].
 enum Is {
     Alone,
@@ -372,6 +377,8 @@ pub fn text_fault(argv: &[String]) -> Option<&'static str> {
     let left = |words: &Words, why| words.iter().any(|w| w.contains(PATH)).then_some(why);
     // whether the picture has to be a word of its own by now, and whether the word before says that a command comes
     let (mut longer, mut comes) = (false, false);
+    // whether the word before gives this one as a program
+    let mut given = false;
     while let Some(word) = words.pop_front() {
         let flag = word.to_ascii_lowercase();
         let texts = TEXTS.contains(&flag.split('=').next().unwrap_or_default());
@@ -380,7 +387,9 @@ pub fn text_fault(argv: &[String]) -> Option<&'static str> {
         }
         longer |= texts;
         comes = texts && flag != "-c" && !flag.contains('=');
-        let (name, by_option) = named(&word);
+        let (name, option) = named(&word);
+        let by_option = option || given;
+        given = GIVES.contains(&&*flag);
         if ALL_ONE.contains(&&*name) {
             return left(&words, ALL);
         }
@@ -388,11 +397,12 @@ pub fn text_fault(argv: &[String]) -> Option<&'static str> {
             return left(&words, WAYS);
         }
         if name == "powershell" || name.starts_with("pwsh") {
-            if !powershell(&mut words) {
+            if by_option || !powershell(&mut words) {
                 return left(&words, ALL);
             }
         } else if name == "env" {
-            if !env(&mut words) {
+            // named by an option, it has its words behind something else
+            if by_option || !env(&mut words) {
                 return left(&words, TEXT);
             }
         } else if let Some(r) = reader(&name) {
@@ -562,6 +572,12 @@ impl Reader {
             if nothing || self.kind == Kind::Within || by_option && !seen && !text {
                 continue;
             }
+            // `--title sh sh -c`: the first was a value, and the program comes only now. One's own may be called `script`
+            let program = named(&word).0;
+            let known = program == "env" || reader(&program).is_some();
+            if known && !seen && !text && (program != "script" || word == program) {
+                return None;
+            }
             if self.kind == Kind::Mixed {
                 seen = true;
                 continue;
@@ -685,6 +701,21 @@ mod tests {
 
     fn words(line: &str) -> Vec<String> {
         line.split('|').map(String::from).collect()
+    }
+
+    /// The lines, and those with `--command=x` or `--entrypoint=x` with the value as a word of its own too: what is said of one
+    /// has to hold for the other (auditer 5d5136a7, T-644).
+    fn in_two_words<'a>(lines: &'a [&str]) -> impl Iterator<Item = String> + 'a {
+        let apart = |l: &&str| {
+            GIVES.iter().fold(l.to_string(), |l, o| {
+                l.replace(&format!("{o}="), &format!("{o}|"))
+            })
+        };
+        let more = lines.iter().map(apart).zip(lines).filter(|(a, l)| a != *l);
+        lines
+            .iter()
+            .map(|l| l.to_string())
+            .chain(more.map(|(a, _)| a))
     }
 
     /// auditer ac8c7163 (T-639): a file called `$(command).jpg` is a name, and never a command.
@@ -833,15 +864,25 @@ mod tests {
             "wsl|tool|{path}",
             "wt|tool|{path}",
             "adb|shell|tool|{path}",
+            // T-644: the program is the value of an option, in one word or in two, or only looks like one
+            "podman|run|--entrypoint=sh|IMAGE|-c|{path}",
+            "podman|run|--entrypoint=/bin/sh|IMAGE|-c|tool {path}",
+            "podman|run|--entrypoint=python|IMAGE|{path}",
+            "flatpak|run|--command=env|org.x.App|-S|sh -c|{path}",
+            "flatpak|run|--command=env|org.x.App|-Ssh -c|{path}",
+            "podman|run|--entrypoint=pwsh|IMAGE|-File|{path}",
+            "xterm|-T|sh|-e|sh|-c|{path}",
+            "foot|--title|sh|/bin/sh|-c|{path}",
+            "foot|--title|python|env|-S|sh -c|{path}",
+            "uv|run|--python|python3|sh|{path}",
+            "distrobox|enter|-n|sh|--|sh|{path}",
+            "systemd-run|-u|sh|script|-c|{path}",
             "powershell|-File|{path}",
             "powershell|-ExecutionPolicy|-Command|-File|{path}",
         ];
-        let missed = read.iter().filter(|w| text_fault(&words(w)).is_none());
-        assert_eq!(
-            missed.collect::<Vec<_>>(),
-            [""; 0].iter().collect::<Vec<_>>()
-        );
-        let refused = [
+        let missed = in_two_words(&read).filter(|w| text_fault(&words(w)).is_none());
+        assert_eq!(missed.collect::<Vec<_>>(), [""; 0]);
+        let fine = [
             "gimp|{path}",
             "gimp",
             "tool|--file={path}",
@@ -893,9 +934,15 @@ mod tests {
             "tool|x:/{path}?a=1&b=2",
             "node-viewer|{path}",
             "sh.viewer|{path}",
-        ]
-        .into_iter()
-        .filter(|yes| text_fault(&words(yes)).is_some());
+            "timeout|--foreground|sh|script.sh|{path}",
+            "systemd-run|--user|--scope|python|tool.py|{path}",
+            "systemd-run|--user|sh|-c|tool \"$1\"|sh|{path}",
+            "alacritty|-e|sh|script.sh|{path}",
+            "uv|run|--python|python3.14|tool.py|{path}",
+            "bash|/opt/tool/script|{path}",
+            "podman|run|--entrypoint=sh|IMAGE|-c|tool \"$1\"|sh|{path}",
+        ];
+        let refused = in_two_words(&fine).filter(|yes| text_fault(&words(yes)).is_some());
         assert_eq!(refused.collect::<Vec<_>>(), [""; 0]);
     }
 

@@ -101,6 +101,19 @@ pub fn same_file(a: &Metadata, b: &Metadata) -> bool {
 /// deleted because its content is somewhere else by now (T-643). On Unix the time of the last change of any kind counts too,
 /// for a program can set the other one back. Between this and the deletion a moment stays, which no system closes for a name.
 pub fn unchanged(path: &Path, was: &Metadata) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|now| same_file(&now, was) && untouched(&now, was))
+}
+
+/// [`unchanged`] for a file that was not held open since: a folder mounted over ssh gets its numbers from the mount, which
+/// may give a file another one later, so it is not asked for that. Another file has another time of its last change, except
+/// where there is none (T-644).
+pub fn left_alone(path: &Path, was: &Metadata) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|now| untouched(&now, was))
+}
+
+fn untouched(now: &Metadata, was: &Metadata) -> bool {
     #[cfg(unix)]
     let changed = |m: &Metadata| {
         use std::os::unix::fs::MetadataExt;
@@ -108,13 +121,10 @@ pub fn unchanged(path: &Path, was: &Metadata) -> bool {
     };
     #[cfg(windows)]
     let changed = |_: &Metadata| ();
-    path.symlink_metadata().is_ok_and(|now| {
-        now.is_file()
-            && same_file(&now, was)
-            && now.len() == was.len()
-            && now.modified().ok() == was.modified().ok()
-            && changed(&now) == changed(was)
-    })
+    now.is_file()
+        && now.len() == was.len()
+        && now.modified().ok() == was.modified().ok()
+        && changed(now) == changed(was)
 }
 
 /// A new file only its user can read. On Windows the folder decides, and the user's own are closed to others.

@@ -128,8 +128,8 @@ pub(crate) struct PngBack {
     /// The PNG's list item.
     png_id: ItemId,
     original: PathBuf,
-    /// The PNG's mtime as blik wrote it: another at the exit means the program saved.
-    written: Option<std::time::SystemTime>,
+    /// The PNG before its program started.
+    was: Option<std::fs::Metadata>,
     /// The way back's worker, once the program exited after a save.
     pub(crate) job: Option<std::sync::mpsc::Receiver<Result<blik_core::open_with::Back, String>>>,
 }
@@ -858,6 +858,8 @@ impl App {
         target: PathBuf,
         back: Option<PathBuf>,
     ) {
+        // before the start: a program may save at once
+        let was = target.symlink_metadata().ok();
         match entry.start_on(&target) {
             Ok(exit) => {
                 let name = target.file_name().unwrap_or_default().to_string_lossy();
@@ -872,7 +874,7 @@ impl App {
                         png: target.clone(),
                         png_id: id,
                         original,
-                        written: mtime_of(&target),
+                        was,
                         job: None,
                     });
                 }
@@ -924,7 +926,8 @@ impl App {
                 self.png_backs.remove(i);
                 continue;
             }
-            if mtime_of(&b.png) != b.written {
+            let left = blik_core::open_with::after_close(&b.png, b.was.as_ref());
+            if matches!(left, Ok(blik_core::open_with::Closed::Saved)) {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let (png, original) = (b.png.clone(), b.original.clone());
                 let q = blik_core::open_with::BackQuality {
@@ -946,8 +949,17 @@ impl App {
             // closed without a save: the copy goes, blik can make it again from the original
             let b = self.png_backs.remove(i);
             let name = b.png.file_name().unwrap_or_default().to_string_lossy();
-            match std::fs::remove_file(&b.png) {
-                Ok(()) => {
+            match left {
+                Ok(blik_core::open_with::Closed::Stays) => {
+                    if self.verbose {
+                        println!("blik: open_with png stays {name}");
+                    }
+                    self.alert(format!(
+                        "{}: {name} stays: it was changed, though its time is the old one",
+                        b.name
+                    ));
+                }
+                Ok(_) => {
                     self.list_swap_file(b.png_id, None);
                     if self.verbose {
                         println!("blik: open_with png removed {name}");

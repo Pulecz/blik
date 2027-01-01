@@ -10,21 +10,21 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.8.10, 2026-11-14 .. 2027-01-01)
+## What has been checked (0.6.104 .. 0.8.11, 2026-11-14 .. 2027-01-01)
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
-**auditer has read all of blik up to 0.8.9 (2027-01-01), and what it found is repaired in 0.8.8, 0.8.9 and 0.8.10.** The
-commit at which each finding was repaired, or kept for a written reason, is named in the file `.auditer-stamp`. What is known in
-the check script that blik takes from its standard (`scripts/check-standard.sh`, not a part of the program) is repaired there
-and comes with blik's next version. A copy of blik without that file, or with changes
-after that commit, has something in it that auditer has not finished with.
+**auditer has read all of blik up to 0.8.10 (2027-01-01), and what it found is repaired in 0.8.8 to 0.8.11. It has not read the
+repairs of 0.8.11 yet, so this version has no stamp.** A stamp is the file `.auditer-stamp`. It names the commit at which each
+finding was repaired, or kept for a written reason. A copy of blik without that file, or with changes after that commit, has
+something in it that auditer has not finished with. What is known in the check script that blik takes from its standard
+(`scripts/check-standard.sh`, not a part of the program) is repaired there and comes with one of blik's next versions.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 419 sites (0.8.10, those for macOS among them) carries a SAFETY note, listed in
+- `unsafe`: each of the 419 sites (0.8.11, those for macOS among them) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation
@@ -62,10 +62,11 @@ after that commit, has something in it that auditer has not finished with.
   name by then, both stay as they are (0.8.8, journal 0598). A picture that is a link to another folder is asked about first,
   and a copy takes no companion file that is a link (0.8.8, journal 0599), nor one that becomes a link meanwhile (0.8.9,
   journal 0601). A move to another disk deletes the original only when it is still the file that was copied (0.8.10, journal
-  0602).
+  0602), and the PNG copy for a program of yours is deleted only when nothing about it changed (0.8.11, journal 0603).
 - A program of yours gets the name of a file as a word of its own. An entry of `[open_with]` where a shell would read it as a
   part of a command is skipped (0.8.8, journal 0600). Of the shells and interpreters that blik knows, only options it knows are
-  taken, and an entry with any other is skipped (0.8.10, D-533, journal 0602). A program it does not know is yours to judge,
+  taken, and an entry with any other is skipped (0.8.10, D-533, journal 0602); an option and its value count the same in one
+  word and in two (0.8.11, journal 0603). A program it does not know is yours to judge,
   `gio open` and `kde-open` among them: they open a file with its default app and may go by what is in it.
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
   stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no

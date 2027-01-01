@@ -607,12 +607,13 @@ writes these lines for you: there you only press the key.
 
 **Programs** are lines under `[open_with]`: `gimp = ["gimp", "{path}"]` opens the file itself, `gimp = { command = ["gimp",
 "{path}"], copy = true }` a copy named `photo (edit).jpg`, and `copy = "png"` a PNG copy that becomes a JPEG again when the
-program closes. Keep `"{path}"` an argument of its own; `"--file={path}"` works too. In a text that a shell reads, a command
-in a file's name would run, so blik skips such an entry and says so. Write `["sh", "-c", "tool \"$1\"", "sh", "{path}"]` or
-`["python", "tool.py", "{path}"]` instead, and on Windows `powershell -File script.ps1` in place of `cmd /c`. An entry is
-skipped as well when a shell or an interpreter in it has an option that blik does not know, and when the program makes one
-text of all its words, as `ssh`, `watch`, `tmux` and `swaymsg exec` do. The programs of the desktop's menu are offered too,
-but for those that are among yours already or paste the name into such a text.
+program closes, or is deleted when nothing was saved; when blik cannot tell, it stays. Keep `"{path}"` an argument of its own;
+`"--file={path}"` works too. In a text that a shell reads, a command in a file's name would run, so blik skips such an entry
+and says so. Write `["sh", "-c", "tool \"$1\"", "sh", "{path}"]` or `["python", "tool.py", "{path}"]` instead, and on Windows
+`powershell -File script.ps1` in place of `cmd /c`. An entry is skipped as well when a shell or an interpreter in it has an
+option that blik does not know, and when the program makes one text of all its words, as `ssh`, `watch`, `tmux` and `swaymsg
+exec` do. The programs of the desktop's menu are offered too, but for those that are among yours already or paste the name
+into such a text.
 
 ## 15. Every setting
 
