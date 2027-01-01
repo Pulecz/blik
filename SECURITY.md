@@ -10,19 +10,21 @@ Whoever may write to the control socket can do what you can, start programs thro
 alone, and nobody else on the machine can open it. It is not "blik is safe on hostile input". The threat model, what blik
 trusts and where each input is held, is DESIGN.md section 34.
 
-## What has been checked (0.6.104 .. 0.8.9, 2026-11-14 .. 2026-12-31)
+## What has been checked (0.6.104 .. 0.8.10, 2026-11-14 .. 2027-01-01)
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
-**auditer has read all of blik up to 0.8.8 (2026-12-31), and what it found is repaired in 0.8.8 and 0.8.9.** The commit at
-which it had nothing left to say is named in the file `.auditer-stamp`. A copy of blik without that file, or with changes
+**auditer has read all of blik up to 0.8.9 (2027-01-01), and what it found is repaired in 0.8.8, 0.8.9 and 0.8.10.** The
+commit at which each finding was repaired, or kept for a written reason, is named in the file `.auditer-stamp`. What is known in
+the check script that blik takes from its standard (`scripts/check-standard.sh`, not a part of the program) is repaired there
+and comes with blik's next version. A copy of blik without that file, or with changes
 after that commit, has something in it that auditer has not finished with.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime
   advisories, fixed in 0.6.102 (journal 0344). Since 0.6.135 the fuzz targets' own lockfile must follow the main one
   (journal 0435).
-- `unsafe`: each of the 419 sites (0.8.9, those for macOS among them) carries a SAFETY note, listed in
+- `unsafe`: each of the 419 sites (0.8.10, those for macOS among them) carries a SAFETY note, listed in
   docs/unsafe-inventory.md and checked against the code before every release (`just unsafe-check`, journal 0345).
 - Memory: a picture's size is checked against the decode ceiling (`[perf] decode_max_mb`, set to a quarter of the RAM at
   the first start) before any buffer is made: at the image crate's header, at each C decoder's own allocation
@@ -59,10 +61,12 @@ after that commit, has something in it that auditer has not finished with.
 - A rotate, flip or crop, its undo and its redo write to the file they read, or not at all: when another one lies under its
   name by then, both stay as they are (0.8.8, journal 0598). A picture that is a link to another folder is asked about first,
   and a copy takes no companion file that is a link (0.8.8, journal 0599), nor one that becomes a link meanwhile (0.8.9,
-  journal 0601).
+  journal 0601). A move to another disk deletes the original only when it is still the file that was copied (0.8.10, journal
+  0602).
 - A program of yours gets the name of a file as a word of its own. An entry of `[open_with]` where a shell would read it as a
-  part of a command is skipped (0.8.8, journal 0600), by the rules of the shells and interpreters that blik knows (0.8.9,
-  D-532). A program it does not know is yours to judge.
+  part of a command is skipped (0.8.8, journal 0600). Of the shells and interpreters that blik knows, only options it knows are
+  taken, and an entry with any other is skipped (0.8.10, D-533, journal 0602). A program it does not know is yours to judge,
+  `gio open` and `kde-open` among them: they open a file with its default app and may go by what is in it.
 - Undo puts a file back only into the folder it was taken from: if a link has taken that folder's name since, the file
   stays where it is, and so does one whose folder blik could not note. What makes folders below an output folder follows no
   link there (0.7.0, journals 0564, 0567).
@@ -82,7 +86,8 @@ after that commit, has something in it that auditer has not finished with.
   in or the PATH. They are built from pinned sources and do not get a distribution's updates: a new blik brings them.
 - The default app in `o` gets only names of pictures and videos (Windows 0.8.3, D-514; everywhere 0.8.8, D-528), and the name
   alone says which program that is. Windows and macOS do it that way; on Linux some desktops look into the file, so blik asks
-  which program is set for that kind of name and starts it itself (0.8.9, D-531). Programs of your own get what you give them.
+  which program is set for that kind of name and starts it itself (0.8.9, D-531), for an entry of your own with `xdg-open`
+  too. Programs of your own get what you give them.
 - Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
   15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
   crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not

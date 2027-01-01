@@ -1136,8 +1136,8 @@
 ##   them, then every desktop app that opens images, then the default app (on Windows also the list
 ##   Windows has). Each is
 ##   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
-##   the end when missing). Keep `{path}` a word of its own: an entry where a shell would read it is
-##   skipped (`["sh", "-c", "tool \"$1\"", "sh", "{path}"]` is fine). The program edits the file IN PLACE and blik reloads it when it is saved;
+##   the end when missing). Keep `{path}` a word of its own: an entry where a shell would read it, or
+##   where blik cannot tell, is skipped (`["sh", "-c", "tool \"$1\"", "sh", "{path}"]` is fine). The program edits the file IN PLACE and blik reloads it when it is saved;
 ##   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
 ##   original instead, lists it right after the original and shows it; an annotation (satty,
 ##   swappy) then never touches the original. `copy = "png"` makes the copy `<name> (edit).png`

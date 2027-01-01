@@ -1936,6 +1936,7 @@ missing here.
 | D-520 | 2026-12-29 | How blik answers a link (D-516). A command, `blik link URL`, that takes exactly one word; a menu entry of its own, `blik-link.desktop`, hidden from the menu. First the link's text, then its path against `[links] folders` by text alone, then the disk, for ten seconds at most, and what the folders really are. The file manager is asked through `dbus-send` or `gdbus`; where none answers, `xdg-open` gets the folder; on Windows the system's own call marks the file, and `blik link on` and `off` write and remove the user's registry key. A refusal is a notice, one in ten seconds, that names the setting and never what the link said. Against: one more file in each package. Not taken: `%U` in `blik.desktop`, since files would then come as addresses too; a D-Bus library for two calls; `explorer /select,`, whose command line has rules of its own | 62, T-620 | the agent, within D-516 |
 | D-521 | 2026-12-29 | blik writes single settings into the user's config.toml, for the settings window, and nowhere else. Only the changed value's bytes change (`config/edit.rs`); the parser's own places come from `toml` 1, which replaces `toml` 0.8 at the version ds runs, three crates fewer in the lock file. A setting at its default has no line. Not taken: `toml_edit`, a second reader of the same file; writing the file anew from the settings, which would lose every comment | T-627 | the owner 2026-12-28, with the plan: "`toml` 0.8 becomes `toml` 1 in blik" |
 | D-522 | 2026-12-29 | On Windows nothing goes to the Recycle Bin unless its drive has one, it is on, and the file fits. Else blik refuses with the reason and touches nothing; an edit is refused the same way (D-048). Windows itself deletes for good there and reports success. Not taken: Windows' own question, which it leaves out where the bin is off; a question of our own before each delete, against D-018; deleting for good on a stick, which nobody asked for with `Delete` | T-630 | journal 0593 |
+| D-533 | 2027-01-01 | An entry of `[open_with]` is taken only when it is known that nobody reads the file's name as a command: each option of a shell or an interpreter is known by its whole name or the entry is refused, and beside `{path}` in a longer word only letters, digits and a few signs may stand (section 70). Amends D-530 and D-532, which refused what was known to be harmful: three reads in a row found a spelling that was missing. Against: an entry with an option the table lacks is refused though it does no harm, and the table has to follow new versions of the programs; a program blik does not know at all is still let through. Not taken: no shell and no interpreter in an entry, which would end `sh -c 'tool "$1"' sh {path}` and `python tool.py {path}`; asking the program itself for its options, which would start it | T-643 | auditer's read of 2027-01-01 |
 | D-532 | 2026-12-31 | Whether a shell reads the name of a file is found by reading an entry's words as the known programs read them (section 69), not by a list of spellings. Options written together, more options before the text, `env -S`, `cmd /s/c` and PowerShell's order count; so do perl, node, awk and their like, and `ssh`, `watch` and `swaymsg`, which make one text of all words. What stands in doubt is refused. Amends D-530. Against: a harmless entry can be refused, such as `perl -w tool.pl -e {path}`; a program blik does not know is let through. Not taken: allowing only entries without any shell, which would end `sh -c 'tool "$1"' sh {path}` | T-642 | auditer's read of 2026-12-31 |
 | D-531 | 2026-12-31 | On Linux blik finds the default app itself: the kind of file by the name's ending in the system's list (`mime/globs2`), the program by `xdg-mime query default KIND`, its `.desktop` entry by blik's own reader. `xdg-open` never gets a picture, for on a desktop it does not know it goes by what is in the file. No program set, one that needs a terminal or one whose entry cannot be read: blik says so and starts nothing. Amends D-528 and D-089. Against: a default that runs in a terminal worked on GNOME; one process of about 16 ms more. Not taken: a look at the file's first bytes, for a file can be two things at once; a table of kinds in blik, for their names change with the version of the system's list | T-642 | auditer's read of 2026-12-31 |
 | D-530 | 2026-12-31 | A program of the user's gets the name of a file as a word that no shell reads: an entry whose `{path}` stands in a shell's text is skipped with what to write instead, and so is one behind `cmd /c` or PowerShell without `-File`. Against: an entry that worked until today stops, and a long word such as `--file={path}` is refused behind `-c` or `-e` though the program may be no shell. Not taken: quoting the name for the shell, which each shell does its own way | T-639 | auditer's read of 2026-12-31; the same rule as for `[links] program` (D-516) |
@@ -6041,7 +6042,7 @@ counted: nobody sees where it leads.
 
 ## 68. What has a bound (T-639; D-530) - BUILT 2026-12-31
 **Programs:** `open_with::text_fault` says whether a shell or another interpreter would read the place of the picture as its
-own text; how it reads the words: section 69. The config's reader, the settings window, `[links] program` and the `Exec` lines
+own text; how it reads the words: section 70. The config's reader, the settings window, `[links] program` and the `Exec` lines
 of other programs ask it.
 
 **Texts named on the command line:** `os::read_text_given` is `read_text` (a regular file, 64 MB at most), and for `/dev/stdin`
@@ -6065,23 +6066,42 @@ A worker asks (`PngCopyRun`, as for a copy), the window goes on, and the message
 with `xdg-open` goes the same way. `spawn` refuses `xdg-open` for a picture, so a new caller that forgets `settle` finds out.
 Two things keep `xdg-open`: blik's own config file (`edit_text`) and a folder (`link.rs`). Neither comes from a stranger.
 
-**Who reads the words of an entry** (`open_with::text_fault`). The words are gone through once, with what the program at hand
-does with the next one:
-| program | its text of commands |
-|---|---|
-| a shell; `su`, `script` | the first word that is no option, behind an option with a `c` among its letters |
-| perl, ruby, python, node, lua, php | the word right behind an option with its letter (`e`, `c`, `p`, `r`) |
-| awk, sed | the first word that is no option |
-| `env -S` | the word is taken apart, and its parts are read like the others |
-| `cmd` with `/c`, `/k`, `/r`; `ssh`, `watch`, `swaymsg` | all that follows |
-| PowerShell | all that follows, but for a script behind `-File` with nothing but known switches before it |
-
-A word right behind the name of a shell or an interpreter is its script, and the options after it are the script's. Behind the
-options of any program that often stand before a command (`-c`, `-e`, `--run`), the picture has to be a word of its own.
+**Who reads the words of an entry:** section 70.
 
 **A file and its name in a copy** (`os::open_no_link`). A companion is opened without following a link, and so is a file that a
 move takes to another disk. What was looked at by name before only decides the numbers in the new names. On Windows a file that
 a cloud keeps has the same mark as a link: it is opened the usual way, and both have to be the same file.
 
-**The Windows test** has two shells there: one with all rights, which sends files, looks at the account and deletes the test's
-folder; and the desktop's, which has none and runs all that lies in that folder, the putting back too.
+## 70. What is known to be harmless (T-643; D-533) - BUILT 2027-01-01
+**Who reads the words of an entry** (`open_with::text_fault`, `open_with/words.rs`). The words are gone through once, from
+left to right. What is not known to be harmless is refused, so an option that the table lacks costs an entry and lets nothing
+through.
+1. **Beside the picture in a longer word** may stand letters, digits and `- _ . , : / = # @ % + ~ ? &`, and the backslash: an
+   option's name (`--file={path}`) or the beginning of an address. A blank, a quote or a bracket makes it a text.
+2. **Behind an option that often has a text of commands** (`-e`, `--eval`, `--run`, `--command` and their like) the picture is
+   refused as a word of its own too, whatever the program. Behind `-c` only when the program is a known reader.
+3. **A reader** is a shell or an interpreter, known by its whole name, with a version behind it or not. `READERS` has for each
+   the options that stand alone, those with a value and those with a text. The picture may come once the script or the text has
+   come. An option that is in no list leaves it open what the next word is, and the entry is refused.
+4. **`env`** has a table of its own. What it starts is read like the first word; `-S` is taken apart.
+5. **Programs that make one text of all their words** (`ssh`, `watch`, `swaymsg`, `tmux`, `cmd` and others, `ALL_ONE`) get no
+   picture. PowerShell gets one behind `-File SCRIPT`, with nothing but known switches before it.
+
+`{path}` right behind a shell or an interpreter is refused: the picture would be the script. `--print {path}` is fine for a
+program that is no reader, for with many it prints the picture on paper.
+
+**How the table was tried.** A test in the code gives each option of each reader the picture. Beside that a script, not part of
+the repo, took every option from the help and the manual of the 19 readers on the PC blik is made on, in pairs and in several
+orders, asked the check, and ran what it let through in a sandbox with names that leave a mark when they are read as commands.
+
+**Nothing is deleted by its name alone** (`os::unchanged`). A move to another disk copies the file it opened; the original is
+deleted only when the name still leads to that file, with the size and the times it had when it was opened. The PNG of an
+edit that went back to the original's format is held to the same. Else both files stay, and the message names them. Between the
+look and the deletion a moment is left that no system call closes.
+
+**The default app behind a path or another program** (`Entry::has_opener`): `/usr/bin/xdg-open` and `env A=1 xdg-open` go the
+way of section 69, as the bare name does. In a text for a shell it is the user's own.
+
+**The Windows test** has two shells there. The one with all rights makes a folder that only administrators write in, with its
+access list from the first moment and a name nobody can guess, sends the files there, and deletes that folder; anywhere else it
+only reads. The desktop's, without rights, copies the files into the test's folder, runs them, puts things back and deletes it.

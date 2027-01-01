@@ -858,7 +858,7 @@ impl App {
         target: PathBuf,
         back: Option<PathBuf>,
     ) {
-        match blik_core::open_with::spawn(&entry.argv_for(&target)) {
+        match entry.start_on(&target) {
             Ok(exit) => {
                 let name = target.file_name().unwrap_or_default().to_string_lossy();
                 self.status = Some(format!(

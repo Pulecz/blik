@@ -19,6 +19,9 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+mod words;
+pub use words::text_fault;
+
 /// The placeholder an argv element carries for the image path.
 pub const PATH: &str = "{path}";
 
@@ -67,179 +70,42 @@ impl Entry {
 
     /// Whether the entry is the default app, which [`settle`] looks up; one of the user's own with `xdg-open` too.
     pub fn is_default_app(&self) -> bool {
-        !cfg!(any(windows, target_os = "macos")) && self.argv.first().is_some_and(|a| a == OPENER)
+        !cfg!(any(windows, target_os = "macos")) && self.has_opener()
     }
-}
 
-/// How a program comes to the text it reads as commands.
-#[derive(Clone, Copy, PartialEq)]
-enum Reads {
-    /// Behind an option, with more options in between; a word right behind its name is a script instead.
-    Shell,
-    /// As a shell, but the word behind its name is something else.
-    Within,
-    /// Right behind an option; a word right behind its name is a script.
-    Code,
-    /// Its first word that is no option.
-    First,
-}
-
-/// Programs that read a text as commands, and the letters of the options in front of that text.
-const READERS: [(&[&str], &str, Reads); 7] = [
-    (
-        &[
-            "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "nu",
-        ],
-        "c",
-        Reads::Shell,
-    ),
-    (&["su", "runuser", "script", "sg"], "c", Reads::Within),
-    (&["python", "pypy"], "c", Reads::Code),
-    (&["perl", "ruby"], "eE", Reads::Code),
-    (
-        &["node", "nodejs", "bun", "lua", "luajit"],
-        "ep",
-        Reads::Code,
-    ),
-    (&["php"], "rBRE", Reads::Code),
-    (&["awk", "gawk", "mawk", "nawk", "sed"], "e", Reads::First),
-];
-
-/// Options that many programs have in front of a command or a text of commands.
-const TEXTS: [&str; 10] = [
-    "-c",
-    "/c",
-    "/k",
-    "-e",
-    "-command",
-    "-eval",
-    "--eval",
-    "--command",
-    "--execute",
-    "--run",
-];
-
-/// Whether a shell or another interpreter would read the place of the picture in `argv` as its own text, where a file's
-/// name can say more than a name (D-530, D-532). `None` when each file is handed over as a word nobody reads again. The words
-/// are read as the programs blik knows read them; what stands in doubt is a fault.
-pub fn text_fault(argv: &[String]) -> Option<&'static str> {
-    const JOINED: &str = "cmd, PowerShell, ssh, watch and swaymsg read {path} as a part of the command, and a file's name can \
-                          hold one: start the program itself, or a script with powershell -File";
-    const TEXT: &str = "{path} stands in a text that a shell reads, and a file's name can hold a command: \
-                        give it as a word of its own, e.g. [\"sh\", \"-c\", \"tool \\\"$1\\\"\", \"sh\", \"{path}\"]";
-    let mut words: std::collections::VecDeque<String> = argv.iter().cloned().collect();
-    // as it is started: the picture comes last when no word names it
-    if !argv.iter().any(|a| a.contains(PATH)) {
-        words.push_back(PATH.to_string());
+    /// Whether the program that opens a file with its default app is among the words before the picture, by its name or its
+    /// whole path, and behind another program too (`env`, `nohup`). A text for a shell is the user's own.
+    fn has_opener(&self) -> bool {
+        let names = |word: &str| Path::new(word).file_name() == Some(OsStr::new(OPENER));
+        self.argv
+            .iter()
+            .take_while(|a| !a.contains(PATH))
+            .filter(|a| !a.contains(['\'', '"', '$']))
+            .any(|a| a.split_whitespace().any(names))
     }
-    // the reader at hand: its letters, whether options may stand before its text, whether this word can be its script, and
-    // whether its text comes
-    let (mut letters, mut between, mut script, mut waits) = ("", false, false, false);
-    // whether a longer word with the picture in it is such a text by now, and whether all words become one
-    let (mut longer, mut joined) = (false, false);
-    let (mut env, mut env_text, mut cmd, mut power) = (false, false, false, false);
-    // whether this word belongs to the option before it
-    let mut value = false;
-    while let Some(word) = words.pop_front() {
-        let has = word.contains(PATH);
-        let flag = word.to_ascii_lowercase();
-        let option = word.len() > 1 && word.starts_with(['-', '+']);
-        let of_option = std::mem::take(&mut value);
-        joined |=
-            cmd && flag.starts_with('/') && ["/c", "/k", "/r"].iter().any(|o| flag.contains(o));
-        if has && (joined || power) {
-            return Some(JOINED);
+
+    /// Starts the entry's program with `path`. Only a failure to START is an error; what the program does afterwards is its own
+    /// business. The receiver hears once, when the program has exited (T-362: a PNG edit goes back to its original's format
+    /// then); a caller that does not wait for the exit drops it.
+    pub fn start_on(&self, path: &Path) -> Result<std::sync::mpsc::Receiver<()>, String> {
+        #[cfg(windows)]
+        if let Some((_, opens)) = ASKS_WINDOWS
+            .iter()
+            .find(|(name, _)| self.argv.first().is_some_and(|a| a == name))
+        {
+            for_default_app(path)?;
+            // Windows does not say when that program ends
+            let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+            return opens(&path).map(|()| std::sync::mpsc::channel().1);
         }
-        if power {
-            match &*flag {
-                _ if of_option => continue,
-                "-noprofile" | "-nologo" | "-noninteractive" | "-noexit" | "-sta" | "-mta" => {
-                    continue
-                }
-                "-executionpolicy" | "-windowstyle" => {
-                    value = true;
-                    continue;
-                }
-                // what follows a script is not read again
-                "-file" => power = false,
-                _ => (power, joined) = (false, true),
+        if !cfg!(windows) && self.has_opener() {
+            for_default_app(path)?;
+            if !cfg!(target_os = "macos") {
+                return Err("the default app was not looked up".into());
             }
         }
-        let texts = TEXTS.contains(&flag.split('=').next().unwrap_or_default());
-        let takes = !letters.is_empty()
-            && (texts
-                || option
-                    && !word.starts_with("--")
-                    && word.chars().skip(1).any(|c| letters.contains(c)));
-        if has && (waits || env_text || texts || takes || longer && word != PATH) {
-            return Some(TEXT);
-        }
-        if env_text || env && !of_option {
-            // `env -S "sh -c"` takes a text apart and goes on with its words
-            let long = flag.split('=').next().unwrap_or_default();
-            let apart = match word.split_once('S') {
-                _ if env_text => Some(&*word),
-                Some((front, text)) if option && !front.starts_with("--") => Some(text),
-                _ if long.len() > 3 && "--split-string".starts_with(long) => {
-                    Some(word.split_once('=').map_or("", |(_, text)| text))
-                }
-                _ => None,
-            };
-            if let Some(text) = apart {
-                if has {
-                    return Some(TEXT);
-                }
-                env_text = text.is_empty();
-                for w in text.split_whitespace().rev() {
-                    words.push_front(w.replace(['\'', '"'], ""));
-                }
-                continue;
-            }
-            if option {
-                value = !word.contains('=') && word.ends_with(['u', 'C', 'a', 't', 'r', '0']);
-                continue;
-            }
-            if word.contains('=') {
-                continue;
-            }
-            env = false;
-        }
-        if of_option && env {
-            continue;
-        }
-        // `--command=sh` names one too
-        let named = if option {
-            word.rsplit('=').next()
-        } else {
-            None
-        };
-        let name = named.unwrap_or(&word).rsplit(['/', '\\']).next();
-        let name = name.unwrap_or_default().to_ascii_lowercase();
-        let name = name.strip_suffix(".exe").unwrap_or(&name);
-        let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-        if let Some((_, of, how)) = READERS.iter().find(|(names, ..)| names.contains(&name)) {
-            letters = of;
-            between = *how != Reads::Code;
-            script = matches!(how, Reads::Shell | Reads::Code) && !option;
-            waits = *how == Reads::First;
-            longer |= between;
-            continue;
-        }
-        joined |= ["ssh", "mosh", "watch", "swaymsg", "i3-msg", "hyprctl"].contains(&name);
-        env = name == "env";
-        cmd |= name == "cmd";
-        power = name == "powershell" || name.starts_with("pwsh");
-        longer |= name == "tmux";
-        if std::mem::take(&mut script) && !option {
-            (letters, waits) = ("", false);
-        } else if !(of_option || between && option) {
-            waits = false;
-        }
-        waits |= takes;
-        longer |= takes || texts;
-        value = between && option && !word.starts_with("--") && word.contains(['o', 'O']);
+        start(&self.argv_for(path))
     }
-    None
 }
 
 /// `[open_with]`: each key is an entry name, in file order; the value is the argv list, or a
@@ -385,8 +251,19 @@ pub enum Back {
 /// over a file, D-019), with the original's EXIF and ICC as a convert carries them (the orientation
 /// tag reset: the pixels are upright), then the PNG is deleted - only after the new file is written
 /// and synced. A PNG original needs nothing; a format blik cannot write keeps the PNG and says so.
-/// Slow on a big photo, so the front-end runs it off the window thread.
+/// A PNG that is saved once more meanwhile stays, and that is said. Slow on a big photo, so the front-end runs it off the window
+/// thread.
 pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back, String> {
+    back_from_png_after(png, original, q, || ())
+}
+
+/// [`back_from_png`]; `wrote` runs between the new file and the deletion, for the tests.
+fn back_from_png_after(
+    png: &Path,
+    original: &Path,
+    q: BackQuality,
+    wrote: impl FnOnce(),
+) -> Result<Back, String> {
     use crate::encode::Format;
     let png_name = png
         .file_name()
@@ -411,7 +288,9 @@ pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back
             ))
         }
     };
-    let bytes = crate::os::read_file(png).map_err(|e| format!("{png_name}: {e}"))?;
+    let wrong = |e: std::io::Error| format!("{png_name}: {e}");
+    let (file, was) = crate::os::open_regular(png).map_err(wrong)?;
+    let bytes = crate::os::read_opened(&file, was.len()).map_err(wrong)?;
     let frames =
         crate::decode::decode_bytes(Some("png"), &bytes).map_err(|e| format!("decode: {e}"))?;
     let img = frames
@@ -445,10 +324,16 @@ pub fn back_from_png(png: &Path, original: &Path, q: BackQuality) -> Result<Back
         &out.bytes,
         &[png],
     )?;
-    std::fs::remove_file(png).map_err(|e| {
-        let name = written.file_name().unwrap_or_default().to_string_lossy();
-        format!("{name} written, but {png_name} not deleted: {e}")
-    })?;
+    let name = written.file_name().unwrap_or_default().to_string_lossy();
+    wrote();
+    if !crate::os::unchanged(png, &was) {
+        return Err(format!(
+            "{name} written, and {png_name} stays: it was saved again meanwhile"
+        ));
+    }
+    drop(file);
+    std::fs::remove_file(png)
+        .map_err(|e| format!("{name} written, but {png_name} not deleted: {e}"))?;
     Ok(Back::Written(written))
 }
 
@@ -875,29 +760,6 @@ fn for_default_app(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Starts `argv`, a program and what it gets of the shown file. Only a failure to START is an error; what the program does
-/// afterwards is its own business. The receiver hears
-/// once, when the program has exited (T-362: a PNG edit goes back to its original's format then);
-/// a caller that does not wait for the exit drops it.
-pub fn spawn(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
-    let (program, args) = argv.split_first().ok_or("empty command")?;
-    #[cfg(windows)]
-    if let Some((_, opens)) = ASKS_WINDOWS.iter().find(|(name, _)| program == name) {
-        let path = Path::new(args.first().ok_or("no file")?);
-        for_default_app(path)?;
-        // Windows does not say when that program ends
-        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
-        return opens(&path).map(|()| std::sync::mpsc::channel().1);
-    }
-    if program == OPENER {
-        for_default_app(Path::new(args.last().ok_or("no file")?))?;
-        if !cfg!(target_os = "macos") {
-            return Err("the default app was not looked up".into());
-        }
-    }
-    start(argv)
-}
-
 /// Start `argv` detached: no shell, stdio to /dev/null, a thread reaps it.
 fn start(argv: &[OsString]) -> Result<std::sync::mpsc::Receiver<()>, String> {
     let (program, args) = argv.split_first().ok_or("empty command")?;
@@ -1071,121 +933,6 @@ mod tests {
         assert_eq!(pick_index('0'), None);
     }
 
-    /// auditer ac8c7163 (T-639): a file called `$(command).jpg` is a name, and never a command.
-    #[test]
-    fn a_shell_never_reads_the_name_of_a_file() {
-        let words = |line: &str| line.split('|').map(String::from).collect::<Vec<_>>();
-        let read = [
-            "sh|-c|tool '{path}'",
-            "/usr/bin/bash|-lc|tool {path}",
-            "sh|-c|{path}",
-            "sh|-c",
-            "env|A=1|zsh|-c|{path}",
-            "sh|script.sh|--file={path}",
-            "python|-c|print('{path}')",
-            "perl|-e|print '{path}'",
-            "foot|-e|sh|-c|tool {path}",
-            "flatpak|run|--command=sh|org.x.App|-c|tool {path}",
-            "cmd|/c|start||{path}",
-            "cmd|/c|tool|-file|{path}",
-            "C:\\Windows\\System32\\CMD.EXE|/K|tool {path}",
-            "powershell|-Command|tool|{path}",
-            "pwsh.exe|tool|{path}",
-            // D-532: options written together, and more of them in front of the text
-            "env|bash|-ce|tool '{path}'",
-            "sh|-ce|{path}",
-            "sh|-c|-e|{path}",
-            "sh|-c|--|{path}",
-            "sh|-co|errexit|{path}",
-            "bash|-o|errexit|-c|{path}",
-            "bash|--rcfile|x|-ec|{path}",
-            "fish|--command|{path}",
-            "su|-c|{path}",
-            "su|somebody|-c|{path}",
-            "flatpak|run|--command=sh|org.x.App|-c|{path}",
-            "python|-c|{path}",
-            "python|-Ic|print('{path}')",
-            "perl|-ne|print '{path}'",
-            "perl|-w|-e|{path}",
-            "ruby|-ne|puts '{path}'",
-            "node|-p|'{path}'",
-            "perl5.40|-e{path}",
-            "awk|BEGIN{print \"{path}\"}",
-            "sed|-n|w {path}",
-            "sed|{path}",
-            "gnome-terminal|--command=tool {path}",
-            "nix-shell|-p|tool|--run|tool {path}",
-            "tmux|new-window|tool {path}",
-            // env takes a text apart
-            "env|-S|sh -c 'tool {path}'",
-            "env|-S|tool {path}",
-            "env|-S|sh -c|{path}",
-            "env|-S|sh -c",
-            "env|-Ssh -c|{path}",
-            "env|-vS|sh -c|{path}",
-            "env|-i|-u|HOME|-S|A=1 sh -c|{path}",
-            "env|--split-string=sh -c|{path}",
-            "env|--split|sh -c|{path}",
-            "/usr/bin/env|--split-string|tool {path}",
-            // cmd and PowerShell, and what else makes one text of all words
-            "cmd|/s/c|tool|{path}",
-            "cmd|/V:ON/C|tool|{path}",
-            "cmd|/r|tool|{path}",
-            "cmd|/ctool|{path}",
-            "powershell|-Command|Show-Pic|-File|{path}",
-            "powershell|Show-Pic|-File|{path}",
-            "powershell|-NoProfile|-Command|a|-File|b.ps1|{path}",
-            "powershell|{path}",
-            "ssh|host|tool|{path}",
-            "watch|tool|{path}",
-            "swaymsg|exec|tool|{path}",
-        ];
-        let missed = read.iter().filter(|w| text_fault(&words(w)).is_none());
-        assert_eq!(
-            missed.collect::<Vec<_>>(),
-            [""; 0].iter().collect::<Vec<_>>()
-        );
-        for yes in [
-            "gimp|{path}",
-            "gimp",
-            "tool|--file={path}",
-            "tool|file://{path}#1",
-            "satty|-c|{path}",
-            "sh|-c|tool \"$1\"|sh|{path}",
-            "sh|script.sh|{path}",
-            "python|tool.py|--file={path}",
-            "powershell|-File|tool.ps1|{path}",
-            "swappy|-f|{path}|-o|{path}",
-            "env|A=1|GDK_BACKEND=x11|tool|{path}",
-            "env|-u|HOME|tool|-S|{path}",
-            "env|-S|tool --fast|{path}",
-            "sh|script.sh|-cool|{path}",
-            "sh|-e|script.sh|{path}",
-            "bash|-o|errexit|script.sh|{path}",
-            "bash|-ec|tool \"$1\"|x|{path}",
-            "perl|tool.pl|-verbose|{path}",
-            "perl|-e|print $ARGV[0]|{path}",
-            "sed|-n|p|{path}",
-            "powershell|-NoProfile|-ExecutionPolicy|Bypass|-File|tool.ps1|{path}",
-            "pwsh|-NoLogo|-WindowStyle|Hidden|-file|tool.ps1|-Path|{path}",
-            "flatpak|run|--file-forwarding|org.x.App|@@|{path}|@@",
-            "foot|-e|tool|{path}",
-            "wine|start|/ProgIDOpen|jpegfile|{path}",
-        ] {
-            assert_eq!(text_fault(&words(yes)), None, "{yes}");
-        }
-        let v: toml::Value =
-            toml::from_str("a = ['sh', '-c', 'tool {path}']\nb = ['tool', '--file={path}']")
-                .unwrap();
-        let mut said = Vec::new();
-        let got = parse_config(&v, "t", &mut said);
-        assert_eq!(got.iter().map(|e| &*e.name).collect::<Vec<_>>(), ["b"]);
-        assert!(
-            said.len() == 1 && said[0].contains("a word of its own"),
-            "{said:?}"
-        );
-    }
-
     #[test]
     fn exec_field_codes_and_quotes() {
         assert_eq!(exec_argv("gimp-2.10 %U").unwrap(), ["gimp-2.10", PATH]);
@@ -1301,13 +1048,14 @@ mod tests {
 
     #[test]
     fn desktop_files_filter_to_runnable_image_apps() {
-        let ok = "[Desktop Entry]\nType=Application\nName=Viewer\nName[cs]=Prohlizec\nExec=sh %f\n\
+        let ok =
+            "[Desktop Entry]\nType=Application\nName=Viewer\nName[cs]=Prohlizec\nExec=cat %f\n\
                   MimeType=text/plain;image/png;\n";
         assert_eq!(
             parse_desktop(ok),
             Some(Entry {
                 name: "Viewer".into(),
-                argv: vec!["sh".into(), PATH.into()],
+                argv: vec!["cat".into(), PATH.into()],
                 copy: EditCopy::Off
             })
         );
@@ -1320,11 +1068,11 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_desktop(&ok.replace("Exec=sh %f", "Exec=blik %F")),
+            parse_desktop(&ok.replace("Exec=cat %f", "Exec=blik %F")),
             None
         );
         // A key in another group does not count.
-        let action = "[Desktop Entry]\nType=Application\nName=A\nExec=sh %f\n\
+        let action = "[Desktop Entry]\nType=Application\nName=A\nExec=cat %f\n\
                       [Desktop Action new]\nMimeType=image/png;\n";
         assert_eq!(parse_desktop(action), None);
     }
@@ -1339,9 +1087,9 @@ mod tests {
         let entry = |name: &str, exec: &str| {
             format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\nMimeType=image/jpeg;\n")
         };
-        std::fs::write(a.join("zed.desktop"), entry("Zed Paint", "sh %f")).unwrap();
-        std::fs::write(a.join("same.desktop"), entry("Mine", "sh %f")).unwrap();
-        std::fs::write(b.join("same.desktop"), entry("System", "sh %f")).unwrap();
+        std::fs::write(a.join("zed.desktop"), entry("Zed Paint", "cat %f")).unwrap();
+        std::fs::write(a.join("same.desktop"), entry("Mine", "cat %f")).unwrap();
+        std::fs::write(b.join("same.desktop"), entry("System", "cat %f")).unwrap();
         std::fs::write(
             b.join("gone.desktop"),
             entry("Gone", "blik-no-such-program %f"),
@@ -1380,7 +1128,7 @@ mod tests {
         for name in ["a.exe", "a.JAR", "a.desktop", "a.command", "a", "a.jpg.sh"] {
             let path = Path::new("/no/such/folder").join(name);
             for entry in default_apps() {
-                let start = |e: Entry| spawn(&e.argv_for(&path)).map(drop);
+                let start = |e: Entry| e.start_on(&path).map(drop);
                 for e in [
                     settle(&entry, &path).and_then(start).unwrap_err(),
                     start(entry).unwrap_err(),
@@ -1413,7 +1161,7 @@ mod tests {
         std::fs::write(all.join("mime/globs2"), list).unwrap();
         let app = |at: &Path, name: &str, more: &str| {
             let text =
-                format!("[Desktop Entry]\nType=Application\nName={name}\nExec=sh %f\n{more}\n");
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec=cat %f\n{more}\n");
             std::fs::write(at, text).unwrap();
         };
         app(
@@ -1454,7 +1202,7 @@ mod tests {
         let found = get(&file, "\nhidden.desktop\n").unwrap();
         assert_eq!(
             (&*found.name, &found.argv[..]),
-            ("Hidden one", &["sh".into(), PATH.into()][..])
+            ("Hidden one", &["cat".into(), PATH.into()][..])
         );
         assert_eq!(
             get(Path::new("b.ts"), "vendor-show.desktop\n")
@@ -1492,22 +1240,39 @@ mod tests {
             argv: vec![OPENER.into(), PATH.into()],
             copy: EditCopy::Same,
         };
-        assert!(own.is_default_app());
-        let e = spawn(&own.argv_for(Path::new("/a.jpg"))).unwrap_err();
-        assert!(e.contains("not looked up"), "{e}");
-        let other = Entry {
-            argv: vec!["gimp".into()],
-            ..own
-        };
-        assert_eq!(settle(&other, Path::new("/a.jpg")), Ok(other.clone()));
+        // auditer 124f690f (T-643): its whole path, and another program in front of it
+        for line in [
+            "xdg-open|{path}",
+            "xdg-open",
+            "/usr/bin/xdg-open|{path}",
+            "env|A=1|xdg-open|{path}",
+            "env|-S|A=1 /usr/bin/xdg-open|{path}",
+            "nohup|xdg-open|{path}",
+        ] {
+            let argv = line.split('|').map(String::from).collect();
+            let own = Entry {
+                argv,
+                ..own.clone()
+            };
+            assert!(own.is_default_app(), "{line}");
+            let e = own.start_on(Path::new("/a.jpg")).unwrap_err();
+            assert!(e.contains("not looked up"), "{line}: {e}");
+        }
+        for line in ["gimp", "tool|{path}|xdg-open", "my-xdg-open|{path}"] {
+            let other = Entry {
+                argv: line.split('|').map(String::from).collect(),
+                ..own.clone()
+            };
+            assert_eq!(settle(&other, Path::new("/a.jpg")), Ok(other.clone()));
+        }
     }
 
     #[test]
-    fn spawn_reports_a_program_that_cannot_start_and_one_that_exited() {
-        assert!(spawn(&["blik-no-such-program-t021".into()])
+    fn a_program_that_cannot_start_is_said_and_one_that_exited_is_heard() {
+        assert!(start(&["blik-no-such-program-t021".into()])
             .unwrap_err()
             .contains("cannot start"));
-        let exit = spawn(&["true".into()]).unwrap();
+        let exit = start(&["true".into()]).unwrap();
         assert_eq!(
             exit.recv_timeout(crate::testutil::PATIENCE),
             Ok(()),
@@ -1585,6 +1350,13 @@ mod tests {
         assert!(e.contains("cannot write HEIC"), "{e}");
         assert!(e.contains("photo (edit).png"), "{e}");
         assert!(png.exists(), "the PNG is kept");
+        // auditer 4610017f (T-643): one that the program saves again while the last save is written back
+        let saved = std::fs::read(&png).unwrap();
+        let again = || std::fs::write(&png, [&saved[..], b"more"].concat()).unwrap();
+        let e = back_from_png_after(&png, &src, BACK_Q, again).unwrap_err();
+        assert!(e.contains("stays: it was saved again"), "{e}");
+        assert!(std::fs::read(&png).unwrap().ends_with(b"more"));
+        std::fs::remove_file(d.join("photo (edit).jpg")).unwrap();
         // a PNG that does not decode is never deleted: nothing was written
         std::fs::write(&png, b"not a png").unwrap();
         assert!(back_from_png(&png, &src, BACK_Q).is_err());

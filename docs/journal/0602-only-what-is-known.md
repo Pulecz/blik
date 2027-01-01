@@ -1,7 +1,8 @@
 # 0602 - Only what is known
 
 - **Date:** 2027-01-01
-- **Commits:** a2976a3e (files), the one after it (the Windows test), and the one with the table of readers
+- **Commits:** a2976a3e (files), e475c485 (the Windows test), the one with the table of readers, and the one that sets the
+  version to 0.8.10
 - **Tier:** 2
 - **Tasks:** T-643
 - **Decisions:** D-533
@@ -20,10 +21,11 @@ was forgotten costs an entry that would have been fine, and opens nothing. Of 56
 
 **The real programs tried it.** Writing down what each option of 19 programs does is a good way to get some wrong, and I did.
 A script took every option from their help and manuals, in pairs and in several orders, asked the check, and ran what was let
-through in a sandbox, with names that leave a mark when they are read as commands. The first full run found mistakes in the rows
+through in a sandbox, with names that leave a mark when they are read as commands. The first runs found mistakes in the rows
 for fish, ruby, node and expect: an option whose text I had taken for the script, when the program still wants a script after
-it. The same run over the old check finds the two rows of auditer. That is the difference to the rounds before: the check was
-held against the programs and not against my reading of their manuals.
+it. After the repair 45,992 lines were let through and tried, and no mark was left. The same run over the old check finds the
+two rows of auditer. That is the difference to the rounds before: the check was held against the programs and not against my
+reading of their manuals.
 
 **`xdg-open` by its whole path, or behind `env`,** is the same program as the bare name, and goes the same way now.
 
