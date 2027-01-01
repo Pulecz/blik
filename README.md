@@ -16,6 +16,8 @@ Supported: Arch Linux on Wayland; there are packages for other systems too (Inst
 (`LICENSE`). The design and every decision: `DESIGN.md`; what it defends against and what not:
 [SECURITY.md](.github/SECURITY.md).
 
+Nobody outside this project has reviewed blik yet: the audits that SECURITY.md speaks of were made by Claude too.
+
 blik opens a picture, riffles through its folder, shows the folder as a grid, as rows or as a list
 beside a folder tree, and sorts files into folders by single keys, with 100 steps of undo.
 Everything it does is in its menus too, with the key beside it. It
@@ -35,16 +37,25 @@ bottom names each key.
 | ![Two folders of the tree carry the numbers 1 and 2; a line says that the last picture was moved](docs/media/sort.jpg) 1 moved the last picture into the folder with that number; u takes it back. | ![The same coast twice, once with a darker sky, under a row of buttons with words](docs/media/compare.jpg) d: two pictures side by side, zoomed and moved together. |
 | ![Four videos in one window, the first with its buttons and its time line](docs/media/tiles.jpg) Shift+W: videos side by side, each with its own controls. | ![A list of files with a small picture, name, type, pixels, size, date and stars in each line](docs/media/details.jpg) The folder as a list; a click on a heading sorts by it. |
 
-The pictures and videos in them are CC0 or in the public domain; `bench/sets/SOURCES.toml` and `SOURCES-videos.toml` name
-their authors. `just demo` makes all of it again.
+**The same frame of two to six encodes.** `blik --clip-screens LIST` plays copies of one video in step and stops all of
+them on the same frame. A zoom shows the same pixels in each, and as long as `b` is held the original lies over the copy
+you look at. With `--clips-by-time` the copies may have other sizes, lengths and frame rates. So far it starts from the
+command line alone ([MANUAL.md](MANUAL.md), chapter 11). For one picture split by a slider, the difference of two, or
+measured quality take [video-compare](https://github.com/pixop/video-compare).
+
+![One frame four times, enlarged: the original, H.264, H.265 and AV1; H.264 has blocks in the dark](docs/media/clips.jpg)
+
+The pictures and videos in all of these are CC0 or in the public domain; `bench/sets/SOURCES.toml` and
+`SOURCES-videos.toml` name their authors. `just demo` makes all of it again.
 
 **[MANUAL.md](MANUAL.md) is the manual**: every part, every setting, every command and its keys
 (installed as `/usr/share/doc/blik/MANUAL.md`). In blik `?` lists the keys of what is on screen and
 `:` finds a command by name.
 
 For work on blik itself: [DESIGN.md](DESIGN.md) (scope and decisions), [ROADMAP.md](docs/ROADMAP.md) (the order),
-[TASKS.md](TASKS.md) (open work), [HISTORY.md](docs/HISTORY.md) (the releases), [HANDOFF.md](docs/HANDOFF.md) (to get
-oriented), [docs/research](docs/research) (what other viewers do).
+[TASKS.md](TASKS.md) (open work), [TODO_human.md](TODO_human.md) (what waits for pulec), [HISTORY.md](docs/HISTORY.md)
+(the releases), [HANDOFF.md](docs/HANDOFF.md) (to get oriented), [docs/research](docs/research) (what other viewers do).
+These are working notes, dense and full of numbers; nobody needs them to use blik.
 
 Name: Czech "blik", a flash of light.
 
@@ -64,7 +75,7 @@ XnView MP inspired blik; no code was taken from it.
 | move to a numbered folder | keys 1 to 9, 100 steps of undo (D-018, D-061) | with a Lua script ([CONFIG.md](https://github.com/artemsen/swayimg/blob/master/CONFIG.md)) | no ([source](https://github.com/jurplel/qView)) | a sort bar, one step of undo ([source](https://github.com/BestImageViewer/geeqie/blob/master/src/bar-sort.cc)) |
 | videos | in the same window, through libmpv (D-182) | no ([README](https://github.com/artemsen/swayimg)) | no ([source](https://github.com/jurplel/qView)) | a still picture, played by another program ([README](https://github.com/BestImageViewer/geeqie)) |
 | on the console, without a compositor | no | yes, DRM ([README](https://github.com/artemsen/swayimg)) | no | no |
-| Windows, macOS | no | no | yes ([builds](https://github.com/jurplel/qView/releases)) | macOS ([README](https://github.com/BestImageViewer/geeqie)) |
+| Windows, macOS | to try, not supported (below) | no | yes ([builds](https://github.com/jurplel/qView/releases)) | macOS ([README](https://github.com/BestImageViewer/geeqie)) |
 
 B-numbers are rows of [BENCHMARKS.md](docs/BENCHMARKS.md), with the machine, the command and the raw file of each;
 D-numbers are decisions in `DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik

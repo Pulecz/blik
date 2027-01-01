@@ -1,7 +1,8 @@
 # 0607 - The repairs of 0.8.13, and fuzzing again
 
 - **Date:** 2027-01-01
-- **Commits:** 76f29537 (fuzzing), 6397b699 (undo, open_with), cbdca2c0 (Shift+W), and the ones after it up to the release
+- **Commits:** 76f29537 (fuzzing), 6397b699 (undo, open_with), cbdca2c0 (Shift+W), da1a4f05 (the draft on GitHub), and the ones
+  after it up to the release
 - **Tier:** 2
 - **Tasks:** T-646, T-648, T-649, T-650, T-651, T-652, T-653
 - **Decisions:** D-541 (the comparison with everybody), D-542 (fuzzing comes back with releases), D-543 (Shift+W on a video),

@@ -469,7 +469,12 @@ the left or the right; `:` and "tile toolbar" moves it for the moment.
 **Clip screens.** `blik --clip-screens FILE` compares encodes: each line of the file is a path, a tab
 and a label, a blank line starts the next screen. PageDown and PageUp change the screen, y picks the
 active tile, = says there is no visible difference; `--clip-picks FILE` writes the picks down.
-Play, pause, `.` `,`, the arrows and the speed keys act on every clip at once, by frame number.
+Play, pause, `.` `,`, the arrows and the speed keys act on every clip at once, by frame number. l marks
+where a loop starts, l again where it ends, and all clips repeat that part; a third l ends it.
+
+A screen has two to six clips, and the first line of it is the reference, marked REF. Alt++ and Alt+-, or
+ctrl+wheel, zoom all clips together, a drag with ctrl held moves them, and each shows the same place of
+the video; alt+Backspace goes back. As long as b is held, the active tile shows the reference.
 
 **Whole videos in step.** With `--clips-by-time` the clips may be copies of one video in other frame
 rates, sizes and lengths: every one shows the moment the first one (the reference) shows. A step is one

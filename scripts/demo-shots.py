@@ -40,7 +40,9 @@ SETS = ROOT / "bench" / "images"
 STILL, FILM = (1600, 900), (1280, 720)
 CAPTION = 48  # px under the film's window
 STILL_CAP, FILM_CAP = 280 * 1024, 4 * 1024 * 1024  # the moving picture has the film's
+CLIPS_CAP = 236 * 1024  # the seventh picture: what the six others leave of D-490's 1.9 MB
 FFMPEG = ("ffmpeg", "-v", "error", "-nostdin", "-init_hw_device", "vulkan")
+ZOOM_KEYS = 12  # presses of mpv's zoom key in the picture of the clips, 0.1 (log2) each
 KEEPERS = "Pictures/2026/2026-12 Keepers"
 SEEN = Path("/mnt/nas")
 
@@ -58,6 +60,13 @@ VIDEOS = {"video-1-island": "v4k-kalem-boat.webm", "video-2-city": "vhd-leningra
 HDR = {"v4k-kalem-boat.webm"}  # HLG: into SDR here, as mpv shows it; a plain frame of it is pale
 TO_SDR = ("libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390:"
           "format=yuv420p")
+# the clips compared in step: four seconds of one video, and what three encoders make of it with the same few bits
+ENCODED = ("vhd-supertree-night.webm", 16, {
+    "the original": ("libx264", "-preset", "veryfast", "-crf", "12"),
+    "H.264, 1 Mbit/s": ("libx264", "-preset", "slow", "-b:v", "1M"),
+    "H.265, 1 Mbit/s": ("libx265", "-preset", "medium", "-b:v", "1M", "-x265-params", "log-level=error"),
+    "AV1, 1 Mbit/s": ("libsvtav1", "-preset", "6", "-b:v", "1M"),
+})
 RATED = {"cathedral": 4, "coast-polarizing-filter": 5, "granite-cliffs": 3, "minster-ceiling": 5, "island": 4}
 OTHER = {"2026/2026-10 Coast": 118, "2026/2026-08 Mountains": 64, "2026/2026-05 Garden": 33, "2025/2025-12 Winter": 42,
          "2025/2025-07 Lake": 86, "2024": 131, "Print": 0, "Wallpapers": 0}
@@ -107,6 +116,28 @@ def make_library():
     return top
 
 
+def make_clips(library):
+    """The four encodes, made once in the scratch, and the list `--clip-screens` reads: its path as blik sees it."""
+    what, at, ways = ENCODED
+    made, lib = SCRATCH / "clips", library / "Videos"
+    made.mkdir(parents=True, exist_ok=True)
+    lib.mkdir(exist_ok=True)
+    lines = []
+    for i, (label, how) in enumerate(ways.items()):
+        f = made / f"clip-{i}.mkv"
+        if not f.exists():
+            part = made / f"part-{i}.mkv"
+            subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", str(at), "-t", "4", "-i", str(SETS / "_sources" / what),
+                            "-an", "-c:v", *how, "-pix_fmt", "yuv420p", "-map_metadata", "-1", str(part)],
+                           check=True, stdin=subprocess.DEVNULL, env=dict(os.environ, SVT_LOG="1"))
+            part.rename(f)
+        if not (lib / f.name).exists():
+            os.link(f, lib / f.name)
+        lines.append(f"{SEEN}/Videos/{f.name}\t{label}\n")
+    (lib / "clips.txt").write_text("".join(lines))
+    return f"{SEEN}/Videos/clips.txt"
+
+
 class Stage:
     """One blik in the rig, its keys, and when each was pressed."""
 
@@ -152,6 +183,16 @@ def stills(rig, kb, ptr, library):
         if why:
             raise RuntimeError(why)
 
+    def clips(s):
+        if not wait_for(lambda: any(x.startswith("blik: clip transport show") for x in list(s.b.out)), ui.WAIT):
+            raise RuntimeError("the clips did not start together")
+        s.key("space")
+        if not wait_for(lambda: any(x.startswith("blik: clip transport pause") for x in list(s.b.out)), ui.WAIT):
+            raise RuntimeError("the clips did not stop on one frame")
+        for _ in range(ZOOM_KEYS):
+            s.key("alt+shift+equal")
+        s.still()
+
     def grid(s):
         s.key("Return")
         n0 = len(s.b.out)
@@ -169,14 +210,18 @@ def stills(rig, kb, ptr, library):
         "tiles": ('[ui]\nchrome = "minimal"\n', ["--tiles=best", *videos], tiles, False),
         "details": ('[ui]\nchrome = "toolbar"\n[grid]\nshape = "details"\n', [str(keep / "granite-cliffs.jpg")],
                     lambda s: s.key("Return"), True),
+        # the last one: its folder would stand in the tree of the others
+        "clips": ("[ui]\nchrome = 'minimal'\n", ["--clip-screens"], clips, False),
     }
     only = set(filter(None, os.environ.get("STILLS", "").split(",")))
     for name, (cfg, args, act, quiet) in todo.items():
         if only and name not in only:
             continue
+        if name == "clips":
+            args = [*args, make_clips(library)]
         s = Stage(rig, kb, library, name, cfg, args)
         try:
-            if name != "tiles":
+            if name not in ("tiles", "clips"):
                 s.still()
             act(s)
             if quiet:
@@ -248,12 +293,13 @@ def scenes(s):
 def save(im, name):
     # a colour for every pixel as long as it fits: small red and blue letters blur without it
     out = OUT / f"{name}.jpg"
+    cap = CLIPS_CAP if name == "clips" else STILL_CAP
     for q, colour in ((92, 0), (88, 0), (84, 0), (84, 2), (78, 2), (70, 2)):
         im.save(out, "JPEG", quality=q, subsampling=colour, optimize=True, progressive=True)
-        if out.stat().st_size <= STILL_CAP:
+        if out.stat().st_size <= cap:
             print(f"picture {name}: {out.stat().st_size // 1024} KiB, quality {q}", flush=True)
             return
-    raise SystemExit(f"demo: {name} stays over {STILL_CAP} bytes")
+    raise SystemExit(f"demo: {name} stays over {cap} bytes")
 
 
 def film_still(video, at):
