@@ -28,7 +28,7 @@ PATH=$PWD/../bin:$PATH CARGO_HOME=$PWD/../cargo-home CARGO_TERM_COLOR=never CARG
 rc=$?
 find fuzz/corpus -type f -newer back/start -print0 | tar -c --zstd --null -T - -f back/corpus-new.tar.zst
 find fuzz/artifacts -type f -print0 2>/dev/null | tar -c --zstd --null -T - -f back/artifacts.tar.zst
-mkdir -p back/logs && cp fuzz/work/*.log back/logs/
+cp fuzz/work/*.log back/
 exit "$rc"'
 "${fleet[@]}" start "$host" "$unit" --repo . --paths crates,fuzz,scripts/fuzz-run.py,Cargo.toml,Cargo.lock \
     --ship "$corpus=corpus.tar.zst" --ship "$(command -v cargo-fuzz)=bin/cargo-fuzz" \
@@ -41,7 +41,7 @@ rc=$?
 grep -h -e '^fuzz:' -e '^  ' -e '^CHECK' "$dest"/out/run.log | tail -40
 # a corpus entry's name is the hash of its bytes: one that is here already is the same
 back=$dest/$R/back
-[ -f "$back/corpus-new.tar.zst" ] && tar -x --zstd -k -f "$back/corpus-new.tar.zst" --wildcards 'fuzz/corpus/*'
-[ -f "$back/artifacts.tar.zst" ] && tar -x --zstd -k -f "$back/artifacts.tar.zst" --wildcards 'fuzz/artifacts/*'
+[ -f "$back/corpus-new.tar.zst" ] && tar -x --zstd --skip-old-files -f "$back/corpus-new.tar.zst" --wildcards 'fuzz/corpus/*'
+[ -f "$back/artifacts.tar.zst" ] && tar -x --zstd --skip-old-files -f "$back/artifacts.tar.zst" --wildcards 'fuzz/artifacts/*'
 echo "fuzz: rc $rc, the logs in $dest"
 exit "$rc"
