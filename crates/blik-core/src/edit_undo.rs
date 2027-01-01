@@ -17,7 +17,8 @@
 //!
 //! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
 //! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
-//! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise.
+//! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise. In memory mode, where the original
+//! goes over the file and nothing else keeps what lies there, it compares the content too (T-645).
 //!
 //! An edit, its undo and its redo change the file they looked at and no other ([`Opened`], D-528).
 
@@ -138,6 +139,8 @@ pub enum EditUndo {
         original: Vec<u8>,
         original_stamp: Stamp,
         edited: Stamp,
+        /// [`checksum`] of what the edit wrote. Not the time of the last change: an undo of a later edit changes that one too.
+        wrote: u64,
     },
     /// A lossless rotate / flip: undo applies the inverse of `extra` (the view rotation + op the
     /// edit baked in on top of upright).
@@ -169,11 +172,11 @@ impl EditUndo {
 
     /// Whether the file is still exactly what the edit wrote and the other version is still there (an undo can still work).
     pub fn still_matches(&self) -> bool {
-        let kept = match self {
-            EditUndo::Trash { trash_id, .. } => trash_id.holds(),
-            EditUndo::Memory { .. } | EditUndo::Inverse { .. } => true,
-        };
-        kept && Stamp::of(self.path()).ok() == Some(self.edited())
+        match self {
+            EditUndo::Trash { trash_id, .. } if !trash_id.holds() => false,
+            EditUndo::Memory { .. } => Opened::read(self.path()).is_ok_and(|now| now.is_of(self)),
+            _ => Stamp::of(self.path()).ok() == Some(self.edited()),
+        }
     }
 
     fn edited(&self) -> Stamp {
@@ -291,13 +294,7 @@ impl Opened {
     /// Refuses when another file, a changed one or a link lies there now. Asked right before the file is moved or replaced;
     /// between this and that a moment stays, which no system closes for a name.
     fn still_there(&self) -> Result<(), String> {
-        let now = self.at.symlink_metadata();
-        let same = now.is_ok_and(|now| {
-            now.is_file()
-                && crate::os::same_file(&now, &self.was)
-                && Stamp::in_meta(&now) == self.stamp()
-        });
-        if same {
+        if crate::os::unchanged(&self.at, &self.was) {
             return Ok(());
         }
         let name = self.name.file_name().unwrap_or_default();
@@ -307,9 +304,13 @@ impl Opened {
         ))
     }
 
-    /// Whether this is the file a record is about.
+    /// Whether this is the file a record is about, as the edit left it. For a record in memory it has to be [`Opened::read`].
     fn is_of(&self, rec: &EditUndo) -> bool {
-        self.stamp() == rec.edited() && rec.real().is_none_or(|real| real == self.real)
+        let content = match rec {
+            EditUndo::Memory { wrote, .. } => checksum(&self.bytes) == *wrote,
+            EditUndo::Trash { .. } | EditUndo::Inverse { .. } => true,
+        };
+        content && self.stamp() == rec.edited() && rec.real().is_none_or(|real| real == self.real)
     }
 
     /// The file itself when the name is a link and leads out of the folder it lies in (D-529).
@@ -430,6 +431,7 @@ impl<'a> Sink<'a> {
                     original: std::mem::take(&mut from.bytes),
                     original_stamp: from.stamp(),
                     edited: Stamp::at(&from.at)?,
+                    wrote: checksum(bytes),
                 });
             }
             UndoMode::Trash => {
@@ -471,6 +473,14 @@ impl<'a> Sink<'a> {
         self.link_words = from.link_words();
         Ok(())
     }
+}
+
+/// Tells two contents of one file apart, within this run of blik.
+fn checksum(bytes: &[u8]) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    h.write(bytes);
+    h.finish()
 }
 
 /// The file an edit of `path` changes: the one it leads to when `path` is a link (D-517). The edited picture took the link's
@@ -640,6 +650,7 @@ fn undo_inner(
                 real,
                 original_stamp: now.stamp(),
                 edited: Stamp::at(&now.at)?,
+                wrote: checksum(original),
                 original: now.bytes,
             };
             Ok((format!("{verb}: {back} {name} restored"), reverse))
@@ -967,6 +978,73 @@ pub(crate) mod tests {
         }
     }
 
+    /// Each undo and redo writes or moves the file, so its time of the last change is never the one of the edit (T-645).
+    #[test]
+    fn two_edits_of_one_file_go_back_and_forth() {
+        for mode in [UndoMode::Trash, UndoMode::Memory] {
+            let d = scratch(&format!("two-{mode:?}"));
+            let f = d.join("a.jpg");
+            std::fs::write(&f, b"original").unwrap();
+            let bin = FolderTrash::new(&d.join("bin"));
+            let edit = |bytes: &[u8]| {
+                let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin, &[]);
+                sink.commit(Opened::read(&f).unwrap(), bytes, true).unwrap();
+                sink.record.take().unwrap()
+            };
+            let (first, second) = (edit(b"cropped1"), edit(b"cropped2"));
+            let is = |bytes: &[u8]| assert_eq!(std::fs::read(&f).unwrap(), bytes, "{mode:?}");
+            let (_, redo_second) = undo(&second, &bin, false).unwrap();
+            is(b"cropped1");
+            let (_, redo_first) = undo(&first, &bin, false).unwrap();
+            is(b"original");
+            undo(&redo_first, &bin, true).unwrap();
+            is(b"cropped1");
+            undo(&redo_second, &bin, true).unwrap();
+            is(b"cropped2");
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+    }
+
+    /// auditer ad53e85c (T-645): a program saves as many bytes and sets the old time again. In memory mode the original would
+    /// go over that work; the trash keeps it.
+    #[cfg(unix)]
+    #[test]
+    fn memory_undo_leaves_work_that_was_saved_under_the_old_time() {
+        let d = scratch("old-time");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &NoTrash, &[]);
+        sink.commit(Opened::read(&f).unwrap(), b"cropped", false)
+            .unwrap();
+        let rec = sink.record.take().unwrap();
+        assert!(rec.still_matches());
+        let work = crate::testutil::save_under_the_old_time(&f);
+        let err = undo(&rec, &NoTrash, false).unwrap_err();
+        assert!(err.contains("changed since the edit"), "{err}");
+        assert_eq!(std::fs::read(&f).unwrap(), work);
+        assert!(
+            !rec.still_matches(),
+            "not tried again, the older steps are free"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The same between blik's look at a file and its write.
+    #[cfg(unix)]
+    #[test]
+    fn an_edit_leaves_work_that_was_saved_under_the_old_time_meanwhile() {
+        let d = scratch("old-time-edit");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        let from = Opened::read(&f).unwrap();
+        let work = crate::testutil::save_under_the_old_time(&f);
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &NoTrash, &[]);
+        let err = sink.commit(from, b"cropped", false).unwrap_err();
+        assert!(err.contains("changed by another program"), "{err}");
+        assert_eq!(std::fs::read(&f).unwrap(), work);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn refused_trash_refuses_the_edit_and_leaves_the_file() {
         let d = scratch("refuse");
@@ -1093,6 +1171,7 @@ pub(crate) mod tests {
             original: vec![1, 2],
             original_stamp: edited,
             edited,
+            wrote: 0,
         };
         save_to(&file, &memory).unwrap();
         assert_eq!(load_from(&file), None, "a memory record is never persisted");

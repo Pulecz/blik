@@ -327,10 +327,10 @@ impl App {
                     _ => None,
                 };
                 if let Some(dest) = dest {
-                    if let Ok(stamp) = blik_core::edit_undo::Stamp::of(dest) {
+                    if let Ok(was) = dest.symlink_metadata() {
                         made.lock()
                             .unwrap_or_else(|p| p.into_inner())
-                            .push((dest.clone(), stamp));
+                            .push((dest.clone(), was));
                     }
                 }
                 blik_core::besteffort::send(&tx, ExportMsg::Progress);

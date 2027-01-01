@@ -107,7 +107,7 @@ pub fn unchanged(path: &Path, was: &Metadata) -> bool {
 
 /// [`unchanged`] for a file that was not held open since: a folder mounted over ssh gets its numbers from the mount, which
 /// may give a file another one later, so it is not asked for that. Another file has another time of its last change, except
-/// where there is none (T-644).
+/// where there is none (T-644, T-645).
 pub fn left_alone(path: &Path, was: &Metadata) -> bool {
     path.symlink_metadata()
         .is_ok_and(|now| untouched(&now, was))
@@ -115,16 +115,23 @@ pub fn left_alone(path: &Path, was: &Metadata) -> bool {
 
 fn untouched(now: &Metadata, was: &Metadata) -> bool {
     #[cfg(unix)]
-    let changed = |m: &Metadata| {
+    let quiet = {
         use std::os::unix::fs::MetadataExt;
-        (m.ctime(), m.ctime_nsec())
+        let written = (now.mtime(), now.mtime_nsec());
+        let changed = |m: &Metadata| (m.ctime(), m.ctime_nsec());
+        no_change_since(written, changed(now), changed(was))
     };
     #[cfg(windows)]
-    let changed = |_: &Metadata| ();
-    now.is_file()
-        && now.len() == was.len()
-        && now.modified().ok() == was.modified().ok()
-        && changed(now) == changed(was)
+    let quiet = true;
+    now.is_file() && now.len() == was.len() && now.modified().ok() == was.modified().ok() && quiet
+}
+
+/// Whether a file that was `written` at the same time as before had no other change either: `changed` and `before` are the times
+/// of its last change of any kind. A camera's card and a folder mounted over ssh keep one time and give it for both, the card
+/// only once the system has read the file anew. Elsewhere a program that sets the time of writing back leaves the two apart.
+#[cfg(unix)]
+fn no_change_since(written: (i64, i64), changed: (i64, i64), before: (i64, i64)) -> bool {
+    changed == before || changed == written
 }
 
 /// A new file only its user can read. On Windows the folder decides, and the user's own are closed to others.
@@ -1091,6 +1098,18 @@ pub fn opengl_is_enough(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-645: on a card that keeps one time, a file that was read anew is the same file; where there are two, a time that was
+    /// set back shows.
+    #[cfg(unix)]
+    #[test]
+    fn a_time_of_writing_that_was_set_back_shows_where_the_disk_keeps_two() {
+        let (written, copied, later) = ((100, 5), (200, 0), (300, 0));
+        assert!(no_change_since(written, copied, copied));
+        assert!(no_change_since(written, written, copied));
+        assert!(!no_change_since(written, later, copied));
+        assert!(!no_change_since(written, later, written));
+    }
 
     #[test]
     fn a_file_that_grows_is_read_to_the_limit() {

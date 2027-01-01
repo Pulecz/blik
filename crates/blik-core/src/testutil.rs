@@ -42,6 +42,22 @@ pub fn fifo(path: &Path) {
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
 }
 
+/// What a program does that saves as many bytes and sets the old time again; gives what it saved. Done over until the clock of
+/// the disk shows it, which goes in steps of some milliseconds.
+#[cfg(unix)]
+pub fn save_under_the_old_time(path: &Path) -> Vec<u8> {
+    let was = path.symlink_metadata().unwrap();
+    let work = vec![b'w'; was.len() as usize];
+    poll_some(|| {
+        std::fs::write(path, &work).unwrap();
+        filetime::set_file_mtime(path, filetime::FileTime::from_last_modification_time(&was))
+            .unwrap();
+        (!crate::os::left_alone(path, &was)).then_some(())
+    })
+    .expect("the disk keeps no time of the last change");
+    work
+}
+
 /// Remove a test's scratch tree. A tree that is not there is fine; any other failure is printed, not
 /// failed: a worker thread of the test may still be writing into it, and a leftover scratch folder
 /// is harmless.

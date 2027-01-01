@@ -194,6 +194,7 @@ mod tests {
             original: vec![0; n],
             original_stamp: s,
             edited: s,
+            wrote: 0,
         })
     }
 
@@ -201,11 +202,7 @@ mod tests {
         Action::Cull(CullOp::Copied {
             made: vec![(
                 PathBuf::from(format!("/c{n}")),
-                Stamp {
-                    len: 0,
-                    mtime_s: 0,
-                    mtime_ns: 0,
-                },
+                std::fs::metadata(".").unwrap(),
             )],
             sources: Vec::new(),
             dir: PathBuf::from("/d"),
