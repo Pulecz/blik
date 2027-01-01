@@ -1333,8 +1333,9 @@ def stars_cases(rig, kb, drv):
                       all(lo > 200 for lo, _ in none.values()), str(none))
                 sb_spot.append((off[0], off[1], pw, ph))
             else:
-                # the plate's place is SB's (the same cell and font size): its first plate's offset
-                img = grab()
+                # the plate's place is SB's (the same cell and font size): its first plate's offset. No line says that the white
+                # pictures are on the screen, so their middles do
+                img = suite_waits.grab_until(grab, lambda g: all(luma(g.getpixel((c[0] + c[2] // 2, c[1] + c[3] // 2))) > 200 for c in map(cells.get, range(5))), 15)
                 spot = sb_spot[0] if sb_spot else None
                 flat = {i: plate_seen(img, corner(i)[0] + spot[0], corner(i)[1] + spot[1], spot[2], spot[3])
                         for i in range(5)} if spot else {}

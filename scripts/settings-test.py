@@ -44,6 +44,7 @@ STATE = re.compile(r"blik: settings page=(?P<page>\S+) at=(?P<at>\S+) is=(?P<is>
                    r"list=(?P<list>\S+) typed=(?P<typed>-|\".*?\") search=(?P<search>\".*?\") only=(?P<only>\w+) loud=(?P<loud>\w+) line=(?P<line>\".*\")$")
 PLACES = re.compile(r"blik: settings places (.*)$")
 SHOWING = re.compile(r"blik: showing .* \((\d+)/\d+\) ")
+WRITTEN_S = 30  # what goes to the disk waits for the disk, which another build may keep busy; the wait ends with the event
 DOORS = ("colors", "icon", "targets", "keys", "open_with")
 # what is typed where Left and Right change nothing, and how the file has it
 TYPED = {
@@ -112,9 +113,10 @@ class Window:
             self.keys(key)
         raise RuntimeError(f"no way to {at}: {self.state()}")
 
-    def saved(self):
-        self.keys("ctrl+s")
-        return wait_for(lambda: self.state() is None)
+    def saved(self, ptr=None):
+        """By the key, or by a click on Save; until blik says that the file is written."""
+        self.click(ptr, "button:Save") if ptr else self.keys("ctrl+s")
+        return wait_for(lambda: self.state() is None, WRITTEN_S)
 
     def editor(self, row):
         """The settings, and through their search the editor behind `row`. The rig is the test's alone: no look at the focus."""
@@ -428,7 +430,7 @@ def mouse(k):
         w.click(ptr, "page:grid")
         name = next(p for p in w.places() if p.startswith("control:grid.names") or p.startswith("control:grid.name"))
         w.click(ptr, name, 0.8)
-        w.click(ptr, "button:Save")
+        w.saved(ptr)
         check("mouse: Save writes and closes", w.state() is None and w.file.read_text() != "", w.file.read_text())
     finally:
         ptr.close()
@@ -567,7 +569,7 @@ def colours(k):
         w.click(ptr, "hex:mark")
         w.keys("ctrl+a")
         w.type("#e08a5a")
-        w.click(ptr, "button:Save")
+        w.saved(ptr)
     finally:
         ptr.close()
     check("colours: with all taken back the file is what it was, byte for byte", w.file.read_text() == text, w.file.read_text())
@@ -635,14 +637,19 @@ def folders(k):
     to, left = homes[0], tomllib.loads(homes[1].read_text())["targets"]
     check("folders: the file has them, and the tree's own memory only what was not changed here", conf == {"targets": {"1": "~/best", "2": "~/new", "3": "~/mine", "4": "~/picked"}}
           and left == {"5": f"{to}/five"}, f"{conf} {left}")
-    w.keys("c", "2", "3", "4")
-    got = wait_for(lambda: all(len(list((to / d).glob("*.png"))) == 1 for d in ("new", "mine", "picked") if (to / d).exists()) and (to / "new").exists() and (to / "mine").exists(), 5)
+    w.keys("c")
+    for key in "234":  # while one move is being written the next key is refused (D-107)
+        n0 = len(w.b.out)
+        w.keys(key)
+        wait_for(lambda n0=n0: any(x.startswith("blik: cull ") for x in w.b.out[n0:]), WRITTEN_S)
+    got = all(len(list((to / d).glob("*.png"))) == 1 for d in ("new", "mine", "picked"))
     check("folders: each key moves a picture into its new folder", got, f"{[str(x) for x in to.rglob('*')]}")
     w.stop()
     w = Window(k, "folders", w.file.read_text(), pics)  # in a home that is new too
     w.quick = True
+    wait_for(w.shown)
     w.keys("c", "2")
-    check("folders: also after a new start", wait_for(lambda: len(list((to / "new").glob("*.png"))) == 1, 5), f"{[str(x) for x in to.rglob('*')]}")
+    check("folders: also after a new start", wait_for(lambda: len(list((to / "new").glob("*.png"))) == 1, WRITTEN_S), f"{[str(x) for x in to.rglob('*')]}")
     ptr = k.pointer()
     try:
         w.editor("targets")
@@ -657,7 +664,7 @@ def folders(k):
         w.click(ptr, "drop:folder:3")
         w.click(ptr, "drop:folder:4")
         check("folders: a click elsewhere keeps what was typed", nine == "2" and w.state()["unsaved"] == "3", f"{nine} {w.state()}")
-        w.click(ptr, "button:Save")
+        w.saved(ptr)
     finally:
         ptr.close()
     check("folders: with all taken back the file is what it was, byte for byte", w.file.read_text() == text, w.file.read_text())
@@ -724,7 +731,7 @@ def keys(k):
     check("keys: the file has each one, and what an editor wrote meanwhile", conf == {"keys": {"viewer": want}} and "# mine\n" in w.file.read_text() and "  # the next one\n" in w.file.read_text(), w.file.read_text())
 
     def goes(what):
-        first = w.shown()
+        first = wait_for(w.shown)  # a new window has its first frame before its first picture
         off = []
         for i, key in enumerate(("ctrl+q", "ctrl+equal", "ctrl+x", "shift+F5", "k"), 1):
             w.keys(key)
@@ -849,7 +856,7 @@ def programs(k):
         w.click(ptr, "more")
         w.click(ptr, "row:program:0", 0.9)
         check("programs: taken out, and a click beside the list closes it alone", s["at"] == "program:0" and w.state() and w.state()["list"] == "-", f"{s} {w.state()}")
-        w.click(ptr, "button:Save")
+        w.saved(ptr)
     finally:
         ptr.close()
     check("programs: with both taken out the file is what it was, byte for byte", w.file.read_text() == text, w.file.read_text())
