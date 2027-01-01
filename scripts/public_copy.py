@@ -133,8 +133,11 @@ def copy(repo, dest, work, lists, identity, host, release=RELEASE):
         if dest.exists():
             before = int(git(dest, "rev-list", "--count", "HEAD"))
             grown = git(new, "merge-base", "--is-ancestor", git(dest, "rev-parse", "HEAD"), "main", check=False).returncode == 0
-            tags = {t for t in git(dest, "show-ref", "--tags", check=False).stdout.splitlines()}
-            if not grown or tags - set(git(new, "show-ref", "--tags", check=False).stdout.splitlines()):
+            had, now = ({ref: i for i, ref in map(str.split, git(r, "show-ref", "--tags", check=False).stdout.splitlines())} for r in (dest, new))
+            # a release is tagged and signed in the copy, so its tag is there alone; it stays as long as its commit does
+            signed = {ref for ref in had.keys() - now.keys() if git(dest, "cat-file", "-t", had[ref]) == "tag"
+                      and git(dest, "merge-base", "--is-ancestor", ref, "HEAD", check=False).returncode == 0}
+            if not grown or any(now.get(ref) != i for ref, i in had.items() if ref not in signed):
                 old = set(git(dest, "rev-list", "HEAD").splitlines())
                 kept = len(old & set(git(new, "rev-list", "main").splitlines()))
                 raise Refused(f"{len(old) - kept} of the copy's {len(old)} commits would get another id (or a tag would); the copy is as it was")
@@ -206,6 +209,21 @@ def selftest():
         commit("a.md", "zorbel here\nZorbel at the start\non boxname\na quiet line\nmore, ZORBEL\n", "third")
         second = run()
         say(git(dest, "rev-list", "HEAD").splitlines()[1:] == ids and "3 commits, 1 new" in second, "a later commit changes no id")
+        git(dest, "tag", "-a", "-m", "a release", "v2", "HEAD~1")
+        tag = git(dest, "rev-parse", "v2")
+        commit("a2.md", "one more\n", "third and a half")
+        said = run()
+        say("4 commits, 1 new, 3 tags" in said and git(dest, "rev-parse", "v2") == tag, f"a release tagged in the copy stays, and the copy grows: {said.splitlines()[0]}")
+        git(dest, "tag", "mark")
+        say("or a tag would" in run(), "a bare name for a commit, made in the copy, is refused")
+        git(dest, "tag", "-d", "mark")
+        git(dest, "tag", "-f", "-a", "-m", "moved", "v1", "HEAD")
+        say("or a tag would" in run(), "a tag from here that somebody moved in the copy is refused")
+        # back to where it was, for the counts below
+        git(repo, "reset", "-q", "--hard", "HEAD~1")
+        shutil.rmtree(dest)
+        shutil.rmtree(work / "last")
+        run()
         head = git(dest, "rev-parse", "HEAD")
         (lists / "labels.tsv").write_text("zorbel\tthe other project\t\nquiet\tloud\t\n")
         say("3 of the copy's 3 commits" in run() and git(dest, "rev-parse", "HEAD") == head, "a new name that old text holds is refused, the copy as it was")
