@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Commits:** 76f29537 (fuzzing), 6397b699 (undo, open_with), cbdca2c0 (Shift+W), da1a4f05 (the draft on GitHub), ddf361ea (the
-  README), 655efa23 (the bench), and the ones after it up to the release
+  README), 655efa23 (the bench), 06428ceb (the version), and the ones after it up to the release
 - **Tier:** 2
 - **Tasks:** T-646, T-648, T-649, T-650, T-651, T-652, T-653
 - **Decisions:** D-541 (the comparison with everybody), D-542 (fuzzing comes back with releases), D-543 (Shift+W on a video),
@@ -58,6 +58,16 @@ The key was mpv's there. It does the same as on a picture now, and again goes ba
 The step tries five times over two minutes and looks for the draft before each try, for GitHub can answer with an error and have
 made it all the same. Tried in the private trial repo behind a `gh` that fails at its first call, once without making the draft
 and once after making it: each left one draft.
+
+## Nix builds blik without its tests (T-650)
+`nix run` built the tests as well, with a compiler for each core of about 1 GB, so a PC with 16 cores and 16 GB ran out of
+memory. Who runs the line of the README gets the program alone now. The tests are a second build of the same recipe, `checks` in
+`flake.nix`, which `pkg/nix/check.sh` runs with 8 compilers at a time.
+
+## The suites side by side on a box (bench_kit:D-186)
+A rig refuses to start beside other programs' load, and our own suites in the other lanes looked like that. They were started
+again up to eight times. bench_kit 0.4.20 takes the id of the program that starts them all, `BENCH_KIT_OURS`, and the second
+tries are gone.
 
 ## What the README says now
 Somebody read it as a stranger. What was wrong: "no" for Windows and macOS, which are there to try; that nobody outside has
