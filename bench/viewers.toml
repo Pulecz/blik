@@ -111,6 +111,15 @@ bin = "qview"
 pkg = "qview"
 note = "Qt6; AUR package"
 
+[qimgv]
+# 1.0.3alpha (T-652). The seed answers its first-run and what-is-new windows; the rest is as shipped. Its pictures keep their size on
+# screen unless they are larger than the window (`expandImage` false), as everywhere here.
+cmd = ["qimgv", "{file}"]
+next_key = "Right"
+bin = "qimgv"
+pkg = "qimgv"
+note = "Qt6; plays videos too; seed conf skips the first-run and what-is-new windows"
+
 [geeqie]
 # As shipped it opens with browser panes and the image in a side pane (the probe region would sit on the
 # file list); -f = fullscreen image-only view where Page_Down is next image.
