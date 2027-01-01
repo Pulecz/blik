@@ -12,7 +12,7 @@ if [ -n "$(git status --porcelain -- crates fuzz scripts/fuzz-run.py Cargo.toml 
     echo "CHECK FAIL: the crates or the fuzz crate differ from HEAD; the fleet ships HEAD: commit first"
     exit 2
 fi
-R=$(basename "$PWD"); unit=blik-fuzz-$(git rev-parse --short=8 HEAD)
+R=$(basename "$PWD"); unit=bench-kit-blik-fuzz-$(git rev-parse --short=8 HEAD)
 dest=bench/scratch/fleet-fuzz/$unit
 mkdir -p "$dest" bench/scratch/fleet-fuzz
 corpus=bench/scratch/fleet-fuzz/corpus.tar.zst
