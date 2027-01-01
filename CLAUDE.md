@@ -21,7 +21,7 @@ folder tree, and plays videos through libmpv. It will never be a raster editor (
 **Status (2027-01-01):** 0.8.12 is out with auditer's stamp, an alpha (D-508), tagged in `../blik_public` alone;
 here 0.6.156 is the last tag. The code map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
 pushes its `main` (D-527; docs/public-release.md).
-Next: 0.8.13 (T-649, T-648, T-646), when the owner says so.
+Next: the stamp and the tag of 0.8.13, then T-651.
 The releases: docs/HISTORY.md; milestone order: docs/ROADMAP.md.
 
 ## Self-test (before the first edit of a session)
