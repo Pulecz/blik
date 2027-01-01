@@ -7,7 +7,7 @@ Nothing here is done without the owner's yes to that step: the first push, the t
 stamp, as with the four projects before it. README.md says that there is no release yet and how to build, SECURITY.md what
 auditer has read. The tag and all that hangs on it wait for the stamp.
 
-**The release is 0.8 (D-508), and 0.8.9 is what goes out** (names people know, D-526; the owner has read those that
+**The release is 0.8 (D-508), and 0.8.10 is what goes out** (names people know, D-526; the owner has read those that
 no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
 the repairs of a read by a friend of the owner (T-621 to T-626), the link that shows a file (D-516) and the settings
 window (D-518, D-524). The rehearsal on GitHub is done (T-628, 0.8.4).
@@ -86,12 +86,13 @@ the owner types 1 to 3, the session does the rest. No tag goes with it, the old 
 
 ## The release
 Each step on the owner's own yes, after auditer's stamp.
-1. The signed tag `v0.8.9` in `../blik_public`, on the commit of the release; the owner's passphrase.
+1. The signed tag `v0.8.10` in `../blik_public`, on the commit of the release; the owner's passphrase.
 2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about an hour, five files as a draft)
    and `macos.yml`. A public repo pays nothing for them.
 3. The draft: the session loads the five files down, holds their sums and tries them; the owner publishes it.
 4. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
 5. The answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
+6. The lessons that had to wait until the repairs are public: the list in HANDOFF.md.
 The commands with the addresses are in `bench/local/release-day.md`, which git does not track.
 
 ## The rehearsal (2026-12-23, journal 0541)

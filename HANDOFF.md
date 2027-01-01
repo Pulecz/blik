@@ -3,13 +3,13 @@
 Onboarding for a fresh session: what is carried in-head, plus a self-test. Do the self-test
 first; if any item fails, stop and fix your understanding before touching anything.
 
-## What is left of the release round (written 2026-12-31; delete this section when it is done)
-What goes out is 0.8.9: 0.8.8 and the five rows that auditer left open after its look at it (T-642, D-531, D-532, journal
-0601). Where it was tried: docs/HISTORY.md. The names in it are the ones people know (D-526); the owner read the 161 that no
-program has and changed none.
-**The source is public since 2026-12-31, `main` alone and without a tag (D-527): https://github.com/Pulecz/blik. The release
-waits for auditer: the owner chose "stamp first, then the tag" on 2026-12-31.** What is left, in this order:
-1. **auditer looks once more** at what changed since e7a771b3 of the copy, on the owner's go in its chat; it says the price
+## What is left of the release round (written 2027-01-01; delete this section when it is done)
+What goes out is 0.8.10: 0.8.9 and the five rows that auditer left open after its look at it (T-643, D-533, journal 0602).
+Where it was tried: docs/HISTORY.md. The names in it are the ones people know (D-526); the owner read the 161 that no program
+has and changed none. **The source is public since 2026-12-31, `main` alone and without a tag (D-527):
+https://github.com/Pulecz/blik. The release waits for auditer: the owner chose "stamp first, then the tag" on 2026-12-31.**
+What is left, in this order:
+1. **auditer looks once more** at what changed since 06b1b711 of the copy, on the owner's go in its chat; it says the price
    first. The letter with a commit for each of its rows lies there.
 2. **What it still finds** is repaired, a LOW too: for blik's own code auditer gives no stamp with an open row.
 3. **Its stamp** counts for one commit. After that commit only `.auditer-stamp` and `.release-check` may change, so no line of
@@ -19,14 +19,18 @@ waits for auditer: the owner chose "stamp first, then the tag" on 2026-12-31.** 
    **Until then nobody pushes `main` of the copy:** the README would promise packages that do not exist. publish.sh refuses
    (`RELEASE_DAY=yes` lets it). A repair that has to go out before that day: `git revert` of that commit first, then the
    repair, the push, and the table once more as the last commit.
+5. **On that day, once the repairs are public,** the lessons of T-642 and T-643 go into the collection of security lessons, each
+   as how safe code looks: what may be skipped is matched by the whole name, and in doubt nothing is skipped; a table of a
+   program's options is held against the program itself; before a file is deleted it is still the one that was copied; a shell
+   with more rights writes only where nobody else can. Not before: until then the public source has the old code.
 - **How an update of the copy goes out:** `just public-copy`, read what is new in the copy, the read-through row in
   `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in the copy
   `git push origin main && git push github main`, then `after-push.sh look`. publish.sh does all but the reading.
 - `origin` is the private repo of this one, not the public one. The owner was asked three times whether `main` goes there, and
   did not answer: no push. The plans of 2026-12-30 and 2026-12-31 leave it out by name, and the owner approved them.
-- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.9/` (commit.sh, publish.sh, chain89.sh,
-  suites89both.sh, boxgate.sh). GitHub: `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone, and docs/names.md,
-  which a test reads. The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need
+- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.10/` (commit.sh, publish.sh, chain810.sh,
+  suites810both.sh, boxgate.sh; Windows: `win/`). GitHub: `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone,
+  and docs/names.md, which a test reads. The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need
   `bench/scratch/s22/clips`.
 
 ## What blik is

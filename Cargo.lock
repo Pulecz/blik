@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "blik"
-version = "0.8.9"
+version = "0.8.10"
 dependencies = [
  "arboard",
  "blik-core",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.8.9"
+version = "0.8.10"
 dependencies = [
  "blik-jxl-abi",
  "epaint_default_fonts",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "blik-jxl"
-version = "0.8.9"
+version = "0.8.10"
 dependencies = [
  "blik-jxl-abi",
  "jpegxl-sys",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "blik-jxl-abi"
-version = "0.8.9"
+version = "0.8.10"
 
 [[package]]
 name = "block-buffer"

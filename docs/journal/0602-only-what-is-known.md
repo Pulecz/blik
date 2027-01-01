@@ -1,7 +1,7 @@
 # 0602 - Only what is known
 
 - **Date:** 2027-01-01
-- **Commits:** a2976a3e (files), e475c485 (the Windows test), the one with the table of readers, and the one that sets the
+- **Commits:** a2976a3e (files), e475c485 (the Windows test), faaf700a (the table of readers), and the one that sets the
   version to 0.8.10
 - **Tier:** 2
 - **Tasks:** T-643
@@ -16,8 +16,8 @@
 shell. Three times in a row it was repaired by adding the spelling that was missing, and each time the next read found another
 one. A list of what is harmful is never complete. So now there is a list of what is harmless: for each shell and interpreter the
 options that stand alone, those with a value, those with a text. What is in no list is refused, with a message. Something that
-was forgotten costs an entry that would have been fine, and opens nothing. Of 56 new examples in the test the check of 0.8.9 let
-48 through.
+was forgotten costs an entry that would have been fine, and opens nothing. Of 62 new examples in the test the check of 0.8.9 let
+53 through.
 
 **The real programs tried it.** Writing down what each option of 19 programs does is a good way to get some wrong, and I did.
 A script took every option from their help and manuals, in pairs and in several orders, asked the check, and ran what was let
