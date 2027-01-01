@@ -727,3 +727,8 @@ it went out before auditer had read its repairs (D-534). The eleven before it ha
 day: GitHub's five files, each tried there in a fresh system, in 33 minutes; its zip on the Windows PC 496 steps in all 21 parts,
 no fail; `nix run github:Pulecz/blik/v0.8.11` and the AUR's recipe in fresh containers, a picture shown and a clip played on
 Wayland and on X11; the Mac's tests. Published at 14:02 as a pre-release.
+What auditer left open after its look at 0.8.11 is repaired: no word of an entry of `[open_with]` is passed over unasked, and an
+undo leaves alone what somebody touched since (T-645, T-647, D-538); the README's film moves on GitHub, and its mirror has a line
+(D-535, D-536) = 0.8.12 (2027-01-01, one Arch package, its own 1,368 tests; desktop's ten suites on it 1,427 checks: four failed
+beside another project's build, each because its test did not wait for what it read; with that repaired, settings and plugin passed
+twice; GitHub's Mac 1,330 tests; the undo of a copy, an export and two edits on a folder mounted over ssh).
