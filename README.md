@@ -7,6 +7,8 @@ written by Claude Opus 4.8, Claude Fable 5, Claude Fable 5.2, Claude Opus 5.5 an
 [llm_slop_rules](https://github.com/Pulecz/llm_slop_rules). The macOS version is by a Mac user, with Claude Opus 5.6. No human
 wrote any of it line by line. Treat it as potentially dangerous: it may contain hallucinated code.
 
+Mirror: [git.pulec.foo](https://git.pulec.foo/blik)
+
 Bug reports and pull requests go to https://github.com/Pulecz/blik/issues. For a security problem, which stays private, do
 what `SECURITY.md` says.
 
@@ -20,9 +22,9 @@ plays videos in the same window through libmpv, one or many side by side, compar
 pane, and makes smaller, converted or cleaned copies. It is deliberately NOT a raster editor (that is
 GIMP/Krita) and NOT a photo-management DAM.
 
-[![Four videos playing side by side in one blik window](docs/media/film.jpg)](docs/media/film.webm)
+[![Four videos playing side by side in one blik window](docs/media/film.webp)](docs/media/film.webm)
 
-The film (40 seconds, no sound, a click opens it): from picture to picture, the facts about one, the folder tree, two pictures
+The film (40 seconds, no sound): from picture to picture, the facts about one, the folder tree, two pictures
 sorted into numbered folders and one of them back, the grid, two pictures compared, a video, four videos. The line at the
 bottom names each key.
 

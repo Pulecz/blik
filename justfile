@@ -164,7 +164,7 @@ clean-scratch YES="":
 code-map WORD="":
     @python -I scripts/code-map.py {{quote(WORD)}}
 
-# make the README's pictures and film again (docs/media), headless, on CC0 material: just demo [stills] [film]; about 80 s (T-069)
+# make the README's pictures and film again (docs/media), headless, on CC0 material: just demo [stills] [film] [moving]; about 100 s (T-069)
 demo *PARTS:
     python -I scripts/demo-shots.py {{PARTS}}
 

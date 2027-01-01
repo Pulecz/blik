@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""T-069: the README's pictures and its film, made again by one command: just demo [stills] [film]
+"""T-069: the README's pictures and its film, made again by one command: just demo [stills] [film] [moving]
 
 blik runs in bench_kit's private headless sway, never on the owner's screen, on CC0 and public-domain material only
 (bench/sets/SOURCES.toml, SOURCES-videos.toml; nothing to credit, the authors stand there). It sees a photo library made
@@ -9,6 +9,8 @@ keyboard after a focus check and each waits for the frame that took it.
   stills   docs/media/*.jpg, 1600 x 900: zabagit shows png, jpg, gif and svg, 2 MiB of them on a page (D-490)
   film     docs/media/film.webm (AV1, no sound, under 4 MiB) and its still film.jpg. A line under the window names each
            key when it is pressed: the script writes the times down and burns them in below the picture, not over it.
+  moving   docs/media/film.webp, out of film.webm and made with it: a picture that moves by itself, for GitHub, which plays no
+           film of a repo. zabagit makes a player of film.webm and film.jpg and never loads this one (D-536).
 
 BLIK=<a blik> picks the binary (default the installed one). Pauses in the film are its pace, not a check.
 """
@@ -37,7 +39,7 @@ OUT = ROOT / "docs" / "media"
 SETS = ROOT / "bench" / "images"
 STILL, FILM = (1600, 900), (1280, 720)
 CAPTION = 48  # px under the film's window
-STILL_CAP, FILM_CAP = 280 * 1024, 4 * 1024 * 1024
+STILL_CAP, FILM_CAP = 280 * 1024, 4 * 1024 * 1024  # the moving picture has the film's
 FFMPEG = ("ffmpeg", "-v", "error", "-nostdin", "-init_hw_device", "vulkan")
 KEEPERS = "Pictures/2026/2026-12 Keepers"
 SEEN = Path("/mnt/nas")
@@ -273,6 +275,17 @@ def film_still(video, at):
     save(im, "film")
 
 
+def moving():
+    out = OUT / "film.webp"
+    for quality in (60, 50, 40):
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(OUT / "film.webm"), "-vf", "fps=10,scale=800:-2:flags=lanczos",
+                        "-c:v", "libwebp_anim", "-quality", str(quality), "-compression_level", "4", "-loop", "0", str(out)], check=True)
+        if out.stat().st_size <= FILM_CAP:
+            print(f"moving picture: {out.stat().st_size / 2**20:.2f} MiB, quality {quality}", flush=True)
+            return
+    raise SystemExit("demo: the moving picture stays over 4 MiB")
+
+
 def film(rig, kb, library):
     raw = SCRATCH / "film-raw.mkv"
     drv = rig.driver_env()
@@ -328,6 +341,7 @@ def film(rig, kb, library):
     else:
         raise SystemExit("demo: the film stays over 4 MiB")
     film_still(out, length - 2)
+    moving()
     print(f"film: {length:.1f} s, {out.stat().st_size / 2**20:.2f} MiB, crf {crf}; captions: "
           + "; ".join(f"{a:.1f} {text}" for a, text in said if text), flush=True)
 
@@ -337,8 +351,10 @@ def main():
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__, arguments=True)
     what = sys.argv[1:] or ["stills", "film"]
-    if set(what) - {"stills", "film"}:
-        raise SystemExit("usage: demo-shots.py [stills] [film]")
+    if set(what) - {"stills", "film", "moving"}:
+        raise SystemExit("usage: demo-shots.py [stills] [film] [moving]")
+    if what == ["moving"]:
+        return moving()
     for tool in ("bwrap", "grim", "wf-recorder", "ffmpeg", "vips"):
         if not shutil.which(tool):
             raise SystemExit(f"demo: {tool} is missing")
