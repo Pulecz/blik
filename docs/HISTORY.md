@@ -713,4 +713,9 @@ What auditer left open after its look at 0.8.8 is repaired: the default app by t
 no link (T-640 to T-642, D-531, D-532) = 0.8.9 (2026-12-31, one Arch package, its own 1,355 tests; testpc's ten suites on it
 1,426 checks, no fail; GitHub's Mac 1,317 tests; Windows 148 steps in the parts files, edit, settings and links, and both runs
 that are broken off).
-No tag for any of the ten before auditer has read them.
+What auditer left open after its look at 0.8.9 is repaired: an entry of `[open_with]` is taken only when it is known to be
+harmless, and nothing is deleted that changed meanwhile (T-643, D-533) = 0.8.10 (2027-01-01, one Arch package, its own 1,359
+tests; testpc's ten suites on it 1,426 checks, no fail; GitHub's Mac 1,321 tests; Windows 148 steps in the parts files, edit,
+settings and links, without the look for a white flash, for another window lay over that spot; both runs that are broken off;
+a photo saved while it moves to another disk: 0.8.9 loses the new one, 0.8.10 keeps both).
+No tag for any of the eleven before auditer has read them.
