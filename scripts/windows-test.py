@@ -715,11 +715,13 @@ def session(folder, steps, fill, shots=None):
 
     def away():
         """What a run left there, this one or an earlier one that was ended from outside: its programs end, what it changed is put
-        back, and its folder goes. A program without rights does all that. Returns why not, or nothing."""
+        back, and its folder goes. A program without rights does all that. A folder that the driver did not make is left alone.
+        Returns why not, or nothing."""
         answer = f"back-{secrets.token_hex(6)}.txt"
-        got = there(rf'if (Test-Path {THERE}) {{ C:\exarch\bin\open.ps1 powershell.exe "{script} -Back {answer}" C:\exarch\work; '
+        got = there(rf'if (Test-Path {THERE}) {{ if (((Get-Item -Force {THERE}).Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not (Get-Acl {THERE}).AreAccessRulesProtected) '
+                    rf'{{ "not a folder of this test: left alone"; exit 1 }}; C:\exarch\bin\open.ps1 powershell.exe "{script} -Back {answer}" C:\exarch\work; '
                     rf'$end = (Get-Date).AddSeconds(60); while ((Test-Path {THERE}) -and -not (Test-Path {THERE}\{answer}) -and (Get-Date) -lt $end) {{ Start-Sleep -Milliseconds 100 }}; '
-                    rf'if (Test-Path {THERE}\{answer}) {{ Get-Content {THERE}\{answer}; exit 1 }}; if (Test-Path {THERE}) {{ "not put back: no answer"; exit 1 }} }}')
+                    rf'if (Test-Path {THERE}\{answer}) {{ Get-Content {THERE}\{answer}; exit 1 }}; if (Test-Path {THERE}) {{ "not put back: no answer, or not a folder of this test"; exit 1 }} }}')
         return f"FAIL {(got.stdout + got.stderr).strip()}" if got.returncode else ""
 
     try:

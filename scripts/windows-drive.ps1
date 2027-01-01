@@ -9,11 +9,24 @@
 # What a part changes in the account (the bin, who answers blik:// links) is written down before it is changed, and put back by the
 # next part, at the end, and when the run breaks off. `windows-drive.ps1 FOLDER -Back NAME` does that for a run that was ended from
 # outside: it ends the driver and what it started first, and takes FOLDER away; when it cannot, FOLDER\NAME says why. It needs no
-# more rights than the driver, and gets none: no shell with more of them writes or deletes in FOLDER.
+# more rights than the driver, and gets none: no shell with more of them writes or deletes in FOLDER. Anybody can guess FOLDER's
+# name and make it first, so the driver makes it closed to other accounts, and -Back leaves one alone that is not made so.
 # -From DIR: where the files were sent to, a folder that only administrators write in; they are copied into FOLDER first.
 param([string]$Folder, [string]$From, [string]$Back)
 $ErrorActionPreference = "Stop"
 $kept = "$Folder\before.txt"; $user = [Microsoft.Win32.Registry]::CurrentUser
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+# whether FOLDER is one that the driver made: no link, this account's own, and with a list of its own
+function Ours {
+    $d = Get-Item -Force -LiteralPath $Folder -ErrorAction SilentlyContinue
+    if (-not $d -or $d.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    $list = $d.GetAccessControl()
+    $list.AreAccessRulesProtected -and $list.GetOwner([Security.Principal.SecurityIdentifier]) -eq $me
+}
+# the key that holds how large this account's bin on C: is
+function BinKey {
+    "Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + ((Get-Volume -DriveLetter C).UniqueId -replace "^.*(\{.*\}).*$", '$1')
+}
 # the values NAMES of the key PATH as they are now; "*" where there is no such key
 function Keep($path, $names) {
     if ((Test-Path $kept) -and @(Get-Content $kept -Encoding UTF8 | Where-Object { $_.StartsWith("$path`t") })) { return }
@@ -28,7 +41,14 @@ function Keep($path, $names) {
 }
 function PutBack {
     if (-not (Test-Path $kept)) { return }
-    foreach ($line in @(Get-Content $kept -Encoding UTF8)) {
+    $lines = @(Get-Content $kept -Encoding UTF8)
+    # what a part may change, and no more: a line with another key ends this before anything is put back
+    $may = @{ "Software\Classes\blik" = "*", "", "URL Protocol"; "Software\Classes\blik\shell\open\command" = "*", ""; (BinKey) = "*", "MaxCapacity", "NukeOnDelete" }
+    foreach ($line in $lines) {
+        $path, $name = ($line -split "`t", 4)[0, 1]
+        if (-not $may.ContainsKey($path) -or $may[$path] -notcontains $name) { throw "before.txt names a value that no part changes: $path, $name" }
+    }
+    foreach ($line in $lines) {
         $path, $name, $kind, $old = $line -split "`t", 4
         if ($name -eq "*") { $user.DeleteSubKeyTree($path, $false); continue }
         $key = $user.CreateSubKey($path)
@@ -57,6 +77,8 @@ function EdgeEnds {
     throw "an Edge of this run does not end"
 }
 if ($Back) {
+    # nothing in it is believed, and no answer is written there
+    if (-not (Ours)) { exit 2 }
     trap {
         # written beside and renamed, so the reader never sees half a file
         Set-Content "$Folder\back.part" "not put back: $($_.Exception.Message)" -Encoding UTF8
@@ -86,11 +108,18 @@ if ($Back) {
 # what goes wrong outside a step ends the run, and the reader hears it
 trap {
     $why = "FAIL the driver, line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
-    try { PutBack } catch { $why += "; not put back: $($_.Exception.Message)" }
-    Set-Content "$Folder\log.txt" $why -Encoding UTF8; exit 1
+    if (Ours) {
+        try { PutBack } catch { $why += "; not put back: $($_.Exception.Message)" }
+        Set-Content "$Folder\log.txt" $why -Encoding UTF8
+    }
+    exit 1
 }
 if (Test-Path $Folder) { throw "$Folder is there already" }
-New-Item -ItemType Directory $Folder | Out-Null
+# with its list from its first moment: this account, the administrators and the system
+$list = New-Object Security.AccessControl.DirectorySecurity
+$list.SetSecurityDescriptorSddlForm("D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;$me)", "Access")
+[IO.Directory]::CreateDirectory($Folder, $list) | Out-Null
+if (-not (Ours)) { throw "$Folder is not as it was made" }
 Copy-Item -Recurse -Force "$From\*" $Folder
 Set-Location $Folder; [Environment]::CurrentDirectory = $Folder
 Mine (Get-Process -Id $PID)
@@ -350,8 +379,7 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             "small" {
                 # this account's bin holds N MB from now on, or is switched off ("none"), until the next part or the end. More than
                 # is in it already: Windows throws out the oldest to make room, and others test on this PC too
-                $id = (Get-Volume -DriveLetter C).UniqueId -replace "^.*(\{.*\}).*$", '$1'
-                $path = "Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$id"
+                $path = BinKey
                 Keep $path "MaxCapacity", "NukeOnDelete"
                 $key = $user.OpenSubKey($path, $true)
                 if (-not $key -or -not $key.GetValue("MaxCapacity")) { throw "no size of the bin under $path" }
