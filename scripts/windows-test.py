@@ -113,6 +113,17 @@ rename {THERE}\pics\p0.png {THERE}\pics\p9.png
 said renamed 1 held
 remove {THERE}\pics\p9.png
 title p3.png (2/3)
+key shift+1
+file {THERE}\kept\p3.png
+key u
+nofile {THERE}\kept\p3.png
+title p3.png (2/3)
+key shift+1
+file {THERE}\kept\p3.png
+sneak {THERE}\kept\p3.png
+key u
+then p3.png changed since the copy - kept
+file {THERE}\kept\p3.png
 quit
 file {THERE}\local\blik\state\events.log
 """

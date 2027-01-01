@@ -4,6 +4,7 @@
 # (pkg/smoke.sh); then its tests, a build of their own, by CORES compilers at a time (8). Uploads nothing.
 #
 # usage: bash pkg/nix/check.sh [-C PROJECT] [--worktree] TAG
+#        bash pkg/nix/check.sh tree           this tree as it lies there, for a box it was sent to without its git
 #        bash pkg/nix/check.sh lock           writes flake.lock for today's nixpkgs
 #   --worktree   flake.nix, flake.lock and pkg/ as they are in the working tree, for a tag that has none yet; the run says so
 # What Nix downloads and builds stays in the podman volume blik-nix (about 8 GB), so a second run is short.
@@ -33,8 +34,14 @@ while [ $# -gt 1 ]; do
         *) die "unknown option $1" ;;
     esac
 done
-[ $# = 1 ] || die "usage: check.sh [-C PROJECT] [--worktree] TAG, or check.sh lock"
-git -C "$project" archive --prefix=src/ "$1" | tar -x -C "$work"
+[ $# = 1 ] || die "usage: check.sh [-C PROJECT] [--worktree] TAG, check.sh tree, or check.sh lock"
+if [ "$1" = tree ]; then
+    [ ! -e "$project/.git" ] || die "this tree has its git: name a commit"
+    mkdir "$work/src"
+    tar -C "$project" -c --exclude="./pkg/nix/work.*" . | tar -x -C "$work/src"
+else
+    git -C "$project" archive --prefix=src/ "$1" | tar -x -C "$work"
+fi
 if [ -n "$worktree" ]; then
     echo "nix: the flake is the working tree's, not the release's until it is in a tag"
     cp "$root/flake.nix" "$root/flake.lock" "$work/src/"

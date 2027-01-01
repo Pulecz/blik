@@ -2,7 +2,8 @@
 
 - **Date:** 2027-01-01
 - **Commits:** 76f29537 (fuzzing), 6397b699 (undo, open_with), cbdca2c0 (Shift+W), da1a4f05 (the draft on GitHub), ddf361ea (the
-  README), 655efa23 (the bench), 06428ceb (the version), 89d9e1ba (the suites), and the ones after it up to the release
+  README), 655efa23 (the bench), 06428ceb (the version), 89d9e1ba (the suites), 2c9e03f0 (Nix), and the ones after it up to the
+  release
 - **Tier:** 2
 - **Tasks:** T-646, T-648, T-649, T-650, T-651, T-652, T-653
 - **Decisions:** D-541 (the comparison with everybody), D-542 (fuzzing comes back with releases), D-543 (Shift+W on a video),

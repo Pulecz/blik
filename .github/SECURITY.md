@@ -14,12 +14,13 @@ trusts and where each input is held, is DESIGN.md section 34.
 auditer is [fuguhiki](https://github.com/Pulecz/fuguhiki), a tool of the same owner: scanners, and a language model that reads
 the code without being told what its author claims. Nobody outside has reviewed blik.
 
-**auditer has read all of blik up to 0.8.12 (2027-01-01), and 0.8.12 has its stamp.** The stamp is the file `.auditer-stamp`
-in the root of `main`. It names the commit at which each finding was repaired, or kept for a written reason: the one of the
-tag `v0.8.12`. The file came one commit later, so the source of the tag does not have it (D-539). What changed on `main` after
-that commit is not read yet. A finding that is small (LOW) may wait for the next version (D-537); four do, and the stamp names
-each. Whoever has 0.8.11 and programs of their own under `[open_with]` should take 0.8.12. The check script that blik takes
-from its standard (`scripts/check-standard.sh`, not a part of the program) is the one that has a stamp of its own.
+**auditer has read all of blik up to 0.8.12 (2027-01-01), and 0.8.12 has its stamp.** The stamp is the file `.auditer-stamp` in
+the root of `main`. It names the commit at which each finding was repaired, or kept for a written reason: the one of the tag
+`v0.8.12`. The file came one commit later, so the source of the tag does not have it (D-539). What changed on `main` after that
+commit, 0.8.13 with it, is not read yet. A finding that is small (LOW) may wait for the next version (D-537); four did, the
+stamp names each, and 0.8.13 repairs them (journal 0607). A stamp belongs to one version: each later one waits for its own.
+Whoever has 0.8.11 and programs of their own under `[open_with]` should take 0.8.12. The check script that blik takes from its
+standard (`scripts/check-standard.sh`, not a part of the program) is the one that has a stamp of its own.
 
 - Dependencies: `cargo deny check` (licences, RustSec advisories, crates only from crates.io) passes before every release
   since 0.6.102. Its first run found that 0.6.40 .. 0.6.100 had shipped known rustls, rustls-webpki and wasmtime

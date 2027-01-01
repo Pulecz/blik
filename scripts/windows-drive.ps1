@@ -375,6 +375,12 @@ foreach ($line in Get-Content "$Folder\steps.txt" -Encoding UTF8) {
             }
             "rename" { $a, $b = $rest -split " ", 2; Move-Item $a $b }
             "remove" { Remove-Item $rest }
+            "sneak" {
+                # another program saves the file: one other byte, the same size, and the old time of writing set again
+                $when = [IO.File]::GetLastWriteTimeUtc($rest); $all = [IO.File]::ReadAllBytes($rest)
+                $all[$all.Length - 1] = $all[$all.Length - 1] -bxor 1
+                [IO.File]::WriteAllBytes($rest, $all); [IO.File]::SetLastWriteTimeUtc($rest, $when)
+            }
             "pad" { $a, $n = $rest -split " (?=\d+$)"; $f = [IO.File]::OpenWrite($a); $f.SetLength($f.Length + [int]$n * 1MB); $f.Close() }
             "small" {
                 # this account's bin holds N MB from now on, or is switched off ("none"), until the next part or the end. More than
