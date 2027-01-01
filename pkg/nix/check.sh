@@ -1,6 +1,7 @@
 #!/bin/bash
 # pkg/nix/check.sh - the flake built and tried in rootless podman, on a system that has only Nix (T-549): `nix build` of a commit
-# or tag, then blik has to show a picture and play a clip there (pkg/smoke.sh). Uploads nothing.
+# or tag as people do it, all cores and no more memory than MEMORY (12g, T-650); blik has to show a picture and play a clip there
+# (pkg/smoke.sh); then its tests, a build of their own, by CORES compilers at a time (8). Uploads nothing.
 #
 # usage: bash pkg/nix/check.sh [-C PROJECT] [--worktree] TAG
 #        bash pkg/nix/check.sh lock           writes flake.lock for today's nixpkgs
@@ -43,9 +44,10 @@ if [ -n "$worktree" ]; then
 fi
 began=$SECONDS log=$root/pkg/nix/check.log
 # sway, grim, i3 and Xvfb come from the same nixpkgs; `nix run` is what the README tells people to type
-podman run --rm -v blik-nix:/nix -v "$work/src":/src:ro -w /tmp "$image" sh -euc "
+podman run --rm --memory "${MEMORY:-12g}" -v blik-nix:/nix -v "$work/src":/src:ro -w /tmp "$image" sh -euc "
     $nix build --no-link --print-build-logs path:/src
     $nix run path:/src -- --version
     $nix shell --inputs-from path:/src path:/src nixpkgs#sway-unwrapped nixpkgs#grim nixpkgs#i3 nixpkgs#xvfb --command sh /src/pkg/smoke.sh
+    $nix build --no-link --print-build-logs --cores ${CORES:-8} path:/src#checks.x86_64-linux.tests
 " > "$log" 2>&1 </dev/null || { tail -n 30 "$log"; die "failed, $log"; }
-echo "nix: PASS in $((SECONDS - began)) s: $(tail -n 1 "$log")"
+echo "nix: PASS in $((SECONDS - began)) s: $(grep '^smoke' "$log" | tail -n 1), $(grep -c 'test result: ok' "$log") test programs"

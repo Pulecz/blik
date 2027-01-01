@@ -19,5 +19,7 @@
         };
         default = blik;
       };
+      # the tests, for pkg/nix/check.sh; `nix flake check` starts as many compilers as there are cores, `--cores 8` holds it
+      checks.${system}.tests = self.packages.${system}.blik.override { testsOnly = true; };
     };
 }

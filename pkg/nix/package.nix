@@ -1,4 +1,6 @@
 # blik for Nix (T-549, D-449), called by flake.nix. All features: Nix unstable has every library new enough.
+# Without the tests: Nix starts a compiler for each core, for the tests of about 1 GB each, and a PC with 16 cores has no 16 GB
+# for them (T-650). They are a build of their own, `testsOnly`, for whoever changes blik (pkg/nix/check.sh).
 {
   lib,
   rustPlatform,
@@ -22,9 +24,26 @@
   wayland,
   src,
   version,
+  testsOnly ? false,
 }:
+let
+  features = map (f: "blik/${f}") [
+    "turbo"
+    "avif-out"
+    "heif"
+    "libwebp"
+    "png-squeeze"
+    "jxl"
+    "ipc"
+    "http"
+    "chrome-icons"
+    "wasm"
+    "video"
+    "comics"
+  ];
+in
 rustPlatform.buildRustPackage {
-  pname = "blik";
+  pname = if testsOnly then "blik-tests" else "blik";
   inherit src version;
   cargoLock.lockFile = ../../Cargo.lock;
 
@@ -45,24 +64,14 @@ rustPlatform.buildRustPackage {
   env.CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER = "wasm-ld";
 
   buildNoDefaultFeatures = true;
-  buildFeatures = map (f: "blik/${f}") [
-    "turbo"
-    "avif-out"
-    "heif"
-    "libwebp"
-    "png-squeeze"
-    "jxl"
-    "ipc"
-    "http"
-    "chrome-icons"
-    "wasm"
-    "video"
-    "comics"
-  ];
-  cargoBuildFlags = [
-    "--package=blik"
-    "--package=blik-jxl"
-  ];
+  # the tests want the JPEG XL module alone
+  buildType = if testsOnly then "debug" else "release";
+  buildFeatures = lib.optionals (!testsOnly) features;
+  cargoBuildFlags = [ "--package=blik-jxl" ] ++ lib.optional (!testsOnly) "--package=blik";
+
+  doCheck = testsOnly;
+  checkNoDefaultFeatures = true;
+  checkFeatures = features;
   # the tests as cargo builds them on their own, their libraries without optimisation: with the release flags of the program
   # they took longer than the program itself
   checkType = "debug";
@@ -81,14 +90,13 @@ rustPlatform.buildRustPackage {
   # the tests pack comic books with bsdtar, and open libarchive and the JPEG XL module, some through a blik beside it
   nativeCheckInputs = [ libarchive ];
   preCheck = ''
-    install -D target/*/release/libblik_jxl.so target/release/libblik_jxl.so
-    install -D target/release/libblik_jxl.so target/x86_64-unknown-linux-gnu/debug/libblik_jxl.so
+    install -D target/x86_64-unknown-linux-gnu/debug/libblik_jxl.so target/release/libblik_jxl.so
     export LD_LIBRARY_PATH=${lib.getLib libarchive}/lib
   '';
 
   # blik looks for its JPEG XL module beside itself, and opens the libraries named here while it runs. Where there is no
   # /run/opengl-driver (any distribution but NixOS) it gets the OpenGL of Mesa from here: AMD, Intel, or the processor.
-  postInstall = ''
+  postInstall = lib.optionalString (!testsOnly) ''
     mkdir -p $out/libexec/blik
     mv $out/bin/blik $out/lib/libblik_jxl.so $out/libexec/blik/
     makeShellWrapper $out/libexec/blik/blik $out/bin/blik \
