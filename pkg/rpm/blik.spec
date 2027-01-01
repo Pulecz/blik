@@ -31,7 +31,7 @@
 %global skips %{skips} --skip p3_heif_icc_and_avif_colour_tag --skip grid_heic_tile_by_tile --skip a_workers_context_holds_its_tiles
 
 Name:           blik
-Version:        0.8.11
+Version:        0.8.12
 Release:        1%{?dist}
 Summary:        Keyboard-driven viewer for pictures and videos that sorts them into folders
 # cargo2rpm license-summary of the vendored crates (skill_rpm D-018):
@@ -188,6 +188,9 @@ install -Dm0755 target/release/libblik_jxl.so target/debug/libblik_jxl.so
 %endif
 
 %changelog
+* Fri Jan 01 2027 pulec - 0.8.12-1
+- Release 0.8.12
+
 * Fri Jan 01 2027 pulec - 0.8.11-1
 - Release 0.8.11
 

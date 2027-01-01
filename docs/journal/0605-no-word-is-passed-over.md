@@ -1,7 +1,7 @@
 # 0605 - No word is passed over
 
 - **Date:** 2027-01-01
-- **Commits:** 665c1338 (the words), this commit (undo), and the ones with the README and the version 0.8.12
+- **Commits:** 665c1338 (the words), 20349d4e (undo), ca58e481 (the README), and this one with the version 0.8.12
 - **Tier:** 2
 - **Tasks:** T-645, T-647; T-648 is new
 - **Decisions:** D-538 (what an undo asks), D-535 (the mirror), D-536 (the film), D-537 (a LOW may wait); D-533 is carried on

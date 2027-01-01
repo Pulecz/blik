@@ -19,7 +19,7 @@ of kindred users: it views, riffles and culls (numbered-target moves, trash, und
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
 **Status (2027-01-01):** 0.8.11 is the first public release, an alpha (D-508), tagged as `v0.8.11` in `../blik_public`
-alone; here 0.6.156 is the last tag. It went out before auditer's stamp, which a later version gets (D-534, T-107). The code
+alone; here 0.6.156 is the last tag. 0.8.12 has auditer's three rows on it and is tagged once the stamp is there (T-107). The code
 map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
 pushes its `main` (D-527; docs/public-release.md).
 Next: the release round (T-107): HANDOFF.md.

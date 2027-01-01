@@ -5,22 +5,24 @@ first; if any item fails, stop and fix your understanding before touching anythi
 
 ## What is left of the release round (written 2027-01-01; delete this section when it is done)
 **0.8.11 is the first public release: out since 2027-01-01, a pre-release on GitHub, before auditer's stamp** (D-534; T-644,
-journals 0603 and 0604). Where it was tried: docs/HISTORY.md.
-1. **The AUR** waits for the owner's push (H-219). The repository lies ready in the owner's folder of AUR packages.
-2. **The next version** has what auditer finds, T-645 and T-646. Its tag makes GitHub build every package again: 33 minutes,
-   nothing of it here. docs/public-release.md, "The release"; the commands are in `bench/local/release-day.md`.
+journals 0603 and 0604). auditer has read it: three rows, repaired in 0.8.12 (T-645, T-647, journal 0605).
+1. **0.8.12 lies in the public copy without a tag** and waits for auditer's answer (its T-255). With its stamp the owner signs
+   the tag, and GitHub builds every package: 33 minutes, nothing of it here. docs/public-release.md, "The release"; the
+   commands are in `bench/local/release-day.md`. The owner has agreed to all of that by approving the plan of 2027-01-01.
    `release-check` names the time zone in the tag v0.8.11 for good; publish.sh passes over that one line.
-3. **auditer reads 0.8.11** on the owner's go in its chat. What it finds goes into the next version. Its question to the owner
-   whether a LOW in blik's own code may wait for the next version is open.
-4. **Its stamp** counts for one commit. After that commit only `.auditer-stamp` and `.release-check` may change, so what
+2. **A LOW in blik's own code may wait for the next version** (D-537), named in `.auditer-stamp`. Above LOW: repair, and the
+   look again.
+3. **The AUR** starts with 0.8.12. The repository lies ready in the owner's folder of AUR packages with the recipe of 0.8.11,
+   which was never pushed, and its own git settings name the key. The push is the owner's: a new item for it on that day.
+4. **The stamp** counts for one commit. After that commit only `.auditer-stamp` and `.release-check` may change, so what
    SECURITY.md says at its top about the stamp has to be true before it.
 - **How an update of the copy goes out:** `just public-copy`, read what is new in the copy, the read-through row in
   `.release-check` here, `just public-copy`, `release-check` (nothing but the stamp), then in the copy
   `git push origin main && git push github main`, then `after-push.sh look`. publish.sh does all but the reading.
 - `origin` is the private repo of this one, not the public one. The owner was asked three times whether `main` goes there, and
   did not answer: no push. The plans of 2026-12-30 and 2026-12-31 leave it out by name, and the owner approved them.
-- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.11/` (commit.sh, publish.sh, chain811.sh,
-  suites811both.sh, boxgate.sh; Windows: `win/`). GitHub: `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone,
+- Scripts with their paths and the version set: `~/.cache/blik/run-0.8.12/` (commit.sh, publish.sh, chain812.sh,
+  suites812both.sh, boxgate.sh; Windows: `win/`). GitHub: `~/.cache/blik/github-trial/rehearse.sh push` takes the code alone,
   and docs/names.md, which a test reads. The drawing's source: `~/.cache/blik/settings-canvas/` (editors.py). The suites need
   `bench/scratch/s22/clips`.
 

@@ -5,7 +5,8 @@ Nothing here is done without the owner's yes to that step: the first push, the t
 
 **Two parts since 2026-12-31 (D-527): the source first, the release later.** `main` went out without a tag and before auditer's
 stamp, as with the four projects before it. **Since 2027-01-01 the release does not wait for the stamp either (D-534):** 0.8.11
-goes out, SECURITY.md says at its top what auditer has not read, and a later version gets the stamp.
+goes out, SECURITY.md says at its top what auditer has not read, and a later version gets the stamp. 0.8.12 is meant to be that
+one: its source is public first, and its tag comes with the stamp. A LOW may wait for the version after it (D-537).
 
 **The release is 0.8 (D-508), and 0.8.11 is what goes out** (names people know, D-526; the owner has read those that
 no program has). What stands below as done for 0.7.0 stays done. Since then came the Mac version (D-515, T-618),
