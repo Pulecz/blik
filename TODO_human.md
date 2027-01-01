@@ -29,7 +29,7 @@ Report back "done", plus anything that looked wrong.
 - **H-219** (2027-01-01, unblocks T-069) Push blik 0.8.11 to the AUR, where the name `blik` is free. The recipe is committed in
   `~/aur_maintain/blik`; it was built from the public tag in a fresh Arch, with 1,360 tests.
   1. ```sh
-     cd ~/aur_maintain/blik && git push -u origin master
+     cd ~/aur_maintain/blik && GIT_SSH_COMMAND='ssh -i ~/.ssh/aur -o IdentitiesOnly=yes' git push -u origin master
      ```
      you should see: `* [new branch] master -> master`
 
