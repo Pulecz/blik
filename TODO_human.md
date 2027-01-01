@@ -26,6 +26,13 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 
+- **H-219** (2027-01-01, unblocks T-069) Push blik 0.8.11 to the AUR, where the name `blik` is free. The recipe is committed in
+  `~/aur_maintain/blik`; it was built from the public tag in a fresh Arch, with 1,360 tests.
+  1. ```sh
+     cd ~/aur_maintain/blik && git push -u origin master
+     ```
+     you should see: `* [new branch] master -> master`
+
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

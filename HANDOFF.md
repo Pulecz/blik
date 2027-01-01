@@ -4,19 +4,14 @@ Onboarding for a fresh session: what is carried in-head, plus a self-test. Do th
 first; if any item fails, stop and fix your understanding before touching anything.
 
 ## What is left of the release round (written 2027-01-01; delete this section when it is done)
-**0.8.11 is the first public release, and it goes out before auditer's stamp** (D-534; T-644, journal 0603). The owner chose so
-after four looks in a row had each found something small in the repairs of the one before. Where it was tried: docs/HISTORY.md.
-1. **The release day:** docs/public-release.md, "The release"; the commands with their addresses in
-   `bench/local/release-day.md`. The tag `v0.8.11` is in the copy alone, signed by the owner. A fault in it is repaired in a
-   new version, never by a new tag of the same name. publish.sh lets `main` out with `RELEASE_DAY=yes`, for the README names
-   the packages.
-2. **Once the repairs are public,** the lessons of T-642 to T-644 go into the collection of security lessons, each as how safe
-   code looks: what may be skipped is matched by the whole name, and in doubt nothing is skipped; a table of a program's options
-   is held against the program itself; before a file is deleted it is still the one that was copied; a shell with more rights
-   writes only where nobody else can; an option and its value are one thing, in one word or in two.
-3. **auditer reads 0.8.11** on the owner's go in its chat. What it finds goes into the next version; the next tag makes GitHub
-   build every package again (half an hour to an hour, nothing of it here). Its question to the owner whether a LOW in blik's
-   own code may wait for the next version is open.
+**0.8.11 is the first public release: out since 2027-01-01, a pre-release on GitHub, before auditer's stamp** (D-534; T-644,
+journals 0603 and 0604). Where it was tried: docs/HISTORY.md.
+1. **The AUR** waits for the owner's push (H-219). The repository lies ready in the owner's folder of AUR packages.
+2. **The next version** has what auditer finds, T-645 and T-646. Its tag makes GitHub build every package again: 33 minutes,
+   nothing of it here. docs/public-release.md, "The release"; the commands are in `bench/local/release-day.md`.
+   `release-check` names the time zone in the tag v0.8.11 for good; publish.sh passes over that one line.
+3. **auditer reads 0.8.11** on the owner's go in its chat. What it finds goes into the next version. Its question to the owner
+   whether a LOW in blik's own code may wait for the next version is open.
 4. **Its stamp** counts for one commit. After that commit only `.auditer-stamp` and `.release-check` may change, so what
    SECURITY.md says at its top about the stamp has to be true before it.
 - **How an update of the copy goes out:** `just public-copy`, read what is new in the copy, the read-through row in

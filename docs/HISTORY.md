@@ -723,4 +723,7 @@ What auditer left open after its look at 0.8.10 is repaired (T-644) = 0.8.11 (20
 desktop's ten suites on it 1,427 checks, no fail: seven failed in a first run beside another project's build, and passed in the
 second, one of them with its own bar corrected; GitHub's Mac 1,322 tests; Windows both runs that are broken off, a folder and a
 link that are not the test's, and a foreign line, with the zip of 0.8.10). The first version with a public tag and with packages, and
-it went out before auditer had read its repairs (D-534). The eleven before it have no tag.
+it went out before auditer had read its repairs (D-534). The eleven before it have no tag. From the tag, all of it on the same
+day: GitHub's five files, each tried there in a fresh system, in 33 minutes; its zip on the Windows PC 496 steps in all 21 parts,
+no fail; `nix run github:Pulecz/blik/v0.8.11` and the AUR's recipe in fresh containers, a picture shown and a clip played on
+Wayland and on X11; the Mac's tests. Published at 14:02 as a pre-release.

@@ -86,9 +86,11 @@ the owner types 1 to 3, the session does the rest. No tag goes with it, the old 
 
 ## The release
 Each step on the owner's own yes; for 0.8.11 they gave it for all of them on 2027-01-01.
-1. The signed tag `v0.8.11` in `../blik_public`, on the commit of the release; the owner's passphrase.
+1. The signed tag `v0.8.11` in `../blik_public`, on the commit of the release; the owner's passphrase. Made with `TZ=UTC` in
+   front, and `release-check` once more before the push: the tag of 0.8.11 has the owner's time zone in it, and stays so.
 2. `main` and the tag to the own server, then to GitHub. The tag starts `release.yml` (about an hour, five files as a draft)
    and `macos.yml`. A public repo pays nothing for them.
+   A job that fails with `HTTP 500` is GitHub's own fault: `gh run rerun RUN --failed`. Never the tag again.
 3. The draft: the session loads the five files down, holds their sums and tries them, then it is published as a pre-release.
 4. The AUR: `scripts/aur-pkgbuild.py`, `updpkgsums`, `.SRCINFO`, `release-check` once more, then the push there.
 5. The answer to `../llm_vibecoding_standard` (its T-072): what broke, how long it took.
