@@ -1,7 +1,7 @@
 # 0606 - The stamp, and a shorter root
 
 - **Date:** 2027-01-01
-- **Commits:** 1f497632 (the stamp), and this one (the moves)
+- **Commits:** 1f497632 (the stamp), 76a844e8 (the moves), and the one with the records
 - **Tier:** 2
 - **Tasks:** T-107, T-069; T-649 is new
 - **Decisions:** D-539 (where the tag lies), D-540 (what the root holds)
@@ -11,7 +11,10 @@
 > packages and with the AUR. After that the pages that nobody looks for in the root went to folders of their own.
 
 ## What + why
-**The release** went the way of 0.8.11 (journal 0604), this time with the stamp first.
+**The release** went the way of 0.8.11 (journal 0604), this time with the stamp first: auditer's file as a commit of its own,
+the signed tag on the commit below it, the push to both places, GitHub's five files, the AUR's recipe in a fresh system, the
+zip on the Windows PC, then the page. From the signature to the page it took 26 minutes, 22 of them GitHub's builds. Nothing
+broke.
 
 **The root.** GitHub shows the list of files first and the README below it. blik had 72 entries there, 35 of them pages about
 other viewers, measurements and plans. They lie in `docs/` and `docs/research/` now, and the two pages for people from outside
@@ -42,6 +45,8 @@ words, the file here has those words itself now, so there is nothing left to hid
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** nobody outside links to a page on `main` yet, one day after it went public. **Would break if:** somebody does;
   a link with a tag in it holds. **DESIGN bet:** D-540.
+- **Assumed:** whoever looks at the source of the tag and misses the stamp reads SECURITY.md on `main` or the release page,
+  which link it. **DESIGN bet:** D-539.
 - **Assumed:** the libraries of the Windows build are made anew once here, since their folder is named after the script too.
 
 ## How to verify

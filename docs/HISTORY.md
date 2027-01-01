@@ -731,4 +731,8 @@ What auditer left open after its look at 0.8.11 is repaired: no word of an entry
 undo leaves alone what somebody touched since (T-645, T-647, D-538); the README's film moves on GitHub, and its mirror has a line
 (D-535, D-536) = 0.8.12 (2027-01-01, one Arch package, its own 1,368 tests; desktop's ten suites on it 1,427 checks: four failed
 beside another project's build, each because its test did not wait for what it read; with that repaired, settings and plugin passed
-twice; GitHub's Mac 1,330 tests; the undo of a copy, an export and two edits on a folder mounted over ssh).
+twice; GitHub's Mac 1,330 tests; the undo of a copy, an export and two edits on a folder mounted over ssh). The first version
+with auditer's stamp; its tag `v0.8.12` lies on the commit that the stamp names (D-539). From the tag, on the same evening:
+GitHub's five files, each tried there in a fresh system, in 22 minutes; the Mac's 1,335 tests; the zip on the Windows PC, 496
+steps in all 21 parts, no fail; the AUR's recipe built in a fresh Arch with its 1,368 tests, a picture shown and a clip
+played there on Wayland and on X11. Published at 20:12 as a pre-release.

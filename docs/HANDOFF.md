@@ -11,6 +11,8 @@ next version goes the same way: docs/public-release.md, "The release"; the comma
   (llm_vibecoding_standard:D-090). A LOW in blik's own code may wait (D-537).
 - `release-check` names the time zone in the tag v0.8.11 for good, until the kit has a row for it
   (llm_vibecoding_standard:T-109); publish.sh passes over that one line.
+- **The next letter to auditer** says that the commit after the stamp only moves pages (`git diff -M`), so that they are not
+  read anew.
 - **A file that moves** is a new path for the lists of what stays out of the public copy: the new path goes into them first
   (journal 0606).
 - **How an update of the copy goes out:** `just public-copy`, read what is new in the copy, the read-through row in

@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0606 | 2027-01-01 | The stamp, and a shorter root | 1f497632 | T-107, T-069; D-539, D-540 |
+| 0606 | 2027-01-01 | The stamp, and a shorter root | 1f497632, 76a844e8 | T-107, T-069; D-539, D-540 |
 | 0605 | 2027-01-01 | No word is passed over | 665c1338, 20349d4e, ca58e481 | T-645, T-647; D-535 to D-538 |
 | 0604 | 2027-01-01 | The first release | 8333f526 | T-069; D-534 |
 | 0603 | 2027-01-01 | One word or two | 007f8b74, 7f9ce8dd | T-644; D-534 |
