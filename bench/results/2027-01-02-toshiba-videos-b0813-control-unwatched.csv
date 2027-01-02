@@ -1,0 +1,92 @@
+# bench: bench/video-bench.py (T-130, D-190)
+# set: public-videos-1
+# rig: display
+# pairs: 1
+# conditions: fullscreen
+# play_s: 12.0
+# players: blik,mpv,celluloid,haruna,vlc
+contender,version,condition,metric,unit,run,value,valid,note
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,first_frame_ms,ms,1,648.95,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,cpu_pct,%,1,14.09,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,dropped_delayed,frames,1,514.00,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,frames,frames,1,713.00,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,avsync_max_ms,ms,1,0.02,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,seek10_ms,ms,1,490.58,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+blik,0.8.13,v4k-crewe-train-h264@fullscreen,seek2_ms,ms,1,433.87,yes,hwdec vaapi; threads blik/blik=5.2 blik/core=3.2 blik/demux=1.0 blik/av:h264:df3=1.0 blik/av:h264:df0=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,first_frame_ms,ms,1,1086.62,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,cpu_pct,%,1,12.79,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,dropped_delayed,frames,1,515.00,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,frames,frames,1,713.00,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,avsync_max_ms,ms,1,1.43,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,seek10_ms,ms,1,387.96,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+mpv,v0.42.0,v4k-crewe-train-h264@fullscreen,seek2_ms,ms,1,372.19,yes,hwdec vaapi; threads mpv/vo=3.7 mpv/mpv=3.2 mpv/lua/osc=1.2 mpv/av:h264:df3=1.0 mpv/demux=0.9
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,first_frame_ms,ms,1,2679.24,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,cpu_pct,%,1,15.12,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,dropped_delayed,frames,1,408.00,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,frames,frames,1,713.00,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,avsync_max_ms,ms,1,0.01,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,seek10_ms,ms,1,339.39,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+celluloid,0.30-2,v4k-crewe-train-h264@fullscreen,seek2_ms,ms,1,360.67,yes,hwdec vaapi; threads celluloid/celluloid=7.0 celluloid/core=2.8 celluloid/demux=1.1 celluloid/av:h264:df3=0.9 celluloid/av:h264:df0=0.8
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,first_frame_ms,ms,1,2947.29,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,cpu_pct,%,1,32.44,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,dropped_delayed,frames,1,528.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,frames,frames,1,713.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,avsync_max_ms,ms,1,17.14,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,seek10_ms,ms,1,373.14,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+haruna,1.9.1-1,v4k-crewe-train-h264@fullscreen,seek2_ms,ms,1,391.50,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=5.0 haruna/core=3.0 haruna/demux=0.9 haruna/av:h264:df3=0.9
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,first_frame_ms,ms,1,903.44,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,window_w,px,1,1920.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,window_h,px,1,1080.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,cpu_pct,%,1,6.90,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,dropped_delayed,frames,1,0.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+vlc,3.0.24-8,v4k-crewe-train-h264@fullscreen,frames,frames,1,702.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.2 vlc/vlc=1.7 vlc/av:h264:df1=0.5 vlc/av:h264:df3=0.5 vlc/av:h264:df4=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,first_frame_ms,ms,1,376.96,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,cpu_pct,%,1,13.47,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,avsync_max_ms,ms,1,0.02,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,seek10_ms,ms,1,108.80,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+blik,0.8.13,vhd-granvia-snow-h264@fullscreen,seek2_ms,ms,1,107.85,yes,hwdec vaapi; threads blik/blik=7.3 blik/core=2.4 blik/smithay-clipboa=0.8 blik/demux=0.6 blik/vo=0.5
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,first_frame_ms,ms,1,520.60,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,cpu_pct,%,1,11.59,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,avsync_max_ms,ms,1,0.03,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,seek10_ms,ms,1,98.88,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+mpv,v0.42.0,vhd-granvia-snow-h264@fullscreen,seek2_ms,ms,1,106.21,yes,hwdec vaapi; threads mpv/vo=5.3 mpv/mpv=2.6 mpv/lua/osc=1.1 mpv/demux=0.6 mpv/av:h264:df0=0.4
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,first_frame_ms,ms,1,2801.18,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,cpu_pct,%,1,21.55,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,avsync_max_ms,ms,1,0.01,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,seek10_ms,ms,1,79.05,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+celluloid,0.30-2,vhd-granvia-snow-h264@fullscreen,seek2_ms,ms,1,114.64,yes,hwdec vaapi; threads celluloid/celluloid=15.6 celluloid/core=2.3 celluloid/demux=0.6 celluloid/av:h264:df1=0.6 celluloid/vo=0.5
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,first_frame_ms,ms,1,2577.43,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,window_w,px,1,1920.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,window_h,px,1,1080.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,cpu_pct,%,1,34.46,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,dropped_delayed,frames,1,27.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,avsync_max_ms,ms,1,0.02,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,seek10_ms,ms,1,86.56,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+haruna,1.9.1-1,vhd-granvia-snow-h264@fullscreen,seek2_ms,ms,1,102.29,yes,hwdec vaapi; threads haruna/haruna=17.9 haruna/QSGRenderThread=8.3 haruna/core=2.5 haruna/WaylandEventThr=1.3 haruna/demux=0.7
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,first_frame_ms,ms,1,595.04,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,window_w,px,1,1920.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,window_h,px,1,1080.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,cpu_pct,%,1,6.49,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,dropped_delayed,frames,1,0.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4
+vlc,3.0.24-8,vhd-granvia-snow-h264@fullscreen,frames,frames,1,719.00,yes,vlc rc stats: drops = frames lost; no A/V sync figure; no seek (rc refuses one while paused); hwdec VLC's own (not read); threads vlc/av:h264:df0=3.0 vlc/vlc=1.6 vlc/av:h264:df2=0.4 vlc/av:h264:df3=0.4 vlc/av:h264:df4=0.4

@@ -1,7 +1,7 @@
 # 0608 - blik 0.8.13 against twelve viewers and four players
 
 - **Date:** 2027-01-02
-- **Commits:** (this)
+- **Commits:** 05cde0a9 (the bench), and the one after it (the numbers)
 - **Tier:** 2
 - **Tasks:** T-652 (done), T-654, T-655 (new)
 - **Decisions:** D-545 (the numbers go in before the tag)

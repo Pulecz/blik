@@ -13,8 +13,8 @@ same way: docs/public-release.md, "The release"; the commands are in `bench/loca
   (llm_vibecoding_standard:D-090). A LOW in blik's own code may wait (D-537).
 - `release-check` names the time zone in the tag v0.8.11 for good, until the kit has a row for it
   (llm_vibecoding_standard:T-109); publish.sh passes over that one line.
-- **bench_kit measures 0.8.13 against everybody** (T-652, D-541) in a night of its own on testpc and z20. The tag does not
-  wait for it: the numbers go into the README afterwards.
+- **0.8.13 against twelve viewers and four players** is measured and in the README (T-652, B-104, B-105, D-545). The seek of 10 s
+  is not: the bench's clock was wrong, and one reading after its repair is not explained (T-655).
 - **Fuzzing** runs on testpc before a release that changes how blik reads files: `just fuzz-fleet testpc`, about 70 minutes
   (D-542).
 - **A file that moves** is a new path for the lists of what stays out of the public copy: the new path goes into them first

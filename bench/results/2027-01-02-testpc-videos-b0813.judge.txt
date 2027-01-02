@@ -1,0 +1,99 @@
+BOTH-DROP  v4k-crewe-train-av1@fullscreen: drops blik 22 / mpv 23 of 719; CPU blik 4.5 % / mpv 3.6 % = 1.25x, +0.9 points
+BOTH-DROP  v4k-crewe-train-h264@fullscreen: drops blik 22 / mpv 22 of 713; CPU blik 5.0 % / mpv 3.8 % = 1.30x, +1.1 points
+BOTH-DROP  v4k-crewe-train-hevc10@fullscreen: drops blik 22 / mpv 22 of 719; CPU blik 4.9 % / mpv 4.1 % = 1.20x, +0.8 points
+BOTH-DROP  v4k-crewe-train-source@fullscreen: drops blik 22 / mpv 22 of 719; CPU blik 4.7 % / mpv 4.1 % = 1.14x, +0.6 points
+PASS  v4k-drachenberg-morning-av1@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 3.8 % / mpv 3.1 % = 1.21x, +0.6 points
+PASS  v4k-drachenberg-morning-h264@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 4.2 % / mpv 3.6 % = 1.19x, +0.7 points
+PASS  v4k-drachenberg-morning-hevc10@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 4.3 % / mpv 3.8 % = 1.13x, +0.5 points
+PASS  v4k-drachenberg-morning-source@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 55.9 % / mpv 53.1 % = 1.05x, +2.9 points
+PASS  v4k-kalem-boat-av1@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 3.4 % / mpv 2.6 % = 1.32x, +0.8 points
+PASS  v4k-kalem-boat-h264@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 4.2 % / mpv 3.4 % = 1.24x, +0.8 points
+PASS  v4k-kalem-boat-hevc10@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 4.0 % / mpv 3.3 % = 1.20x, +0.7 points
+PASS  v4k-kalem-boat-source@fullscreen: drops blik 0 / mpv 0 of 300; CPU blik 3.6 % / mpv 2.7 % = 1.33x, +0.9 points
+BOTH-DROP  vhd-granvia-snow-av1@fullscreen: drops blik 27 / mpv 27 of 719; CPU blik 4.5 % / mpv 3.9 % = 1.14x, +0.6 points
+BOTH-DROP  vhd-granvia-snow-h264@fullscreen: drops blik 27 / mpv 27 of 719; CPU blik 4.5 % / mpv 3.8 % = 1.17x, +0.7 points
+BOTH-DROP  vhd-granvia-snow-hevc10@fullscreen: drops blik 26 / mpv 26 of 719; CPU blik 4.4 % / mpv 4.0 % = 1.10x, +0.4 points
+BOTH-DROP  vhd-granvia-snow-source@fullscreen: drops blik 27 / mpv 27 of 719; CPU blik 4.5 % / mpv 3.8 % = 1.19x, +0.7 points
+PASS  vhd-leningradskaya-aerial-av1@fullscreen: drops blik 0 / mpv 0 of 600; CPU blik 3.2 % / mpv 3.2 % = 1.00x, +0.0 points
+PASS  vhd-leningradskaya-aerial-h264@fullscreen: drops blik 0 / mpv 0 of 600; CPU blik 3.6 % / mpv 3.3 % = 1.07x, +0.2 points
+PASS  vhd-leningradskaya-aerial-hevc10@fullscreen: drops blik 0 / mpv 0 of 600; CPU blik 3.6 % / mpv 3.1 % = 1.16x, +0.5 points
+PASS  vhd-leningradskaya-aerial-source@fullscreen: drops blik 0 / mpv 0 of 600; CPU blik 3.7 % / mpv 2.9 % = 1.29x, +0.8 points
+BOTH-DROP  vhd-supertree-night-av1@fullscreen: drops blik 26 / mpv 27 of 719; CPU blik 4.4 % / mpv 3.6 % = 1.20x, +0.7 points
+BOTH-DROP  vhd-supertree-night-h264@fullscreen: drops blik 27 / mpv 27 of 719; CPU blik 4.5 % / mpv 3.7 % = 1.20x, +0.7 points
+BOTH-DROP  vhd-supertree-night-hevc10@fullscreen: drops blik 27 / mpv 26 of 719; CPU blik 4.3 % / mpv 3.8 % = 1.13x, +0.5 points
+BOTH-DROP  vhd-supertree-night-source@fullscreen: drops blik 27 / mpv 25 of 719; CPU blik 4.7 % / mpv 3.9 % = 1.21x, +0.8 points
+INFO  v4k-crewe-train-av1@fullscreen: celluloid drops 353 of 719; CPU 75.0 %
+INFO  v4k-crewe-train-av1@fullscreen: haruna drops 21 of 719; CPU 5.0 %
+INFO  v4k-crewe-train-av1@fullscreen: vlc drops 20 of 718; CPU 128.7 %
+INFO  v4k-crewe-train-h264@fullscreen: celluloid drops 23 of 713; CPU 27.6 %
+INFO  v4k-crewe-train-h264@fullscreen: haruna drops 21 of 713; CPU 5.4 %
+INFO  v4k-crewe-train-h264@fullscreen: vlc drops 22 of 715; CPU 3.1 %
+INFO  v4k-crewe-train-hevc10@fullscreen: celluloid drops 169 of 719; CPU 68.5 %
+INFO  v4k-crewe-train-hevc10@fullscreen: haruna drops 27 of 719; CPU 6.1 %
+INFO  v4k-crewe-train-hevc10@fullscreen: vlc drops 21 of 722; CPU 3.4 %
+INFO  v4k-crewe-train-source@fullscreen: celluloid drops 103 of 719; CPU 51.0 %
+INFO  v4k-crewe-train-source@fullscreen: haruna drops 19 of 719; CPU 5.5 %
+INFO  v4k-crewe-train-source@fullscreen: vlc drops 21 of 716; CPU 3.2 %
+INFO  v4k-drachenberg-morning-av1@fullscreen: celluloid drops 0 of 300; CPU 30.4 %
+INFO  v4k-drachenberg-morning-av1@fullscreen: haruna drops 0 of 300; CPU 4.5 %
+INFO  v4k-drachenberg-morning-av1@fullscreen: vlc drops 0 of 303; CPU 36.2 %
+INFO  v4k-drachenberg-morning-h264@fullscreen: celluloid drops 0 of 300; CPU 60.3 %
+INFO  v4k-drachenberg-morning-h264@fullscreen: haruna drops 0 of 300; CPU 5.7 %
+INFO  v4k-drachenberg-morning-h264@fullscreen: vlc drops 0 of 300; CPU 2.3 %
+INFO  v4k-drachenberg-morning-hevc10@fullscreen: celluloid drops 0 of 300; CPU 60.5 %
+INFO  v4k-drachenberg-morning-hevc10@fullscreen: haruna drops 0 of 300; CPU 6.0 %
+INFO  v4k-drachenberg-morning-hevc10@fullscreen: vlc drops 0 of 302; CPU 2.2 %
+INFO  v4k-drachenberg-morning-source@fullscreen: celluloid drops 0 of 300; CPU 118.2 %
+INFO  v4k-drachenberg-morning-source@fullscreen: haruna drops 0 of 300; CPU 58.5 %
+INFO  v4k-drachenberg-morning-source@fullscreen: vlc drops 0 of 304; CPU 55.7 %
+INFO  v4k-kalem-boat-av1@fullscreen: celluloid drops 2 of 300; CPU 61.7 %
+INFO  v4k-kalem-boat-av1@fullscreen: haruna drops 0 of 300; CPU 4.4 %
+INFO  v4k-kalem-boat-av1@fullscreen: vlc drops 0 of 301; CPU 91.3 %
+INFO  v4k-kalem-boat-h264@fullscreen: celluloid drops 0 of 300; CPU 60.9 %
+INFO  v4k-kalem-boat-h264@fullscreen: haruna drops 0 of 300; CPU 5.2 %
+INFO  v4k-kalem-boat-h264@fullscreen: vlc drops 0 of 300; CPU 2.4 %
+INFO  v4k-kalem-boat-hevc10@fullscreen: celluloid drops 0 of 300; CPU 60.5 %
+INFO  v4k-kalem-boat-hevc10@fullscreen: haruna drops 0 of 300; CPU 5.2 %
+INFO  v4k-kalem-boat-hevc10@fullscreen: vlc drops 0 of 312; CPU 2.6 %
+INFO  v4k-kalem-boat-source@fullscreen: celluloid drops 0 of 300; CPU 16.6 %
+INFO  v4k-kalem-boat-source@fullscreen: haruna drops 0 of 300; CPU 5.2 %
+INFO  v4k-kalem-boat-source@fullscreen: vlc drops 0 of 301; CPU 109.2 %
+INFO  vhd-granvia-snow-av1@fullscreen: celluloid drops 300 of 719; CPU 87.3 %
+INFO  vhd-granvia-snow-av1@fullscreen: haruna drops 25 of 719; CPU 5.0 %
+INFO  vhd-granvia-snow-av1@fullscreen: vlc drops 26 of 723; CPU 50.3 %
+INFO  vhd-granvia-snow-h264@fullscreen: celluloid drops 290 of 719; CPU 88.4 %
+INFO  vhd-granvia-snow-h264@fullscreen: haruna drops 25 of 719; CPU 5.0 %
+INFO  vhd-granvia-snow-h264@fullscreen: vlc drops 27 of 720; CPU 3.1 %
+INFO  vhd-granvia-snow-hevc10@fullscreen: celluloid drops 290 of 719; CPU 88.5 %
+INFO  vhd-granvia-snow-hevc10@fullscreen: haruna drops 25 of 719; CPU 5.2 %
+INFO  vhd-granvia-snow-hevc10@fullscreen: vlc drops 27 of 727; CPU 67.0 %
+INFO  vhd-granvia-snow-source@fullscreen: celluloid drops 296 of 719; CPU 87.8 %
+INFO  vhd-granvia-snow-source@fullscreen: haruna drops 31 of 719; CPU 5.5 %
+INFO  vhd-granvia-snow-source@fullscreen: vlc drops 26 of 721; CPU 3.2 %
+INFO  vhd-leningradskaya-aerial-av1@fullscreen: celluloid drops 180 of 600; CPU 85.4 %
+INFO  vhd-leningradskaya-aerial-av1@fullscreen: haruna drops 4 of 600; CPU 5.3 %
+INFO  vhd-leningradskaya-aerial-av1@fullscreen: vlc drops 0 of 611; CPU 16.2 %
+INFO  vhd-leningradskaya-aerial-h264@fullscreen: celluloid drops 179 of 600; CPU 85.1 %
+INFO  vhd-leningradskaya-aerial-h264@fullscreen: haruna drops 0 of 600; CPU 4.9 %
+INFO  vhd-leningradskaya-aerial-h264@fullscreen: vlc drops 0 of 599; CPU 1.8 %
+INFO  vhd-leningradskaya-aerial-hevc10@fullscreen: celluloid drops 186 of 600; CPU 84.3 %
+INFO  vhd-leningradskaya-aerial-hevc10@fullscreen: haruna drops 0 of 600; CPU 4.6 %
+INFO  vhd-leningradskaya-aerial-hevc10@fullscreen: vlc drops 0 of 613; CPU 33.5 %
+INFO  vhd-leningradskaya-aerial-source@fullscreen: celluloid drops 184 of 600; CPU 84.8 %
+INFO  vhd-leningradskaya-aerial-source@fullscreen: haruna drops 0 of 600; CPU 4.8 %
+INFO  vhd-leningradskaya-aerial-source@fullscreen: vlc drops 0 of 611; CPU 2.1 %
+INFO  vhd-supertree-night-av1@fullscreen: celluloid drops 297 of 719; CPU 86.5 %
+INFO  vhd-supertree-night-av1@fullscreen: haruna drops 25 of 719; CPU 4.8 %
+INFO  vhd-supertree-night-av1@fullscreen: vlc drops 26 of 721; CPU 45.6 %
+INFO  vhd-supertree-night-h264@fullscreen: celluloid drops 292 of 719; CPU 87.8 %
+INFO  vhd-supertree-night-h264@fullscreen: haruna drops 25 of 719; CPU 5.0 %
+INFO  vhd-supertree-night-h264@fullscreen: vlc drops 26 of 704; CPU 2.8 %
+INFO  vhd-supertree-night-hevc10@fullscreen: celluloid drops 291 of 719; CPU 88.0 %
+INFO  vhd-supertree-night-hevc10@fullscreen: haruna drops 25 of 719; CPU 5.0 %
+INFO  vhd-supertree-night-hevc10@fullscreen: vlc drops 27 of 727; CPU 61.7 %
+INFO  vhd-supertree-night-source@fullscreen: celluloid drops 299 of 719; CPU 87.6 %
+INFO  vhd-supertree-night-source@fullscreen: haruna drops 25 of 719; CPU 5.4 %
+INFO  vhd-supertree-night-source@fullscreen: vlc drops 27 of 735; CPU 3.1 %
+first_frame_ms: median blik 209 / mpv 252 / celluloid 997 / haruna 1385 / vlc 371 ms (24 / 24 / 24 / 24 / 24 runs)
+seek10_ms: median blik 191 / mpv 171 / celluloid 171 / haruna 173 ms (24 / 24 / 24 / 24 runs)
+seek2_ms: median blik 126 / mpv 117 / celluloid 230 / haruna 118 ms (24 / 24 / 24 / 24 runs)

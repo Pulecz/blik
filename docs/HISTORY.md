@@ -744,4 +744,5 @@ suites and the video parts tiles, tilesettings, mpvkeys, keys and gridshow, 1,52
 over sshfs; the zip that GitHub built, in the private trial repo, on the Windows PC in all 21 parts, where the two clips lost
 frames in a first run and passed in two more, journal 0607). All 28 fuzz targets ran on its code, 298 million inputs, no crash
 (T-653, D-542). Nix builds and runs it in a container of 12 GB on 16 cores, its tests after it, in 11 minutes (T-650). It
-waits for its stamp and has no tag yet.
+was measured against twelve viewers and four players, and the README shows the tables (T-652, B-104, B-105). It waits for its
+stamp and has no tag yet.

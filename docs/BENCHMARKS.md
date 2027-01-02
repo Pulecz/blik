@@ -124,6 +124,73 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-101 | 2026-12-22 | T-476's done-when (blik's strip the default in 0.6.144, journal 0465; the sound button's rule T-488 in it, journal 0464): B-100's command again (`bench/tile-ui.py --uis blik`, 4 and 16 tiles, 30 pause clicks a window, and its quick form) on the 0.6.144 package. The rule, stated before the run: 0 missed clicks in every window; a miss is read from its press, row and focus lines | testpc (headless rig), asked of bench_kit (its queue, bench_kit:D-036) | PASS (bench_kit, 2026-12-22 10:12 to 10:14, testpc, no foreign load; the package's binary, scripts of 6a01b00): **0 of 63 clicks missed**. Quick form, 4 tiles: 0 of 3, click p50 78.41 ms, max 78.69; 4 tiles: 0 of 30, 79.24 and 79.99, CPU of the window's tree 6.89 %; 16 tiles: 0 of 30, 79.12 and 80.04, 19.17 %; no frame dropped on the worst tile. With none in 60 a miss rate up to about 5 % is still possible at 95 % confidence. Rows: bench_kit's docs/evidence/0225-b101.txt | 0465 |
 | B-102 | 2026-12-22 | T-498's question (D-415): how long a frame at a place in a video takes without thumbfast, on a core that has the file loaded, by the grid's way (a libmpv core in software, one keyframe seek). S23's tool with thumbfast's options, 2 decoder threads, 384 px, on LONG files: S22's clips repeated by stream copy to 10 min (H.264 1080p60: MKV, MP4, and TS, which has no index) and 5 min (HDR10 HEVC 4K). The rule, stated in the plan before the run: over 150 ms the time shows first and the frame follows. `bash spikes/keyframe_slideshow/long.sh` | desktop (Ryzen 9 9950X3D), headless, files in memory, 3 runs a file, 21 seeks | A seek, median and range: MKV 9.4 ms (8.8 to 26.2), MP4 10.0 (8.7 to 16.6), TS 129.3 (42.7 to 183.6, 5 of 21 over 150), HDR10 4K 82.1 (72.9 to 292.7, 4 of 21 over 150, the first seek after the load each time). The first frame, load included: 24, 26, 65 and 158 ms. On S22's 30 s clips (2026-10-25) a seek took 8 to 70 ms. So most files answer within a frame or six, but a file without an index and a 4K file's first seek do not: the time shows at once, the frame follows. Not measured: a file on a network mount. spikes/keyframe_slideshow/results/2026-12-22-long.jsonl | 0490 |
 | B-103 | 2026-12-23 | T-528's question (D-443): how long `ffprobe` takes to read a video's languages. 36 public clips on the NAS (sshfs; 20 mkv, 8 mp4, 8 webm, 1585 MB) and 51 made ones on this disk, `-show_entries stream=codec_type:stream_tags=language`, page cache dropped by `posix_fadvise` before the cold runs (the NAS's own cache was not) | NAS: one at once 97 ms a file (57 in the middle, 1345 at most), four at once 13 ms a file. This disk: 37 ms and 9 ms. A warm run is no faster: the time is the program's start | One run each, desktop in use. | 0538 |
+| B-104 | 2027-01-02 | T-652: blik 0.8.13 (the package, binary sha256 9e3ca7b8...) against swayimg 5.7, qView 7.1, qimgv 1.0.3alpha, Geeqie 3.6, nomacs 3.23.5, feh 3.14, imv 5.0.1, Loupe 51.2, pqiv 2.13.3, nsxiv 34, oculante 0.9.6, XnView MP 1.12.4. `bench.py --set public-camera --next --cold --gallery`, `--set public-formats`, `--set public-sizes` with two pairs; 10 runs each, 5 for the grid | testpc and z20 on their own screens, by bench_kit in the night (its journal 0265) | testpc: blik opens a camera photo first (232 ms; qimgv 258, qView 261) and the 12 MP photo too (187; 223); ninth of 13 with the 1 MP photo (200; feh 93). z20: first with the camera photo (424; qimgv 458), behind qimgv with 12 MP (360; 343) and the formats (334; 321). Grid of 10,000: 412 against swayimg's 1302, and 1554 against 2931. The section below | 0608 |
+| B-105 | 2027-01-02 | T-652: blik 0.8.13 against mpv 0.42.0, VLC, Celluloid and Haruna on `public-videos-1`, `video-bench.py --players blik,mpv,celluloid,haruna,vlc --conditions fullscreen --pairs 1 --no-grid`; and the seek clock before and after its repair, mpv alone, two AV1 clips, headless (`seekclock-*`) | testpc and z20 on their own screens, by bench_kit (its journal 0265); the seek clock on z20 by this session | testpc, by D-190's rule: 12 PASS, 12 BOTH-DROP, no FAIL; blik takes 1.00 to 1.33 times mpv's CPU, at most 2.9 points more; the first picture after 209 ms, mpv 252. z20: 5 PASS, 19 BOTH-DROP. The seek of 10 s is no result of this night: the clock could stop too early (repaired; on z20 neither script showed it again). The section below | 0608 |
+
+## B-104 and B-105: blik 0.8.13 against twelve viewers and four players (2027-01-02, bench_kit)
+Files: `bench/results/2027-01-02-testpc-*b0813*` and `...-toshiba-*b0813*` (z20's host name). Medians of the valid runs, warm, in
+ms where nothing else stands. Both boxes had been upgraded just before (kernel 7.3.11, mesa 26.3.3), so no number here is set
+against an older row.
+
+**testpc** (Ryzen 7 5800X3D, 2560x1600 at 57.7 Hz, one frame is 17.3 ms):
+
+| viewer | opens | next | opens 12 MP | 12 to 24 MP | opens 1 MP | formats | peak, MiB | CPU, ms |
+|---|---|---|---|---|---|---|---|---|
+| blik | 232 | 110 | 187 | 142 | 200 | 216 | 192 | 345 |
+| qimgv | 258 | 228 | 223 | 272 | 161 | 222 | 177 | 240 |
+| qView | 261 | 122 | 223 | 115 | 171 | 221 | 391 | 550 |
+| imv | 267 | 196 | 232 | 263 | 179 | 230 | 207 | 190 |
+| swayimg | 306 | 114 | 263 | 130 | 193 | 260 | 236 | 570 |
+| oculante | 318 | 268 | 284 | 356 | 197 | 263 | 371 | 310 |
+| nsxiv | 335 | 302 | 299 | 407 | 159 | 265 | 97 | 210 |
+| nomacs | 388 | 124 | 345 | 126 | 267 | 335 | 353 | 560 |
+| XnView MP | 407 | 264 | 373 | 375 | 186 | 260 | 187 | 290 |
+| feh | 508 | 286 | 438 | 406 | 93 | 317 | 99 | 210 |
+| Loupe | 550 | 110 | 534 | 121 | 395 | 534 | 462 | 1105 |
+| pqiv | 798 | 113 | 620 | 142 | 288 | 516 | 536 | 935 |
+| Geeqie | 1220 | 291 | 1133 | 335 | 933 | 1160 | 393 | 1800 |
+
+**z20** (Core m5-6Y57, 1920x1080 at 60 Hz):
+
+| viewer | opens | next | opens 12 MP | 12 to 24 MP | opens 1 MP | formats | peak, MiB | CPU, ms |
+|---|---|---|---|---|---|---|---|---|
+| blik | 424 | 107 | 360 | 113 | 249 | 334 | 118 | 530 |
+| qimgv | 458 | 590 | 343 | 812 | 184 | 321 | 150 | 550 |
+| qView | 667 | 186 | 450 | 98 | 250 | 437 | 260 | 1050 |
+| nsxiv | 719 | 655 | 537 | 897 | 187 | 519 | 92 | 590 |
+| XnView MP | 728 | 537 | 544 | 774 | 337 | 552 | 147 | 730 |
+| feh* | 798 | 631 | 768 | 933 | 203 | 626 | 92 | 500 |
+| nomacs | 869 | 128 | 642 | 134 | 409 | 619 | 229 | 1350 |
+| swayimg | 1057 | 309 | 824 | 356 | 375 | 801 | 220 | 2170 |
+| oculante | 1112 | 916 | 639 | 1269 | 426 | 622 | 336 | 1460 |
+| Loupe | 1603 | 343 | 1348 | 486 | 912 | 1198 | 349 | 3605 |
+| pqiv | 1808 | 157 | 1629 | 133 | 561 | 1238 | 421 | 2430 |
+| Geeqie | 3178 | 441 | 3040 | 495 | 2380 | 2962 | 336 | 5130 |
+
+\* feh on z20 with a window of the box's own size, in short runs beside blik alone, so its row did not take turns with the others.
+The long run had given it desktop's window of 3440x1416 and read 1229 ms. `viewers.toml` asks the box now.
+
+**Players** (24 clips, 12 s each, fullscreen, one run):
+
+| player | CPU, testpc | highest | frames lost | first picture, testpc | first picture, z20 |
+|---|---|---|---|---|---|
+| blik | 4.3 % | 56 % | 302 of 13422 | 209 ms | 785 ms |
+| mpv | 3.7 % | 53 % | 301 of 13422 | 252 ms | 1012 ms |
+| vlc | 3.3 % | 129 % | 296 of 13506 | 371 ms | 917 ms |
+| haruna | 5.2 % | 59 % | 298 of 13422 | 1385 ms | 3278 ms |
+| celluloid | 84.6 % | 118 % | 3734 of 13422 | 997 ms | 3460 ms |
+
+What to know before quoting:
+- **The seek of 10 s is not in the table.** mpv sends the value of `seeking` at once when somebody asks to hear of it. On a busy
+  player that came after the seek had begun and was read as its end: z20 has readings of 0.2 to 17 ms, shorter than a frame.
+  The clock waits for that first value now, and a made-up player with a late one fails the old script. On z20, headless and
+  cool, neither the old script nor the new one read short, but one of six seeks to 10 s took 63 ms and the other five 950 to
+  1,300. Why is open (T-655).
+- **z20's CPU numbers hold within one clip only.** Half an hour of 4K on the processor makes it hot, and its clock falls to half.
+- **BOTH-DROP on testpc is its screen:** a clip of 60 pictures a second loses about 27 of 719 in every player but Celluloid.
+- **Celluloid** takes 51 to 88 % of a core on 15 of the 16 fast clips, nearly all in its main thread. Why is not known.
+- **Left out:** imv on z20 (`/usr/bin/imv` is another program there); XnView MP was there. Runs lost to z20's stuck screen are
+  marked invalid in the files: Geeqie 3 of 10 in the camera set, 2 in the formats, 3 and 1 in the sizes, qimgv 1, pqiv 2.
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,

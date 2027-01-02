@@ -67,19 +67,59 @@ XnView MP inspired blik; no code was taken from it.
 
 | | blik | [swayimg](https://github.com/artemsen/swayimg) | [qView](https://github.com/jurplel/qView) | [Geeqie](https://github.com/BestImageViewer/geeqie) |
 |---|---|---|---|---|
-| a 17.7 MP photo on screen (B-87, 2026-11-24) | 91 ms (0.6.122) | 141 ms (5.7) | 117 ms (7.1) | not measured since 2026-09 |
-| the next one (B-87, 2026-11-24) | 29 ms (0.6.122) | 36 ms (5.7) | 35 ms (7.1) | not measured since 2026-09 |
-| the first screen of a grid of 10,000 (B-87, 2026-11-24) | 233 ms (0.6.122) | 403 ms (5.7) | no grid | not measured |
-| most memory while opening a photo, three PCs (B-30, 2026-10-26) | 222 to 288 MiB (0.6.51) | 211 to 232 MiB (5.6) | not measured | not measured |
-| ... a small one or a set of formats (B-30, 2026-10-26) | 233 to 292 MiB (0.6.51) | 114 to 183 MiB (5.6) | not measured | not measured |
+| the first screen of a grid of 10,000 (B-104) | 412 ms | 1302 ms | no grid | not measured |
 | move to a numbered folder | keys 1 to 9, 100 steps of undo (D-018, D-061) | with a Lua script ([CONFIG.md](https://github.com/artemsen/swayimg/blob/master/CONFIG.md)) | no ([source](https://github.com/jurplel/qView)) | a sort bar, one step of undo ([source](https://github.com/BestImageViewer/geeqie/blob/master/src/bar-sort.cc)) |
 | videos | in the same window, through libmpv (D-182) | no ([README](https://github.com/artemsen/swayimg)) | no ([source](https://github.com/jurplel/qView)) | a still picture, played by another program ([README](https://github.com/BestImageViewer/geeqie)) |
 | on the console, without a compositor | no | yes, DRM ([README](https://github.com/artemsen/swayimg)) | no | no |
 | Windows, macOS | to try, not supported (below) | no | yes ([builds](https://github.com/jurplel/qView/releases)) | macOS ([README](https://github.com/BestImageViewer/geeqie)) |
 
 B-numbers are rows of [BENCHMARKS.md](docs/BENCHMARKS.md), with the machine, the command and the raw file of each;
-D-numbers are decisions in `DESIGN.md`. All timings are warm medians on one desktop PC. Slower than its neighbours: blik
-on a network disk loses most (123 ms, B-87), and its first version was the slowest of seven to open.
+D-numbers are decisions in `DESIGN.md`.
+
+## How fast
+blik 0.8.13 beside twelve other viewers, on 2027-01-02 (B-104). The clock runs from the start of the program, or from the key
+press, until the picture is on the screen, and another program watches the screen for it. Each number is the middle one of ten
+runs, with the photos already in memory.
+
+| viewer | a camera photo | the next one | a small photo | most memory |
+|---|---|---|---|---|
+| **blik** | 232 ms | 110 ms | 200 ms | 192 MiB |
+| qimgv | 258 ms | 228 ms | 161 ms | 177 MiB |
+| qView | 261 ms | 122 ms | 171 ms | 391 MiB |
+| imv | 267 ms | 196 ms | 179 ms | 207 MiB |
+| swayimg | 306 ms | 114 ms | 193 ms | 236 MiB |
+| oculante | 318 ms | 268 ms | 197 ms | 371 MiB |
+| nsxiv | 335 ms | 302 ms | 159 ms | 97 MiB |
+| nomacs | 388 ms | 124 ms | 267 ms | 353 MiB |
+| XnView MP | 407 ms | 264 ms | 186 ms | 187 MiB |
+| feh | 508 ms | 286 ms | 93 ms | 99 MiB |
+| Loupe | 550 ms | 110 ms | 395 ms | 462 MiB |
+| pqiv | 798 ms | 113 ms | 288 ms | 536 MiB |
+| Geeqie | 1220 ms | 291 ms | 933 ms | 393 MiB |
+
+Where blik is behind:
+- **A small photo:** ninth of thirteen. blik needs about 200 ms to start, however small the picture is.
+- **From one large photo to a larger one** (12 to 24 megapixels): 142 ms. qView needs 115, Loupe 121, nomacs 126, swayimg 130.
+- **Memory:** nsxiv and feh take half of blik's.
+- **A network disk** costs blik more than the others: opening a photo went from 91 to 123 ms, qView from 117 to 126, swayimg
+  from 141 to 145 (version 0.6.122 on another PC, B-87).
+
+And as a video player, with 24 clips in H.264, HEVC and AV1, Full HD to 4K (B-105):
+
+| player | processor, the middle of 24 clips | frames lost | the first picture |
+|---|---|---|---|
+| **blik** | 4.3 % of a core | 302 of 13,422 | 209 ms |
+| mpv | 3.7 % of a core | 301 of 13,422 | 252 ms |
+| VLC | 3.3 % of a core | 296 of 13,506 | 371 ms |
+| Celluloid | 84.6 % of a core | 3,734 of 13,422 | 997 ms |
+| Haruna | 5.2 % of a core | 298 of 13,422 | 1385 ms |
+
+Most of the lost frames are the screen's: it shows 58 pictures a second, and a clip with 60 loses about 27 in twelve seconds in
+blik, mpv, VLC and Haruna alike. VLC goes up to 129 % where it decodes AV1 on the processor.
+
+All this is one PC: a Ryzen 7 5800X3D with an AMD graphics card and a screen of 2560x1600. On an old laptop blik is first with
+the camera photo too, and qimgv is a little ahead with some others: both tables are in
+[BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Install
 blik is made for Wayland. On a desktop with X11 it works too, but videos are decoded by the processor and there is no HDR.

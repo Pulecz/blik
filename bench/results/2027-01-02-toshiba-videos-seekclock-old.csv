@@ -1,0 +1,26 @@
+# bench: bench/video-bench.py (T-130, D-190)
+# set: public-videos-1
+# rig: headless
+# pairs: 1
+# conditions: fullscreen
+# play_s: 12.0
+# players: mpv
+contender,version,condition,metric,unit,run,value,valid,note
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,first_frame_ms,ms,1,813.40,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,cpu_pct,%,1,330.43,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,dropped_delayed,frames,1,308.00,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,frames,frames,1,719.00,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,avsync_max_ms,ms,1,61.81,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,seek10_ms,ms,1,63.15,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-granvia-snow-av1@fullscreen,seek2_ms,ms,1,417.98,yes,hwdec no; threads mpv/dav1d-worker=325.4 mpv/vo=11.6 mpv/mpv=4.6 mpv/lua/osc=1.4 mpv/demux=0.7
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,first_frame_ms,ms,1,855.83,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,cpu_pct,%,1,321.02,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,dropped_delayed,frames,1,276.00,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,frames,frames,1,719.00,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,avsync_max_ms,ms,1,63.34,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,seek10_ms,ms,1,1023.31,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
+mpv,v0.42.0,vhd-supertree-night-av1@fullscreen,seek2_ms,ms,1,83.52,yes,hwdec no; threads mpv/dav1d-worker=308.2 mpv/vo=13.0 mpv/mpv=5.4 mpv/lua/osc=1.7 mpv/demux=0.8
