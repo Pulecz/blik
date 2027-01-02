@@ -66,7 +66,8 @@ and once after making it: each left one draft.
 ## Nix builds blik without its tests (T-650)
 `nix run` built the tests as well, with a compiler for each core of about 1 GB, so a PC with 16 cores and 16 GB ran out of
 memory. Who runs the line of the README gets the program alone now. The tests are a second build of the same recipe, `checks` in
-`flake.nix`, which `pkg/nix/check.sh` runs with 8 compilers at a time.
+`flake.nix`, which `pkg/nix/check.sh` runs with 8 compilers at a time. Tried on testpc, 2027-01-02, with 16 cores and 12 GB:
+built, a picture shown, a clip played on Wayland and on X11, then the tests, all in 11 minutes.
 
 ## The suites side by side on a box (bench_kit:D-186)
 A rig refuses to start beside other programs' load, and our own suites in the other lanes looked like that. They were started

@@ -737,3 +737,11 @@ GitHub's five files, each tried there in a fresh system, in 22 minutes; the Mac'
 steps in all 21 parts, no fail; the AUR's recipe built in a fresh Arch with its 1,368 tests, a picture shown and a clip
 played there on Wayland and on X11; `nix run github:Pulecz/blik/v0.8.12` in a fresh container the same, on 8 cores: with 16 the
 compilers of its tests went over the 12 GB it was given (T-650). Published at 20:12 as a pre-release. Not in the AUR yet (H-220).
+What the stamp of 0.8.12 left waiting is repaired: an undo on a card, over ssh and on Windows asks the bytes, and
+`[open_with]` sees a program that is written onto its option (T-649, D-544); Shift+W opens the tiles on a video (T-648,
+D-543); the README shows the comparison of clips = 0.8.13 (2027-01-01, one Arch package, its own 1,372 tests; on testpc ten
+suites and the video parts tiles, tilesettings, mpvkeys, keys and gridshow, 1,528 checks, no fail; undo on ext4, on exFAT and
+over sshfs; the zip that GitHub built, in the private trial repo, on the Windows PC in all 21 parts, where the two clips lost
+frames in a first run and passed in two more, journal 0607). All 28 fuzz targets ran on its code, 298 million inputs, no crash
+(T-653, D-542). Nix builds and runs it in a container of 12 GB on 16 cores, its tests after it, in 11 minutes (T-650). It
+waits for its stamp and has no tag yet.
