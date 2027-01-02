@@ -18,10 +18,10 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 of kindred users: it views, riffles and culls (numbered-target moves, trash, undo) next to a virtualized grid and a
 folder tree, and plays videos through libmpv. It will never be a raster editor (GIMP/Krita) or a photo-management DAM
 (D-003, DESIGN sec 2). Code: crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end).
-**Status (2027-01-01):** 0.8.12 is out with auditer's stamp, an alpha (D-508), tagged in `../blik_public` alone;
+**Status (2027-01-02):** 0.8.12 is out with auditer's stamp, an alpha (D-508), tagged in `../blik_public` alone;
 here 0.6.156 is the last tag. The code map: DESIGN sec 4, `just code-map`; names: `docs/names.md`. The public copy only grows, by `just public-copy`, and the session
 pushes its `main` (D-527; docs/public-release.md).
-Next: the stamp and the tag of 0.8.13, then T-651.
+0.8.13 is built. Next: its stamp and tag, then T-651.
 The releases: docs/HISTORY.md; milestone order: docs/ROADMAP.md.
 
 ## Self-test (before the first edit of a session)

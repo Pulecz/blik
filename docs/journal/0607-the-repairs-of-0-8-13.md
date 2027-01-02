@@ -23,6 +23,9 @@ of the fleet, runs all 28 targets there, brings back what the corpus gained and 
 run of 15 minutes says little there. `fuzz-run.py --long image_svg=3600` starts it first, beside the others, and the whole run
 is no longer for it.
 
+**The run:** 2027-01-02, on testpc, 65 minutes with the build: 28 of 28 ran their time, 298 million inputs, no crash, and
+nothing stayed on the box.
+
 **Why not on GitHub:** its logs are public. A crash is a fault somebody could use, and would stand there before its repair.
 
 ## An undo on a card, over ssh and on Windows (T-649)

@@ -95,11 +95,11 @@ standard (`scripts/check-standard.sh`, not a part of the program) is the one tha
   alone says which program that is. Windows and macOS do it that way; on Linux some desktops look into the file, so blik asks
   which program is set for that kind of name and starts it itself (0.8.9, D-531), for an entry of your own with `xdg-open`
   too. Programs of your own get what you give them.
-- Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, the first 26 each run
-  15 minutes (the EDL and the filter's words, new in 0.6.155, one minute so far) with libFuzzer's value profile and no
-  crash left open. 25 of them found a crash planted behind a 3-byte check within those 15 minutes; image_svg did not
-  (journal 0357), and found it in 40 minutes of an hour's run, whose real twin ran 79.7M inputs with no crash (auditer,
-  2026-11-24). The runs found T-298, T-299 and T-316, each fixed.
+- Fuzzing: 28 cargo-fuzz targets (fuzz/) over blik's own parsers and its wrappers of the decoders, with libFuzzer's
+  value profile. All 28 last ran on 2027-01-02, on the code of 0.8.13, for 15 minutes each and image_svg for an hour:
+  298 million inputs, no crash. They run again before each release that changes how blik reads files (D-542). What a
+  quiet run is worth: 25 of the first 26 found a crash that was planted behind a 3-byte check within 15 minutes, and
+  image_svg took 40 (journal 0357; auditer, 2026-11-24). The runs of 2026-11 found T-298, T-299 and T-316, each fixed.
 - A pass by auditer (2026-11-24): gitleaks, osv-scanner and shellcheck over the tree, and a model's review of
   0.6.100 .. 0.6.104. The one shipped advisory, rustix's RUSTSEC-2026-0486, is fixed for 0.6.124; the review's seven
   findings are fixed in 0.6.125 (journal 0411). auditer re-reviewed them and fuzzed the targets blik had run least

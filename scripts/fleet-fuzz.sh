@@ -42,6 +42,6 @@ grep -h -e '^fuzz:' -e '^  ' -e '^CHECK' "$dest"/out/run.log | tail -40
 # a corpus entry's name is the hash of its bytes: one that is here already is the same
 back=$dest/$R/back
 [ -f "$back/corpus-new.tar.zst" ] && tar -x --zstd --skip-old-files -f "$back/corpus-new.tar.zst" --wildcards 'fuzz/corpus/*'
-[ -f "$back/artifacts.tar.zst" ] && tar -x --zstd --skip-old-files -f "$back/artifacts.tar.zst" --wildcards 'fuzz/artifacts/*'
+[ -n "$(tar -t -f "$back/artifacts.tar.zst" 2>/dev/null)" ] && tar -x --zstd --skip-old-files -f "$back/artifacts.tar.zst" --wildcards 'fuzz/artifacts/*'
 echo "fuzz: rc $rc, the logs in $dest"
 exit "$rc"
