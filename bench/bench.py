@@ -327,7 +327,7 @@ class Rig:
         }
 
 
-PLACEHOLDER = re.compile(r"\{(blik|file|dir|index|cull_config)\}")
+PLACEHOLDER = re.compile(r"\{(blik|file|dir|index|cull_config|width|height)\}")
 
 
 def fill(tmpl, values):
@@ -372,14 +372,15 @@ class Viewer:
         r = sh(["pacman", "-Q", self.spec["pkg"]])
         return r.stdout.strip() if r.returncode == 0 else "?"
 
-    def argv(self, key, file, dir_, index=1, cull_config=""):
+    def argv(self, key, file, dir_, index=1, cull_config="", size=(0, 0)):
         """{index} = 1-based position of {file} in the name-sorted folder (viewers that start at a NUMBER);
-        {cull_config} = the config file of a `--cull` run (T-067 part 3)."""
+        {cull_config} = the config file of a `--cull` run (T-067 part 3); {width} and {height} = the workspace of
+        this box in px (B-104: feh got desktop's 3440x1416 on every box)."""
         tmpl = self.spec.get(key)
         if not tmpl:
             return None
         return fill(tmpl, {"blik": self.blik_bin, "file": file, "dir": dir_, "index": index,
-                           "cull_config": cull_config})
+                           "cull_config": cull_config, "width": size[0], "height": size[1]})
 
 
 class Bench:
@@ -996,7 +997,8 @@ class Bench:
         cull = cull and not grid and bool(viewer.spec.get("cull_cmd"))
         cull_config = self.cull_setup(viewer) if cull else ""
         argv = viewer.argv("grid_cmd" if grid else ("cull_cmd" if cull else "cmd"), file,
-                           dir_ if not grid else self.gallery_dir, index=self.index1, cull_config=cull_config)
+                           dir_ if not grid else self.gallery_dir, index=self.index1, cull_config=cull_config,
+                           size=self.ws_rect[2:])
         if self.args.no_net:
             # No network for any contender (bench_kit NO_NET: a user + network namespace with only loopback,
             # every capability dropped; the same pid, so the window is still found by it). XnViewMP 1.11.5
@@ -2336,7 +2338,17 @@ def selftest_viewer_spec():
     got = v.argv("cmd", Path("/s/a{dir}{index}.jpg"), Path("/s"), 3)
     if got != ["x", "/s/a{dir}{index}.jpg", "--dir=/s"]:
         bad.append(f"argv {got}")
-    print(f"viewer spec selftest: {'FAIL ' + '; '.join(bad) if bad else 'ok'} (3 refused keys, 1 file name)")
+    # B-104: a window size in viewers.toml is this box's own, never one written down on another
+    specs = tomllib.loads((HERE / "viewers.toml").read_text())
+    for name, spec in specs.items():
+        for key in ("cmd", "grid_cmd", "cull_cmd"):
+            fixed = [w for w in spec.get(key) or [] if re.search(r"\d{3,}x\d{3,}", w)]
+            if fixed:
+                bad.append(f"{name} {key} names a fixed size {fixed}")
+    got = Viewer("feh", specs["feh"], Path("/b")).argv("cmd", Path("/s/a.jpg"), Path("/s"), size=(1920, 1056))
+    if "1920x1056" not in got:
+        bad.append(f"feh argv {got}")
+    print(f"viewer spec selftest: {'FAIL ' + '; '.join(bad) if bad else 'ok'} (3 refused keys, 1 file name, window sizes)")
     return 1 if bad else 0
 
 

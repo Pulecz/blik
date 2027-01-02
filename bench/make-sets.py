@@ -187,8 +187,9 @@ def public_sizes(d):
     copy("cc0-camera-03.jpg", d / "i-exif-orientation-6.jpg")
     sh("exiftool", "-q", "-overwrite_original", "-n", "-Orientation=6", d / "i-exif-orientation-6.jpg")
     # T-186: the next goes to c-24mp, another scene; a-1mp is b-12mp scaled down, so a -> b was invisible at
-    # fit size (B-58). Only the set's toml changes: no box has to rebuild its copy of the set.
-    return "a-1mp.jpg", "c-24mp.jpg", "1 MP to a 155 MP panorama (CC0); progressive; EXIF orientation 6"
+    # fit size (B-58). It starts at b-12mp, its neighbour: from a-1mp bench.py refused the set (B-104). Only
+    # the set's toml changes: no box has to rebuild its copy of the set.
+    return "b-12mp.jpg", "c-24mp.jpg", "1 MP to a 155 MP panorama (CC0); progressive; EXIF orientation 6"
 
 
 def public_formats(d):
@@ -489,9 +490,38 @@ def scene_difference(a, b):
     return sum(abs(x - y) for x, y in zip(ga, gb)) / len(ga)
 
 
+def not_next(names, first, second):
+    """Why `second` is not the picture after `first` in name order, or '' (B-104: T-186 chose a pair with
+    another file between, and every run of public-sizes ended at bench.py's own check)."""
+    names = sorted(names)
+    if first not in names or second not in names:
+        return f"{first} or {second} is not in the set"
+    i, j = names.index(first), names.index(second)
+    return "" if j == i + 1 else f"{second} does not directly follow {first} in name order"
+
+
+def selftest_next():
+    """The pair of every tracked set that lists its files, and the pair T-186 had chosen."""
+    bad, sets = [], 0
+    for p in sorted(SET_TOMLS.glob("*.toml")):
+        t = tomllib.loads(p.read_text())
+        if "first" in t and "files" in t:
+            sets += 1
+            why = not_next(t["files"], t["first"], t["second"])
+            if why:
+                bad.append(f"{p.stem}: {why}")
+    if not not_next(["a", "b", "c"], "a", "c") or not not_next(["a", "b"], "b", "a") or not_next(["b", "a"], "a", "b"):
+        bad.append("not_next")
+    print(f"next pair selftest: {'FAIL ' + '; '.join(bad) if bad or not sets else 'ok'} ({sets} sets, 3 pairs)")
+    return 1 if bad or not sets else 0
+
+
 def check_next(d, name, first, second):
     if name not in NEXT_SETS:
         return
+    why = not_next([p.name for p in d.iterdir()], first, second)
+    if why:
+        raise SystemExit(f"make-sets: {name}: {why}")
     diff = scene_difference(d / first, d / second)
     print(f"make-sets: {name}: {first} -> {second} differ by {diff:.1f} of 255 at 64x48 (> {SCENE_MIN:.0f} needed)")
     if diff <= SCENE_MIN:
@@ -527,7 +557,10 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--check-next", action="store_true",
                     help="only check that each built next set's first and second differ at fit size (T-186)")
+    ap.add_argument("--selftest-next", action="store_true", help="each tracked set's pair is two neighbours (B-104)")
     args = ap.parse_args()
+    if args.selftest_next:
+        return selftest_next()
     if args.check_next:
         for name in [n for n in args.set.split(",") if n in NEXT_SETS]:
             t = tomllib.loads((SET_TOMLS / f"{name}.toml").read_text())

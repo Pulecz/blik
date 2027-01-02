@@ -65,11 +65,12 @@ note = "Qt6 native Wayland; menubar + statusbar visible (window layout as shippe
 
 [feh]
 # feh shows 1:1 unless --scale-down; a single-file argument would have no neighbours, so start-at + dir.
-# -g 3440x1416 (T-097): feh's first frame is the photo unscaled in its first window, rescaled only when
+# -g WIDTHxHEIGHT, this box's workspace (T-097, B-104):
+# feh's first frame is the photo unscaled in its first window, rescaled only when
 # sway tiles it; the probe timed that first frame (open_ncc_fit 0.00-0.34, open ~160 ms too early). With
 # the tile's size from the start, the first frame is the fit one (fit 1.00 headless on public-camera and
 # g80-jpeg). -F (fullscreen) under Xwayland drew into the wrong part of the screen.
-cmd = ["feh", "-g", "3440x1416", "--scale-down", "-x", "-N", "-B", "black", "--sort", "filename", "--start-at", "{file}", "{dir}"]
+cmd = ["feh", "-g", "{width}x{height}", "--scale-down", "-x", "-N", "-B", "black", "--sort", "filename", "--start-at", "{file}", "{dir}"]
 next_key = "Right"
 bin = "feh"
 pkg = "feh"

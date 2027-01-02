@@ -288,6 +288,8 @@ bench-test:
     python -I bench/bench.py --selftest-cull
     python -I bench/video-bench.py --selftest-frame-lines
     python -I bench/video-bench.py --selftest-seek-trace
+    python -I bench/video-bench.py --selftest-seek-clock
+    python -I bench/make-sets.py --selftest-next
     python -I bench/manifest.py --selftest
     python -I bench/probetime.py --selftest
     python -I bench/tile-stress.py --selftest

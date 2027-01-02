@@ -82,6 +82,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 from datetime import date
@@ -176,7 +177,10 @@ class Screen:
         if kind == "headless":
             from bench_kit import rig as kit_rig  # only for a dry run
 
-            self.rig = kit_rig.Rig("blik-videobench", SCRATCH / "rig")
+            # bench_kit:D-109: the kit asks for 8 GiB free, more than a box of 8 GB ever has (z20); half of its memory
+            # there, never more than the kit's own 8
+            half = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**31
+            self.rig = kit_rig.Rig("blik-videobench", SCRATCH / "rig", mem_floor_gib=min(8, half))
             self.rig.up(gui=True, audio=True)
 
     def env(self, who):
@@ -321,9 +325,21 @@ LOGLINE_RE = re.compile(r"^\[\s*([0-9]+\.[0-9]+)\]\[(\w)\]\[([^\]]+)\] (.*)$")
 SEEKCMD_RE = re.compile(r'^Run command: seek, .*target="(-?[0-9.]+)"')
 
 
+def watch_seeking(ipc, timeout=5.0):
+    """Observe `seeking` and wait for the value the player sends at once: on a busy player it came after the
+    first seek had begun and was read as that seek's end (B-105: 0.2 to 17 ms on z20, shorter than a frame).
+    A reason when it never comes, else ''."""
+    ipc.cmd("observe_property", 1, "seeking")
+
+    def first():
+        with ipc.lock:
+            return any(e.get("event") == "property-change" and e.get("name") == "seeking" for _, e in ipc.timed)
+    return "" if wait_for(first, timeout, 0.001) else f"no first `seeking` value in {timeout:.0f} s: no seek timed"
+
+
 def seek_ms(ipc, target):
     """A seek to `target` s until the player reports it done: the `seeking` -> false property-change event
-    (observed in one_run). time-pos is no clock here: both players report the target at once, while the
+    (watch_seeking before the first one). time-pos is no clock here: both players report the target at once, while the
     seek still runs (a probe on both, 2026-10-17)."""
     t0 = time.monotonic()
     ipc.cmd("seek", target, "absolute")
@@ -494,6 +510,48 @@ def seek_record(log_lines, blik_lines, sent):
     return out
 
 
+def selftest_seek_clock():
+    """B-105: a player whose first `seeking` value is late (40 ms after the request, when a seek without the wait
+    is under way) and whose seek takes 120 ms; and one that never sends a first value."""
+    def player(path, late_s):
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(str(path))
+        srv.listen(1)
+
+        def serve():
+            s, _ = srv.accept()
+
+            def event(after_s, value):
+                threading.Timer(after_s, lambda: s.sendall(json.dumps(
+                    {"event": "property-change", "id": 1, "name": "seeking", "data": value}).encode() + b"\n")).start()
+            for line in s.makefile("rb"):
+                msg = json.loads(line)
+                s.sendall(json.dumps({"request_id": msg["request_id"], "error": "success"}).encode() + b"\n")
+                if msg["command"][0] == "observe_property" and late_s is not None:
+                    event(late_s, False)
+                if msg["command"][0] == "seek":
+                    event(0.005, True)
+                    event(0.120, False)
+        threading.Thread(target=serve, daemon=True).start()
+
+    bad = []
+    with tempfile.TemporaryDirectory() as t:
+        player(Path(t) / "late", 0.040)
+        ipc = Ipc(Path(t) / "late")
+        why = watch_seeking(ipc)
+        took = [seek_ms(ipc, 10), seek_ms(ipc, 2)]
+        ipc.close()
+        if why or any(x is None or not 110 <= x < 1000 for x in took):
+            bad.append(f"a late first value: {why or took}")
+        player(Path(t) / "mute", None)
+        ipc = Ipc(Path(t) / "mute")
+        if not watch_seeking(ipc, 0.3):
+            bad.append("a player that sends no first value passed")
+        ipc.close()
+    print(f"seek clock selftest: {'FAIL ' + '; '.join(bad) if bad else 'ok'} (2 players)")
+    return 1 if bad else 0
+
+
 def selftest_seek_trace():
     log_lines = [
         "[   0.900][v][cplayer] playback restart complete @ 0.000000, audio=playing, video=playing",
@@ -590,14 +648,15 @@ def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None, seeks_out=
         m["frames"] = (round(fps * PLAY_S), "frames")
         if audio:
             m["avsync_max_ms"] = (max(sync) if sync else None, "ms")
-        ipc.cmd("observe_property", 1, "seeking")
+        unwatched = watch_seeking(ipc)
         for name, target in (("seek10_ms", 10), ("seek2_ms", 2)):
             send_ms = time.time_ns() // 1_000_000
-            m[name] = (seek_ms(ipc, target), "ms")
-            sent.append((target, send_ms, m[name][0]))
+            m[name] = (None if unwatched else seek_ms(ipc, target), "ms")
+            if not unwatched:
+                sent.append((target, send_ms, m[name][0]))
         if keep:  # read after the seeks: the pump thread has the window's last lines by now
             frames_out.append(frame_record(list(p.out), w0_ms, w1_ms))
-        note = f"hwdec {hw}; threads {top_threads(th0, th1)}"
+        note = f"hwdec {hw}; threads {top_threads(th0, th1)}" + (f"; {unwatched}" if unwatched else "")
         alive = p.proc.poll() is None
         return m, note, "" if alive else f"the player exited ({p.proc.returncode})"
     except (OSError, RuntimeError, ValueError) as e:
@@ -800,6 +859,7 @@ def main():
     ap.add_argument("--selftest-frame-lines", action="store_true")
     ap.add_argument("--mpv-log", action="store_true", help="libmpv's log per run; per-seek times in <csv>.seeks.jsonl")
     ap.add_argument("--selftest-seek-trace", action="store_true")
+    ap.add_argument("--selftest-seek-clock", action="store_true")
     ap.add_argument("--osc", choices=["yes", "no"], default="yes",
                     help="mpv's on-screen controller in both players (T-322: no for the OSC's share of blik's CPU)")
     args = ap.parse_args()
@@ -807,6 +867,8 @@ def main():
     OSC = args.osc
     if args.selftest_frame_lines:
         return selftest_frame_lines()
+    if args.selftest_seek_clock:
+        return selftest_seek_clock()
     if args.selftest_seek_trace:
         return selftest_seek_trace()
     if args.judge:

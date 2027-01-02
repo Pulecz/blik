@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0608 | 2027-01-02 | blik 0.8.13 against twelve viewers and four players | (this) | T-652, T-654, T-655; D-545; B-104, B-105 |
 | 0607 | 2027-01-01 | The repairs of 0.8.13, and fuzzing again | (this) | T-646, T-648 .. T-653; D-541 .. D-544 |
 | 0606 | 2027-01-01 | The stamp, and a shorter root | 1f497632, 76a844e8 | T-107, T-069; D-539, D-540 |
 | 0605 | 2027-01-01 | No word is passed over | 665c1338, 20349d4e, ca58e481 | T-645, T-647; D-535 to D-538 |
